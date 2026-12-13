@@ -30,6 +30,25 @@ async def find_by_sha(session: AsyncSession, case_id: UUID, sha256: bytes) -> UU
     )
 
 
+async def find_duplicate(session: AsyncSession, case_id: UUID, sha256: bytes) -> dict | None:
+    """The document with this content in this case (never another case), with what is needed to decide."""
+    row = (await session.execute(
+        text("SELECT id, title, original_filename, processing_status, storage_key FROM public.documents "
+             "WHERE case_id = :c AND sha256 = :s"), {"c": case_id, "s": sha256})).mappings().first()
+    return dict(row) if row else None
+
+
+async def reset_for_reupload(session: AsyncSession, document_id: UUID) -> None:
+    """A failed document is replaced by the same file again: back to the queue, pages already read are kept."""
+    await session.execute(
+        text("UPDATE public.documents SET processing_status = 'queued', processing_error = NULL, "
+             "failed_pages = '{}', processing_heartbeat_at = NULL, "
+             "pages_done = (SELECT count(DISTINCT page_no) FROM public.extracted_pages WHERE document_id = :id) "
+             "WHERE id = :id"),
+        {"id": document_id},
+    )
+
+
 async def insert_document(session: AsyncSession, values: dict[str, Any]) -> None:
     await session.execute(
         text(

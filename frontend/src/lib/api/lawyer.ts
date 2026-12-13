@@ -422,13 +422,31 @@ export async function listDocuments(caseId: string, hearings: Hearing[]): Promis
   );
 }
 
-/** Upload one file; the backend validates, stores, scans and extracts it. */
+export type UploadResult =
+  | { ok: true; document: CaseDocument }
+  | { ok: false; status: number; code: string | null; params: Record<string, string> | null };
+
+/**
+ * Upload one file; the backend validates, stores and queues it. A refusal keeps the backend's status
+ * and problem code (409 DUPLICATE_DOCUMENT, 413, 422, 429, ...) so the UI can explain it.
+ */
 export async function uploadDocument(
   caseId: string,
   hearingId: string,
   file: File,
-): Promise<CaseDocument | null> {
-  return withDemoFallback(
+): Promise<UploadResult> {
+  const demoDocument = (): UploadResult => {
+    const document = demo.addDocument(caseId, {
+      hearingId,
+      name: file.name,
+      size: file.size,
+      mimeType: file.type,
+    });
+    return document
+      ? { ok: true, document }
+      : { ok: false, status: 500, code: null, params: null };
+  };
+  return withDemoFallback<UploadResult>(
     async () => {
       const form = new FormData();
       form.append("file", file, file.name);
@@ -437,19 +455,15 @@ export async function uploadDocument(
           method: "POST",
           form,
         });
-        return { ...toDocument(result.document, []), hearingId };
+        return { ok: true, document: { ...toDocument(result.document, []), hearingId } };
       } catch (error) {
-        if (error instanceof BackendError) return null;
+        if (error instanceof BackendError) {
+          return { ok: false, status: error.status, code: error.code, params: error.params };
+        }
         throw error;
       }
     },
-    () =>
-      demo.addDocument(caseId, {
-        hearingId,
-        name: file.name,
-        size: file.size,
-        mimeType: file.type,
-      }),
+    demoDocument,
   );
 }
 

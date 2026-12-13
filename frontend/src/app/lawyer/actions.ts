@@ -257,9 +257,10 @@ export async function uploadDocumentAction(
   const file = formData.get("file");
   if (!caseId || !(file instanceof File)) return null;
 
-  const saved = await uploadDocument(caseId, hearingId, file);
-  if (saved) revalidatePath(`/lawyer/matters/${caseId}`);
-  return saved;
+  const result = await uploadDocument(caseId, hearingId, file);
+  if (!result.ok) return null;
+  revalidatePath(`/lawyer/matters/${caseId}`);
+  return result.document;
 }
 
 /** Current processing status of a document (demo documents move to demoStatus). */

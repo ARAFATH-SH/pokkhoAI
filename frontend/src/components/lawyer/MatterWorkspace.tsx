@@ -18,6 +18,7 @@ import type {
   Hearing,
 } from "@/lib/api/lawyerTypes";
 import { MAX_DOCUMENT_BYTES, isAllowedDocument } from "@/lib/documents";
+import { readUploadProblem, uploadErrorMessage } from "@/lib/uploadErrors";
 import { PendingLink } from "@/components/ui/PendingLink";
 import {
   format,
@@ -144,22 +145,27 @@ export function MatterWorkspace({
         form.append("caseId", caseId);
         form.append("hearingId", hearingId);
         form.append("file", file, file.name);
-        const response = await fetch("/api/documents/upload", { method: "POST", body: form });
-        const saved = response.ok
-          ? await response.json() as CaseDocument
-          : null;
+        let saved: CaseDocument | null = null;
+        let message = copy.uploadFailed;
+        try {
+          const response = await fetch("/api/documents/upload", { method: "POST", body: form });
+          if (response.ok) {
+            saved = (await response.json()) as CaseDocument;
+          } else {
+            message = uploadErrorMessage(await readUploadProblem(response), copy);
+          }
+        } catch {
+          message = uploadErrorMessage({ status: 503 }, copy); // the request never got an answer
+        }
 
         if (!saved) {
-          setCaseDocuments((items) =>
-            items.map((item) =>
-              item.id === pending[index].id
-                ? { ...item, status: "failed" }
-                : item,
-            ),
-          );
+          // Nothing was added to the case, so the placeholder row goes and the reason is shown.
+          setCaseDocuments((items) => items.filter((item) => item.id !== pending[index].id));
           setUploadErrors((previous) => ({
             ...previous,
-            [hearingId]: copy.uploadFailed,
+            [hearingId]: previous[hearingId]?.includes(message)
+              ? previous[hearingId]
+              : [previous[hearingId], message].filter(Boolean).join(" "),
           }));
           return;
         }
