@@ -17,7 +17,7 @@ from app.ai.llm import LLMNotConfigured
 from app.config import Settings
 from app.database import user_transaction
 from app.documents import repository as docs
-from app.documents.processing import ScannerNotConfigured, process_document
+from app.documents.processing import ScannerNotConfigured, describe_error, process_document
 from app.documents.storage import StorageNotConfigured, get_store
 from app.facts import repository as facts_repo
 from app.facts import service as facts
@@ -54,15 +54,21 @@ async def _run_document(app, settings: Settings, factory, job: dict) -> None:
             factory, document_id=job["id"], case_id=job["case_id"], acting_user_id=job["uploaded_by"],
             store=get_store(settings), settings=settings)
     except (ScannerNotConfigured, StorageNotConfigured, LookupError) as error:
-        logger.warning("job.document_refused", extra={"event": "job.document_refused",
-                                                      "error_type": type(error).__name__})
-        await _fail_document(factory, job)
+        logger.warning("job.document_refused", extra={
+            "event": "job.document_refused", "document_id": str(job["id"]),
+            "error_type": type(error).__name__, "error_detail": describe_error(error)})
+        await _fail_document(factory, job, describe_error(error))
+    except Exception as error:  # anything else (database, programming error): the document must not stay 'processing'
+        logger.error("job.document_crashed", extra={
+            "event": "job.document_crashed", "document_id": str(job["id"]),
+            "error_type": type(error).__name__, "error_detail": describe_error(error)}, exc_info=error)
+        await _fail_document(factory, job, describe_error(error))
 
 
-async def _fail_document(factory, job: dict) -> None:
+async def _fail_document(factory, job: dict, detail: str) -> None:
     async with user_transaction(factory, job["uploaded_by"]) as session:
         await docs.set_processing_state(session, job["id"], processing_status="failed",
-                                        processing_error="extraction_error")
+                                        processing_error="extraction_error", processing_error_detail=detail)
 
 
 async def _run_extraction(app, settings: Settings, factory, job: dict) -> None:

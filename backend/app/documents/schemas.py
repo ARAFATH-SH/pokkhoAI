@@ -18,6 +18,8 @@ class DocumentResponse(BaseModel):
     scan_status: Literal["pending", "clean", "infected", "failed", "not_configured"]
     processing_status: Literal["queued", "processing", "ready", "needs_review", "failed", "deleted"]
     processing_error: str | None = Field(description="Error code only; never document text")
+    processing_error_detail: str | None = Field(
+        default=None, description="Exception class and message of a failed background job, for debugging; never document text")
     uploaded_by: UUID
     uploaded_at: datetime
     processing_started_at: datetime | None

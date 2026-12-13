@@ -28,6 +28,13 @@ from app.documents import repository as repo
 from app.documents.extraction import PageSource
 from app.documents.storage import ObjectStore
 
+def describe_error(error: BaseException) -> str:
+    """Exception class and message for debugging. Messages of S3, OS, PDF and OCR errors name keys, paths
+    and codes, not page text; the length is capped so nothing large is ever stored."""
+    message = " ".join(str(error).split())[:400]
+    return f"{type(error).__name__}: {message}" if message else type(error).__name__
+
+
 def _fetch_to_file(store: ObjectStore, key: str, path: str) -> None:
     if hasattr(store, "get_file"):
         store.get_file(key, path)
@@ -91,6 +98,7 @@ async def process_document(
             raise ScannerNotConfigured("Unscanned documents are not processed in production")
         await repo.set_processing_state(
             session, document_id, processing_status="processing", processing_error=None,
+            processing_error_detail=None,
             processing_started_at=document["processing_started_at"] or datetime.now(UTC),
             processing_heartbeat_at=datetime.now(UTC))
         organization_id = (await repo.case_status(session, case_id))[1]
@@ -139,11 +147,14 @@ async def process_document(
                 await asyncio.to_thread(source.__exit__, None, None, None)
                 work_dir.cleanup()
     except Exception as error:
-        logger.warning("document.processing_failed", extra={"event": "document.processing_failed",
-                                                            "error_type": type(error).__name__})
+        detail = describe_error(error)
+        logger.warning("document.processing_failed", extra={
+            "event": "document.processing_failed", "document_id": str(document_id),
+            "error_type": type(error).__name__, "error_detail": detail}, exc_info=error)
         async with user_transaction(session_factory, acting_user_id) as session:
             await repo.set_processing_state(session, document_id, processing_status="failed",
-                                            processing_error="extraction_error")
+                                            processing_error="extraction_error",
+                                            processing_error_detail=detail)
         return ProcessResult(document_id, "failed", error="extraction_error")
 
     return await _finish(session_factory, acting_user_id, case_id, document, total, sorted(failed))
