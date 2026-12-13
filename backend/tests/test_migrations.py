@@ -2,8 +2,11 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
+pytestmark = pytest.mark.no_database
 
 
 def test_migrations_generate_offline_sql_with_required_schema_and_auth_support() -> None:

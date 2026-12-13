@@ -55,3 +55,4 @@ entrypoint = "app.main:app"
 addopts = "-q"
 pythonpath = ["."]
 testpaths = ["tests"]
+markers = ["no_database: test does not use the test database"]
