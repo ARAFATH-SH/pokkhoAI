@@ -378,6 +378,7 @@ export async function addHearingNote(caseId: string, hearingId: string, text: st
 // ---------- documents ----------
 
 const DOCUMENT_STATUS: Record<Api["DocumentResponse"]["processing_status"], DocumentStatus> = {
+  pending_upload: "uploading",
   queued: "processing",
   processing: "processing",
   cancelling: "cancelling",
@@ -386,6 +387,7 @@ const DOCUMENT_STATUS: Record<Api["DocumentResponse"]["processing_status"], Docu
   needs_review: "ready",
   failed: "failed",
   deleted: "failed",
+  rejected: "failed",
 };
 
 /** The backend does not link documents to hearings: show each under the latest hearing held by its upload date. */
@@ -424,13 +426,96 @@ export async function listDocuments(caseId: string, hearings: Hearing[]): Promis
   );
 }
 
-/** Upload one file; the backend validates, stores, scans and extracts it. */
+export type UploadIntent = {
+  documentId: string;
+  uploadUrl: string;
+  headers: Record<string, string>;
+};
+
+type ProblemResult = { ok: false; status: number; code: string | null; params: Record<string, string> | null };
+
+function problemFrom(error: BackendError): ProblemResult {
+  return { ok: false, status: error.status, code: error.code, params: error.params };
+}
+
+/** Step 1 of a direct upload: the backend checks the request and returns a presigned PUT URL. */
+export async function createUploadIntent(
+  caseId: string,
+  file: { name: string; size: number; type: string },
+): Promise<{ ok: true; intent: UploadIntent } | ProblemResult> {
+  return withDemoFallback<{ ok: true; intent: UploadIntent } | ProblemResult>(
+    async () => {
+      try {
+        const result = await backend<Api["UploadIntentResponse"]>(caseUrl(caseId, "/documents/upload-intent"), {
+          method: "POST",
+          json: {
+            filename: file.name,
+            size_bytes: file.size,
+            content_type: file.type,
+          } satisfies Api["UploadIntentRequest"],
+        });
+        return {
+          ok: true,
+          intent: { documentId: result.document_id, uploadUrl: result.upload_url, headers: result.headers },
+        };
+      } catch (error) {
+        if (error instanceof BackendError) return problemFrom(error);
+        throw error;
+      }
+    },
+    // Demo and mock sessions have no storage: the client falls back to the small-file path.
+    () => ({ ok: false, status: 501, code: "DIRECT_UPLOAD_UNAVAILABLE", params: null }),
+  );
+}
+
+/** Step 3: the backend verifies the stored object and queues it for processing. */
+export async function finalizeUpload(
+  caseId: string,
+  documentId: string,
+  hearingId: string,
+): Promise<UploadResult> {
+  return withDemoFallback<UploadResult>(
+    async () => {
+      try {
+        const result = await backend<Api["UploadResponse"]>(
+          caseUrl(caseId, `/documents/${encodeURIComponent(documentId)}/finalize`),
+          { method: "POST" },
+        );
+        return { ok: true, document: { ...toDocument(result.document, []), hearingId } };
+      } catch (error) {
+        if (error instanceof BackendError) return problemFrom(error);
+        throw error;
+      }
+    },
+    () => ({ ok: false, status: 501, code: "DIRECT_UPLOAD_UNAVAILABLE", params: null }),
+  );
+}
+
+export type UploadResult =
+  | { ok: true; document: CaseDocument }
+  | { ok: false; status: number; code: string | null; params: Record<string, string> | null };
+
+/**
+ * Upload one file; the backend validates, stores and queues it. A refusal keeps the backend's status
+ * and problem code (409 DUPLICATE_DOCUMENT, 413, 422, 429, ...) so the UI can explain it.
+ */
 export async function uploadDocument(
   caseId: string,
   hearingId: string,
   file: File,
-): Promise<CaseDocument | null> {
-  return withDemoFallback(
+): Promise<UploadResult> {
+  const demoDocument = (): UploadResult => {
+    const document = demo.addDocument(caseId, {
+      hearingId,
+      name: file.name,
+      size: file.size,
+      mimeType: file.type,
+    });
+    return document
+      ? { ok: true, document }
+      : { ok: false, status: 500, code: null, params: null };
+  };
+  return withDemoFallback<UploadResult>(
     async () => {
       const form = new FormData();
       form.append("file", file, file.name);
@@ -439,19 +524,15 @@ export async function uploadDocument(
           method: "POST",
           form,
         });
-        return { ...toDocument(result.document, []), hearingId };
+        return { ok: true, document: { ...toDocument(result.document, []), hearingId } };
       } catch (error) {
-        if (error instanceof BackendError) return null;
+        if (error instanceof BackendError) {
+          return { ok: false, status: error.status, code: error.code, params: error.params };
+        }
         throw error;
       }
     },
-    () =>
-      demo.addDocument(caseId, {
-        hearingId,
-        name: file.name,
-        size: file.size,
-        mimeType: file.type,
-      }),
+    demoDocument,
   );
 }
 

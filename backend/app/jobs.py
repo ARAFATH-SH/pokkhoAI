@@ -128,11 +128,31 @@ async def _run_extraction(app, settings: Settings, factory, job: dict) -> None:
         quota_minutes=settings.quota_pause_minutes)
 
 
+async def sweep_pending_uploads(app) -> int:
+    """Uploads whose intent was never finalized are rejected and their objects deleted."""
+    settings: Settings = app.state.settings
+    async with app.state.session_factory() as session:
+        expired = await docs.expire_pending_uploads(session, settings.pending_upload_ttl_minutes)
+        await session.commit()
+    if not expired:
+        return 0
+    store = get_store(settings)
+    for row in expired:
+        try:
+            await asyncio.to_thread(store.delete, row["storage_key"])  # no object yet is fine (S3 delete is idempotent)
+        except Exception as error:
+            logger.warning("upload.cleanup_delete_failed", extra={"event": "upload.cleanup_delete_failed",
+                                                                  "error_type": type(error).__name__})
+    logger.info("upload.pending_expired", extra={"event": "upload.pending_expired", "count": len(expired)})
+    return len(expired)
+
+
 async def worker_loop(app) -> None:
     """Runs until cancelled. A failing job is logged and left for the lease to hand back."""
     settings: Settings = app.state.settings
     wakeup: asyncio.Event = app.state.job_wakeup
     next_storage_check = 0.0
+    next_upload_sweep = 0.0
     while True:
         if time.monotonic() >= next_storage_check:  # storage guard: warn near the Neon limit
             next_storage_check = time.monotonic() + settings.storage_check_minutes * 60
@@ -141,6 +161,13 @@ async def worker_loop(app) -> None:
             except Exception as error:
                 logger.warning("storage.check_failed", extra={"event": "storage.check_failed",
                                                               "error_type": type(error).__name__})
+        if time.monotonic() >= next_upload_sweep:
+            next_upload_sweep = time.monotonic() + 600
+            try:
+                await sweep_pending_uploads(app)
+            except Exception as error:
+                logger.warning("upload.sweep_failed", extra={"event": "upload.sweep_failed",
+                                                             "error_type": type(error).__name__})
         try:
             if await run_next_job(app):
                 continue

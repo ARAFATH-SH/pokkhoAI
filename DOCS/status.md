@@ -630,7 +630,7 @@ Migration `0035_cancel_extraction` (after `0034_processing_error_detail`).
 - `POST /api/v1/lawyer/cases/{id}/documents/{doc}/extraction/cancel` (`can_run_ai`, same-origin, audited): a running extraction or OCR becomes `cancelling`; the worker checks the flag between chunks / before each page, stores what it began, then marks it `cancelled` (lock released). Paused (AI limit) and queued jobs are cancelled at once. Idempotent; 409 `NOTHING_TO_CANCEL` once finished. `app.settle_cancelling` settles a cancel that no worker finished (restart) after the job lease.
 - `POST .../extraction/resume`: continues from the last finished chunk (or next OCR page). Restart = `POST /facts/extractions` with `replace_drafts` (replaces only that document's unconfirmed drafts; confirmed facts kept; duplicates skipped). A plain extraction of a cancelled document answers 409 `EXTRACTION_CANCELLED`.
 - Facts from a cancelled extraction stay drafts, flagged `from_cancelled_extraction`.
-- UI: Cancel (with confirm, bn/en) beside the progress bar, status labels, Resume / Restart; OCR cancel and Resume in the documents list. There is no document delete endpoint yet.
+- UI: Cancel (with confirm, bn/en) beside the progress bar, status labels, Resume / Restart; OCR cancel and Resume in the documents list.
 - Tests: `backend/tests/test_cancel_extraction.py`.
 
 ## Document delete (branch `feat/cancel-extraction`)
@@ -642,3 +642,15 @@ Migration `0036_document_delete` (after `0035_cancel_extraction`).
 - Also fixes `POST /cases/{id}/members` (500 "permission denied for table case_members": the upsert updates `role` and `granted_by`, which `app_user` could not update); the same migration grants them.
 - UI: Delete with confirm dialog (bn/en) in the documents list; facts of a deleted document show "Source document deleted".
 - Tests: `backend/tests/test_document_delete_and_team.py` (real second lawyer, delete, client portal, storage retry).
+
+## Direct-to-storage uploads (2026-12-14, branch `fix/upload-409`)
+
+Migrations `0034_documents_unique_per_case` and `0035_upload_intents` branch from `0033_huge_documents`; `0037_merge_upload_delete` joins this chain with the extraction and delete migrations.
+
+- `POST /api/v1/lawyer/cases/{id}/documents/upload-intent` reserves a `pending_upload` document and returns a presigned PUT URL (10 minutes, exact key `cases/{case_id}/documents/{document_id}`; object stores cannot bind length or type into a presigned URL, so both are re-checked at finalize).
+- The browser PUTs the file to the bucket (progress bar, network errors retried 3 times), then `POST .../documents/{id}/finalize` HEADs the object for its real size, streams it to a temp file, checks sha256, magic bytes, page count, case page limit and same-case duplicates, then queues background processing. Any failure deletes the object and marks the document `rejected` with a code (`file_too_large`, `size_mismatch`, `unsupported_type`, `too_many_pages`, `DUPLICATE_DOCUMENT`, `CASE_PAGE_LIMIT`, `UPLOAD_EXPIRED`, ...).
+- The worker rejects and deletes pending uploads older than `PENDING_UPLOAD_TTL_MINUTES` (60). Presigned URL lifetime: `UPLOAD_URL_TTL_SECONDS` (600).
+- The Vercel route no longer buffers large files: only the small JSON intent/finalize routes exist for large files; the old multipart route is a fallback for files up to 4 MB.
+- Bucket CORS (set once in Backblaze, rule in `deploy/b2-cors.json`): `b2 bucket update --cors-rules "$(cat deploy/b2-cors.json)" <bucket> allPrivate`, or in the dashboard: Buckets > the bucket > CORS Rules > custom rule with origins `https://pokkhoai.vercel.app` and `http://localhost:3000`, operations `s3_put`, allowed headers `content-type`, max age 3600.
+- Needs `MINIO_ENDPOINT` to be reachable from the browser (the B2 S3 endpoint is).
+- Tests: `tests/test_direct_upload.py` (real MinIO), `frontend/tests/uploadFlow.test.mjs`.

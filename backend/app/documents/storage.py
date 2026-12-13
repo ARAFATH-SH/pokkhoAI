@@ -7,6 +7,7 @@ StorageNotConfigured, which endpoints report as NOT_CONFIGURED.
 """
 
 import io
+from datetime import timedelta
 from typing import Protocol
 from uuid import UUID
 
@@ -27,6 +28,10 @@ class ObjectStore(Protocol):
     def get_file(self, key: str, path: str) -> None: ...
 
     def delete(self, key: str) -> None: ...
+
+    def presigned_put(self, key: str, expires_seconds: int) -> str: ...
+
+    def stat_size(self, key: str) -> int | None: ...
 
 
 def document_key(case_id: UUID, document_id: UUID) -> str:
@@ -86,6 +91,24 @@ class MinioStore:
 
     def delete(self, key: str) -> None:
         self.client.remove_object(self.bucket, key)
+
+    def presigned_put(self, key: str, expires_seconds: int) -> str:
+        """A URL the browser can PUT the file to for `expires_seconds`. The signature binds the exact
+        object key and the host; object stores do not bind Content-Length or Content-Type into it, so the
+        backend re-checks size, type and content when the upload is finalized."""
+        self._ensure_bucket()
+        return self.client.presigned_put_object(self.bucket, key, expires=timedelta(seconds=expires_seconds))
+
+    def stat_size(self, key: str) -> int | None:
+        """Real size of the stored object (HEAD), or None when it is not there."""
+        from minio.error import S3Error
+
+        try:
+            return int(self.client.stat_object(self.bucket, key).size)
+        except S3Error as error:
+            if error.code in ("NoSuchKey", "NoSuchObject", "NotFound"):
+                return None
+            raise
 
 
 def get_store(settings: Settings) -> ObjectStore:

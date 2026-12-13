@@ -16,8 +16,9 @@ class DocumentResponse(BaseModel):
     language: Literal["bn", "en", "mixed", "unknown"] | None
     page_count: int | None
     scan_status: Literal["pending", "clean", "infected", "failed", "not_configured"]
-    processing_status: Literal["queued", "processing", "cancelling", "cancelled", "ready", "needs_review", "failed",
-                               "deleted"]
+    processing_status: Literal[
+        "pending_upload", "queued", "processing", "cancelling", "cancelled", "ready", "needs_review",
+        "failed", "deleted", "rejected"]
     processing_error: str | None = Field(description="Error code only; never document text")
     processing_error_detail: str | None = Field(
         default=None, description="Exception class and message of a failed background job, for debugging; never document text")
@@ -85,3 +86,21 @@ class PageCorrectionRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     text: str = Field(min_length=1, max_length=200_000, description="Corrected page text")
+
+
+class UploadIntentRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    filename: str = Field(min_length=1, max_length=255, description="Original file name")
+    size_bytes: int = Field(gt=0, description="Size of the file the browser is about to upload")
+    content_type: str = Field(max_length=100, description="MIME type: PDF, PNG, JPEG or TIFF")
+    title: str | None = Field(default=None, max_length=300, description="Display title; defaults to the filename")
+
+
+class UploadIntentResponse(BaseModel):
+    document_id: UUID
+    upload_url: str = Field(description="Presigned URL; PUT the file body to it (no credentials needed)")
+    method: Literal["PUT"] = "PUT"
+    headers: dict[str, str] = Field(description="Headers to send with the PUT")
+    expires_at: datetime = Field(description="The URL stops working at this time (10 minutes after issue)")
+    max_bytes: int

@@ -33,6 +33,9 @@ export class BackendError extends Error {
   constructor(
     readonly status: number,
     readonly detail: string,
+    /** Machine-readable code of a problem+json error (for example DUPLICATE_DOCUMENT). */
+    readonly code: string | null = null,
+    readonly params: Record<string, string> | null = null,
   ) {
     super(`Backend returned ${status}.`);
   }
@@ -87,17 +90,23 @@ export async function backendRequest(
   }
 }
 
-async function errorDetail(response: Response): Promise<string> {
+async function errorProblem(
+  response: Response,
+): Promise<{ detail: string; code: string | null; params: Record<string, string> | null }> {
   try {
     const body: unknown = await response.json();
     if (body && typeof body === "object" && "detail" in body) {
-      const { detail } = body as { detail: unknown };
-      return typeof detail === "string" ? detail : JSON.stringify(detail);
+      const { detail, code, params } = body as { detail: unknown; code?: unknown; params?: unknown };
+      return {
+        detail: typeof detail === "string" ? detail : JSON.stringify(detail),
+        code: typeof code === "string" ? code : null,
+        params: params && typeof params === "object" ? (params as Record<string, string>) : null,
+      };
     }
   } catch {
     // Not JSON; fall through.
   }
-  return response.statusText;
+  return { detail: response.statusText, code: null, params: null };
 }
 
 /**
@@ -114,7 +123,8 @@ export async function backend<T>(
   const response = await backendRequest(path, { ...options, token });
   if (response.status === 401) redirect("/");
   if (!response.ok) {
-    throw new BackendError(response.status, await errorDetail(response));
+    const problem = await errorProblem(response);
+    throw new BackendError(response.status, problem.detail, problem.code, problem.params);
   }
   if (response.status === 204) return undefined as T;
   return (await response.json()) as T;

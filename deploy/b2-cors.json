@@ -1,0 +1,13 @@
+[
+  {
+    "corsRuleName": "pokkhoai-direct-upload",
+    "allowedOrigins": [
+      "https://pokkhoai.vercel.app",
+      "http://localhost:3000"
+    ],
+    "allowedOperations": ["s3_put"],
+    "allowedHeaders": ["content-type"],
+    "exposeHeaders": ["etag"],
+    "maxAgeSeconds": 3600
+  }
+]

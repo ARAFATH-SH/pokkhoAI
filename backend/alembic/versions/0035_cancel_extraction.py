@@ -21,8 +21,8 @@ depends_on = None
 
 EXTRACTION_STATUSES = "'running','paused_quota','cancelling','cancelled','succeeded','partial','failed','superseded'"
 OLD_EXTRACTION_STATUSES = "'running','paused_quota','succeeded','partial','failed','superseded'"
-DOCUMENT_STATUSES = "'queued','processing','cancelling','cancelled','ready','needs_review','failed','deleted'"
-OLD_DOCUMENT_STATUSES = "'queued','processing','ready','needs_review','failed','deleted'"
+DOCUMENT_STATUSES = "'pending_upload','queued','processing','cancelling','cancelled','ready','needs_review','failed','deleted','rejected'"
+OLD_DOCUMENT_STATUSES = "'pending_upload','queued','processing','ready','needs_review','failed','deleted','rejected'"
 
 
 def upgrade() -> None:
