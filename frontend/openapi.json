@@ -22631,6 +22631,1221 @@
     }
    }
   },
+  "/api/v1/lawyer/cases/{case_id}/documents/upload-intent": {
+   "post": {
+    "tags": [
+     "case-documents"
+    ],
+    "summary": "Start a direct-to-storage upload",
+    "description": "Step 1 of 3. Checks case access, `can_upload`, the declared size (at most MAX_UPLOAD_MB), the content type and the case document limit, reserves a `pending_upload` document and returns a presigned PUT URL for exactly `cases/{case_id}/documents/{document_id}` that expires after 10 minutes. The browser PUTs the file there, then calls `finalize`. Object stores do not bind length or type into a presigned URL, so both are checked again at finalize.",
+    "operationId": "upload_intent_api_v1_lawyer_cases__case_id__documents_upload_intent_post",
+    "parameters": [
+     {
+      "name": "case_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "description": "Case ID",
+       "title": "Case Id"
+      },
+      "description": "Case ID"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/UploadIntentRequest",
+        "description": "What the browser is about to upload"
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/UploadIntentResponse"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Unauthorized",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "properties": {
+          "type": {
+           "default": "about:blank",
+           "title": "Type",
+           "type": "string"
+          },
+          "title": {
+           "title": "Title",
+           "type": "string"
+          },
+          "status": {
+           "title": "Status",
+           "type": "integer"
+          },
+          "detail": {
+           "title": "Detail",
+           "type": "string"
+          },
+          "instance": {
+           "title": "Instance",
+           "type": "string"
+          },
+          "request_id": {
+           "title": "Request Id",
+           "type": "string"
+          },
+          "code": {
+           "anyOf": [
+            {
+             "type": "string"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Code"
+          },
+          "params": {
+           "anyOf": [
+            {
+             "additionalProperties": {
+              "type": "string"
+             },
+             "type": "object"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Params"
+          }
+         },
+         "required": [
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "request_id"
+         ],
+         "title": "Problem",
+         "type": "object"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Forbidden",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "properties": {
+          "type": {
+           "default": "about:blank",
+           "title": "Type",
+           "type": "string"
+          },
+          "title": {
+           "title": "Title",
+           "type": "string"
+          },
+          "status": {
+           "title": "Status",
+           "type": "integer"
+          },
+          "detail": {
+           "title": "Detail",
+           "type": "string"
+          },
+          "instance": {
+           "title": "Instance",
+           "type": "string"
+          },
+          "request_id": {
+           "title": "Request Id",
+           "type": "string"
+          },
+          "code": {
+           "anyOf": [
+            {
+             "type": "string"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Code"
+          },
+          "params": {
+           "anyOf": [
+            {
+             "additionalProperties": {
+              "type": "string"
+             },
+             "type": "object"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Params"
+          }
+         },
+         "required": [
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "request_id"
+         ],
+         "title": "Problem",
+         "type": "object"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Not Found",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "properties": {
+          "type": {
+           "default": "about:blank",
+           "title": "Type",
+           "type": "string"
+          },
+          "title": {
+           "title": "Title",
+           "type": "string"
+          },
+          "status": {
+           "title": "Status",
+           "type": "integer"
+          },
+          "detail": {
+           "title": "Detail",
+           "type": "string"
+          },
+          "instance": {
+           "title": "Instance",
+           "type": "string"
+          },
+          "request_id": {
+           "title": "Request Id",
+           "type": "string"
+          },
+          "code": {
+           "anyOf": [
+            {
+             "type": "string"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Code"
+          },
+          "params": {
+           "anyOf": [
+            {
+             "additionalProperties": {
+              "type": "string"
+             },
+             "type": "object"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Params"
+          }
+         },
+         "required": [
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "request_id"
+         ],
+         "title": "Problem",
+         "type": "object"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "Conflict",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "properties": {
+          "type": {
+           "default": "about:blank",
+           "title": "Type",
+           "type": "string"
+          },
+          "title": {
+           "title": "Title",
+           "type": "string"
+          },
+          "status": {
+           "title": "Status",
+           "type": "integer"
+          },
+          "detail": {
+           "title": "Detail",
+           "type": "string"
+          },
+          "instance": {
+           "title": "Instance",
+           "type": "string"
+          },
+          "request_id": {
+           "title": "Request Id",
+           "type": "string"
+          },
+          "code": {
+           "anyOf": [
+            {
+             "type": "string"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Code"
+          },
+          "params": {
+           "anyOf": [
+            {
+             "additionalProperties": {
+              "type": "string"
+             },
+             "type": "object"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Params"
+          }
+         },
+         "required": [
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "request_id"
+         ],
+         "title": "Problem",
+         "type": "object"
+        }
+       }
+      }
+     },
+     "413": {
+      "description": "Request Entity Too Large",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "properties": {
+          "type": {
+           "default": "about:blank",
+           "title": "Type",
+           "type": "string"
+          },
+          "title": {
+           "title": "Title",
+           "type": "string"
+          },
+          "status": {
+           "title": "Status",
+           "type": "integer"
+          },
+          "detail": {
+           "title": "Detail",
+           "type": "string"
+          },
+          "instance": {
+           "title": "Instance",
+           "type": "string"
+          },
+          "request_id": {
+           "title": "Request Id",
+           "type": "string"
+          },
+          "code": {
+           "anyOf": [
+            {
+             "type": "string"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Code"
+          },
+          "params": {
+           "anyOf": [
+            {
+             "additionalProperties": {
+              "type": "string"
+             },
+             "type": "object"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Params"
+          }
+         },
+         "required": [
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "request_id"
+         ],
+         "title": "Problem",
+         "type": "object"
+        }
+       }
+      }
+     },
+     "415": {
+      "description": "Unsupported Media Type",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "properties": {
+          "type": {
+           "default": "about:blank",
+           "title": "Type",
+           "type": "string"
+          },
+          "title": {
+           "title": "Title",
+           "type": "string"
+          },
+          "status": {
+           "title": "Status",
+           "type": "integer"
+          },
+          "detail": {
+           "title": "Detail",
+           "type": "string"
+          },
+          "instance": {
+           "title": "Instance",
+           "type": "string"
+          },
+          "request_id": {
+           "title": "Request Id",
+           "type": "string"
+          },
+          "code": {
+           "anyOf": [
+            {
+             "type": "string"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Code"
+          },
+          "params": {
+           "anyOf": [
+            {
+             "additionalProperties": {
+              "type": "string"
+             },
+             "type": "object"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Params"
+          }
+         },
+         "required": [
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "request_id"
+         ],
+         "title": "Problem",
+         "type": "object"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Unprocessable Entity",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "properties": {
+          "type": {
+           "default": "about:blank",
+           "title": "Type",
+           "type": "string"
+          },
+          "title": {
+           "title": "Title",
+           "type": "string"
+          },
+          "status": {
+           "title": "Status",
+           "type": "integer"
+          },
+          "detail": {
+           "title": "Detail",
+           "type": "string"
+          },
+          "instance": {
+           "title": "Instance",
+           "type": "string"
+          },
+          "request_id": {
+           "title": "Request Id",
+           "type": "string"
+          },
+          "code": {
+           "anyOf": [
+            {
+             "type": "string"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Code"
+          },
+          "params": {
+           "anyOf": [
+            {
+             "additionalProperties": {
+              "type": "string"
+             },
+             "type": "object"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Params"
+          }
+         },
+         "required": [
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "request_id"
+         ],
+         "title": "Problem",
+         "type": "object"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "Service Unavailable",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "properties": {
+          "type": {
+           "default": "about:blank",
+           "title": "Type",
+           "type": "string"
+          },
+          "title": {
+           "title": "Title",
+           "type": "string"
+          },
+          "status": {
+           "title": "Status",
+           "type": "integer"
+          },
+          "detail": {
+           "title": "Detail",
+           "type": "string"
+          },
+          "instance": {
+           "title": "Instance",
+           "type": "string"
+          },
+          "request_id": {
+           "title": "Request Id",
+           "type": "string"
+          },
+          "code": {
+           "anyOf": [
+            {
+             "type": "string"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Code"
+          },
+          "params": {
+           "anyOf": [
+            {
+             "additionalProperties": {
+              "type": "string"
+             },
+             "type": "object"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Params"
+          }
+         },
+         "required": [
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "request_id"
+         ],
+         "title": "Problem",
+         "type": "object"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/lawyer/cases/{case_id}/documents/{document_id}/finalize": {
+   "post": {
+    "tags": [
+     "case-documents"
+    ],
+    "summary": "Finish a direct-to-storage upload",
+    "description": "Step 3 of 3. Reads the stored object (HEAD for its real size, then streams it to a temp file) and verifies size, sha256, magic bytes, page count (at most MAX_PDF_PAGES), the per-case page limit and duplicates in this case only, then queues background processing. On any failure the object is deleted and the document is `rejected`; the error carries a code (`file_too_large`, `unsupported_type`, `too_many_pages`, `DUPLICATE_DOCUMENT`, `UPLOAD_NOT_FOUND`, `UPLOAD_EXPIRED`, ...). Calling it again for an already finalized document returns that document.",
+    "operationId": "finalize_upload_api_v1_lawyer_cases__case_id__documents__document_id__finalize_post",
+    "parameters": [
+     {
+      "name": "document_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "description": "The document id from upload-intent",
+       "title": "Document Id"
+      },
+      "description": "The document id from upload-intent"
+     },
+     {
+      "name": "case_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "description": "Case ID",
+       "title": "Case Id"
+      },
+      "description": "Case ID"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/UploadResponse"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Unauthorized",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "properties": {
+          "type": {
+           "default": "about:blank",
+           "title": "Type",
+           "type": "string"
+          },
+          "title": {
+           "title": "Title",
+           "type": "string"
+          },
+          "status": {
+           "title": "Status",
+           "type": "integer"
+          },
+          "detail": {
+           "title": "Detail",
+           "type": "string"
+          },
+          "instance": {
+           "title": "Instance",
+           "type": "string"
+          },
+          "request_id": {
+           "title": "Request Id",
+           "type": "string"
+          },
+          "code": {
+           "anyOf": [
+            {
+             "type": "string"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Code"
+          },
+          "params": {
+           "anyOf": [
+            {
+             "additionalProperties": {
+              "type": "string"
+             },
+             "type": "object"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Params"
+          }
+         },
+         "required": [
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "request_id"
+         ],
+         "title": "Problem",
+         "type": "object"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Forbidden",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "properties": {
+          "type": {
+           "default": "about:blank",
+           "title": "Type",
+           "type": "string"
+          },
+          "title": {
+           "title": "Title",
+           "type": "string"
+          },
+          "status": {
+           "title": "Status",
+           "type": "integer"
+          },
+          "detail": {
+           "title": "Detail",
+           "type": "string"
+          },
+          "instance": {
+           "title": "Instance",
+           "type": "string"
+          },
+          "request_id": {
+           "title": "Request Id",
+           "type": "string"
+          },
+          "code": {
+           "anyOf": [
+            {
+             "type": "string"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Code"
+          },
+          "params": {
+           "anyOf": [
+            {
+             "additionalProperties": {
+              "type": "string"
+             },
+             "type": "object"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Params"
+          }
+         },
+         "required": [
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "request_id"
+         ],
+         "title": "Problem",
+         "type": "object"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Not Found",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "properties": {
+          "type": {
+           "default": "about:blank",
+           "title": "Type",
+           "type": "string"
+          },
+          "title": {
+           "title": "Title",
+           "type": "string"
+          },
+          "status": {
+           "title": "Status",
+           "type": "integer"
+          },
+          "detail": {
+           "title": "Detail",
+           "type": "string"
+          },
+          "instance": {
+           "title": "Instance",
+           "type": "string"
+          },
+          "request_id": {
+           "title": "Request Id",
+           "type": "string"
+          },
+          "code": {
+           "anyOf": [
+            {
+             "type": "string"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Code"
+          },
+          "params": {
+           "anyOf": [
+            {
+             "additionalProperties": {
+              "type": "string"
+             },
+             "type": "object"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Params"
+          }
+         },
+         "required": [
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "request_id"
+         ],
+         "title": "Problem",
+         "type": "object"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "Conflict",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "properties": {
+          "type": {
+           "default": "about:blank",
+           "title": "Type",
+           "type": "string"
+          },
+          "title": {
+           "title": "Title",
+           "type": "string"
+          },
+          "status": {
+           "title": "Status",
+           "type": "integer"
+          },
+          "detail": {
+           "title": "Detail",
+           "type": "string"
+          },
+          "instance": {
+           "title": "Instance",
+           "type": "string"
+          },
+          "request_id": {
+           "title": "Request Id",
+           "type": "string"
+          },
+          "code": {
+           "anyOf": [
+            {
+             "type": "string"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Code"
+          },
+          "params": {
+           "anyOf": [
+            {
+             "additionalProperties": {
+              "type": "string"
+             },
+             "type": "object"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Params"
+          }
+         },
+         "required": [
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "request_id"
+         ],
+         "title": "Problem",
+         "type": "object"
+        }
+       }
+      }
+     },
+     "413": {
+      "description": "Request Entity Too Large",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "properties": {
+          "type": {
+           "default": "about:blank",
+           "title": "Type",
+           "type": "string"
+          },
+          "title": {
+           "title": "Title",
+           "type": "string"
+          },
+          "status": {
+           "title": "Status",
+           "type": "integer"
+          },
+          "detail": {
+           "title": "Detail",
+           "type": "string"
+          },
+          "instance": {
+           "title": "Instance",
+           "type": "string"
+          },
+          "request_id": {
+           "title": "Request Id",
+           "type": "string"
+          },
+          "code": {
+           "anyOf": [
+            {
+             "type": "string"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Code"
+          },
+          "params": {
+           "anyOf": [
+            {
+             "additionalProperties": {
+              "type": "string"
+             },
+             "type": "object"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Params"
+          }
+         },
+         "required": [
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "request_id"
+         ],
+         "title": "Problem",
+         "type": "object"
+        }
+       }
+      }
+     },
+     "415": {
+      "description": "Unsupported Media Type",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "properties": {
+          "type": {
+           "default": "about:blank",
+           "title": "Type",
+           "type": "string"
+          },
+          "title": {
+           "title": "Title",
+           "type": "string"
+          },
+          "status": {
+           "title": "Status",
+           "type": "integer"
+          },
+          "detail": {
+           "title": "Detail",
+           "type": "string"
+          },
+          "instance": {
+           "title": "Instance",
+           "type": "string"
+          },
+          "request_id": {
+           "title": "Request Id",
+           "type": "string"
+          },
+          "code": {
+           "anyOf": [
+            {
+             "type": "string"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Code"
+          },
+          "params": {
+           "anyOf": [
+            {
+             "additionalProperties": {
+              "type": "string"
+             },
+             "type": "object"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Params"
+          }
+         },
+         "required": [
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "request_id"
+         ],
+         "title": "Problem",
+         "type": "object"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Unprocessable Entity",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "properties": {
+          "type": {
+           "default": "about:blank",
+           "title": "Type",
+           "type": "string"
+          },
+          "title": {
+           "title": "Title",
+           "type": "string"
+          },
+          "status": {
+           "title": "Status",
+           "type": "integer"
+          },
+          "detail": {
+           "title": "Detail",
+           "type": "string"
+          },
+          "instance": {
+           "title": "Instance",
+           "type": "string"
+          },
+          "request_id": {
+           "title": "Request Id",
+           "type": "string"
+          },
+          "code": {
+           "anyOf": [
+            {
+             "type": "string"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Code"
+          },
+          "params": {
+           "anyOf": [
+            {
+             "additionalProperties": {
+              "type": "string"
+             },
+             "type": "object"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Params"
+          }
+         },
+         "required": [
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "request_id"
+         ],
+         "title": "Problem",
+         "type": "object"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "Service Unavailable",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "properties": {
+          "type": {
+           "default": "about:blank",
+           "title": "Type",
+           "type": "string"
+          },
+          "title": {
+           "title": "Title",
+           "type": "string"
+          },
+          "status": {
+           "title": "Status",
+           "type": "integer"
+          },
+          "detail": {
+           "title": "Detail",
+           "type": "string"
+          },
+          "instance": {
+           "title": "Instance",
+           "type": "string"
+          },
+          "request_id": {
+           "title": "Request Id",
+           "type": "string"
+          },
+          "code": {
+           "anyOf": [
+            {
+             "type": "string"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Code"
+          },
+          "params": {
+           "anyOf": [
+            {
+             "additionalProperties": {
+              "type": "string"
+             },
+             "type": "object"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Params"
+          }
+         },
+         "required": [
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "request_id"
+         ],
+         "title": "Problem",
+         "type": "object"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/v1/lawyer/cases/{case_id}/documents": {
    "post": {
     "tags": [
@@ -36553,12 +37768,14 @@
      "processing_status": {
       "type": "string",
       "enum": [
+       "pending_upload",
        "queued",
        "processing",
        "ready",
        "needs_review",
        "failed",
-       "deleted"
+       "deleted",
+       "rejected"
       ],
       "title": "Processing Status"
      },
@@ -40757,6 +41974,97 @@
      "created_at"
     ],
     "title": "TimelineEntry"
+   },
+   "UploadIntentRequest": {
+    "properties": {
+     "filename": {
+      "type": "string",
+      "maxLength": 255,
+      "minLength": 1,
+      "title": "Filename",
+      "description": "Original file name"
+     },
+     "size_bytes": {
+      "type": "integer",
+      "exclusiveMinimum": 0.0,
+      "title": "Size Bytes",
+      "description": "Size of the file the browser is about to upload"
+     },
+     "content_type": {
+      "type": "string",
+      "maxLength": 100,
+      "title": "Content Type",
+      "description": "MIME type: PDF, PNG, JPEG or TIFF"
+     },
+     "title": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 300
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Title",
+      "description": "Display title; defaults to the filename"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "filename",
+     "size_bytes",
+     "content_type"
+    ],
+    "title": "UploadIntentRequest"
+   },
+   "UploadIntentResponse": {
+    "properties": {
+     "document_id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Document Id"
+     },
+     "upload_url": {
+      "type": "string",
+      "title": "Upload Url",
+      "description": "Presigned URL; PUT the file body to it (no credentials needed)"
+     },
+     "method": {
+      "type": "string",
+      "const": "PUT",
+      "title": "Method",
+      "default": "PUT"
+     },
+     "headers": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "type": "object",
+      "title": "Headers",
+      "description": "Headers to send with the PUT"
+     },
+     "expires_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Expires At",
+      "description": "The URL stops working at this time (10 minutes after issue)"
+     },
+     "max_bytes": {
+      "type": "integer",
+      "title": "Max Bytes"
+     }
+    },
+    "type": "object",
+    "required": [
+     "document_id",
+     "upload_url",
+     "headers",
+     "expires_at",
+     "max_bytes"
+    ],
+    "title": "UploadIntentResponse"
    },
    "UploadResponse": {
     "properties": {

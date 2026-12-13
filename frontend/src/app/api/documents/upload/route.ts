@@ -5,11 +5,20 @@ import { getSession } from "@/lib/session";
 
 export const maxDuration = 300;
 
+const SMALL_UPLOAD_BYTES = 4 * 1024 * 1024;
+
 /** Passes the backend's refusal on as it is (status and code), never as a generic 502. */
 export async function POST(request: Request) {
   const session = await getSession();
   if (!session || session.role !== "lawyer") {
     return NextResponse.json({ status: "error", code: "UNAUTHENTICATED" }, { status: 401 });
+  }
+
+  // Fallback path only: Vercel caps function bodies at about 4.5 MB, so larger files must use the direct
+  // upload (intent/finalize routes) and are refused here before anything is read into memory.
+  const declared = Number(request.headers.get("content-length") ?? 0);
+  if (declared > SMALL_UPLOAD_BYTES) {
+    return NextResponse.json({ status: "error", code: "file_too_large" }, { status: 413 });
   }
 
   let form: FormData;

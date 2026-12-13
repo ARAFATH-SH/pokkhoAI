@@ -18,7 +18,8 @@ import type {
   Hearing,
 } from "@/lib/api/lawyerTypes";
 import { MAX_DOCUMENT_BYTES, isAllowedDocument } from "@/lib/documents";
-import { readUploadProblem, uploadErrorMessage } from "@/lib/uploadErrors";
+import { putFile } from "@/lib/directUpload";
+import { runUpload } from "@/lib/uploadFlow";
 import { PendingLink } from "@/components/ui/PendingLink";
 import {
   format,
@@ -141,22 +142,18 @@ export function MatterWorkspace({
 
     await Promise.all(
       files.map(async (file, index) => {
-        const form = new FormData();
-        form.append("caseId", caseId);
-        form.append("hearingId", hearingId);
-        form.append("file", file, file.name);
-        let saved: CaseDocument | null = null;
-        let message = copy.uploadFailed;
-        try {
-          const response = await fetch("/api/documents/upload", { method: "POST", body: form });
-          if (response.ok) {
-            saved = (await response.json()) as CaseDocument;
-          } else {
-            message = uploadErrorMessage(await readUploadProblem(response), copy);
-          }
-        } catch {
-          message = uploadErrorMessage({ status: 503 }, copy); // the request never got an answer
-        }
+        const outcome = await runUpload<CaseDocument, File>(file, caseId, hearingId, copy, {
+          fetchFn: (url, init) => fetch(url, init),
+          putFile,
+          onProgress: (percent) =>
+            setCaseDocuments((items) =>
+              items.map((item) =>
+                item.id === pending[index].id ? { ...item, uploadProgress: percent } : item,
+              ),
+            ),
+        });
+        const saved = outcome.ok ? outcome.document : null;
+        const message = outcome.ok ? "" : outcome.message;
 
         if (!saved) {
           // Nothing was added to the case, so the placeholder row goes and the reason is shown.

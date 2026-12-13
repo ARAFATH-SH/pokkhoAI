@@ -57,6 +57,10 @@ class Settings(BaseSettings):
     # Per-case limits, enforced inside the upload transaction so parallel uploads cannot exceed them.
     max_documents_per_case: int = Field(default=100, gt=0)
     max_case_pages: int = Field(default=10_000, gt=0)
+    # Direct-to-storage uploads: the presigned PUT URL lives this long; a pending upload that was never
+    # finalized is removed after pending_upload_ttl_minutes.
+    upload_url_ttl_seconds: int = Field(default=600, ge=60, le=3600)
+    pending_upload_ttl_minutes: int = Field(default=60, ge=5)
     # An extraction that hits the AI quota pauses and the worker resumes it after this many minutes.
     quota_pause_minutes: int = Field(default=30, ge=1)
     # Storage guard: Neon free is 512 MB. A warning is logged past this share of the limit.

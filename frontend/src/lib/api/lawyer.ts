@@ -378,12 +378,14 @@ export async function addHearingNote(caseId: string, hearingId: string, text: st
 // ---------- documents ----------
 
 const DOCUMENT_STATUS: Record<Api["DocumentResponse"]["processing_status"], DocumentStatus> = {
+  pending_upload: "uploading",
   queued: "processing",
   processing: "processing",
   ready: "ready",
   needs_review: "ready",
   failed: "failed",
   deleted: "failed",
+  rejected: "failed",
 };
 
 /** The backend does not link documents to hearings: show each under the latest hearing held by its upload date. */
@@ -419,6 +421,71 @@ export async function listDocuments(caseId: string, hearings: Hearing[]): Promis
       return rows.map((row) => ({ ...toDocument(row, hearings), sharedWithClient: shared.has(row.id) }));
     },
     () => demo.listDocuments(caseId),
+  );
+}
+
+export type UploadIntent = {
+  documentId: string;
+  uploadUrl: string;
+  headers: Record<string, string>;
+};
+
+type ProblemResult = { ok: false; status: number; code: string | null; params: Record<string, string> | null };
+
+function problemFrom(error: BackendError): ProblemResult {
+  return { ok: false, status: error.status, code: error.code, params: error.params };
+}
+
+/** Step 1 of a direct upload: the backend checks the request and returns a presigned PUT URL. */
+export async function createUploadIntent(
+  caseId: string,
+  file: { name: string; size: number; type: string },
+): Promise<{ ok: true; intent: UploadIntent } | ProblemResult> {
+  return withDemoFallback<{ ok: true; intent: UploadIntent } | ProblemResult>(
+    async () => {
+      try {
+        const result = await backend<Api["UploadIntentResponse"]>(caseUrl(caseId, "/documents/upload-intent"), {
+          method: "POST",
+          json: {
+            filename: file.name,
+            size_bytes: file.size,
+            content_type: file.type,
+          } satisfies Api["UploadIntentRequest"],
+        });
+        return {
+          ok: true,
+          intent: { documentId: result.document_id, uploadUrl: result.upload_url, headers: result.headers },
+        };
+      } catch (error) {
+        if (error instanceof BackendError) return problemFrom(error);
+        throw error;
+      }
+    },
+    // Demo and mock sessions have no storage: the client falls back to the small-file path.
+    () => ({ ok: false, status: 501, code: "DIRECT_UPLOAD_UNAVAILABLE", params: null }),
+  );
+}
+
+/** Step 3: the backend verifies the stored object and queues it for processing. */
+export async function finalizeUpload(
+  caseId: string,
+  documentId: string,
+  hearingId: string,
+): Promise<UploadResult> {
+  return withDemoFallback<UploadResult>(
+    async () => {
+      try {
+        const result = await backend<Api["UploadResponse"]>(
+          caseUrl(caseId, `/documents/${encodeURIComponent(documentId)}/finalize`),
+          { method: "POST" },
+        );
+        return { ok: true, document: { ...toDocument(result.document, []), hearingId } };
+      } catch (error) {
+        if (error instanceof BackendError) return problemFrom(error);
+        throw error;
+      }
+    },
+    () => ({ ok: false, status: 501, code: "DIRECT_UPLOAD_UNAVAILABLE", params: null }),
   );
 }
 
