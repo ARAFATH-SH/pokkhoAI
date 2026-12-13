@@ -7,7 +7,8 @@
 Checks, in order: /health, /health/ready, login as the demo lawyer, the synthetic
 case is listed, legal search returns approved statutes (EMBEDDING_PROVIDER), case
 analysis runs on one confirmed fact (Gemini or the mock fallback), and a scanned
-one-page PDF is OCR'd (Tesseract ben+eng) and stored in B2. Everything it writes is
+one-page PDF is uploaded (direct to B2 with intent/PUT/finalize when the backend has it, else
+multipart), then polled every 3 s until its background OCR (Tesseract ben+eng) is ready. Everything it writes is
 labelled SAMPLE_DATA_NOT_REAL_LAW. The password is read from the environment and
 never printed. Exit code 0 only if every step passed.
 """
@@ -55,6 +56,60 @@ def scanned_pdf() -> bytes:
         return pdf.tobytes()
 
 
+def start_upload(client: httpx.Client, case: str, data: bytes) -> tuple[str, dict]:
+    """Upload the scan. Direct-to-storage (intent -> PUT -> finalize) when the backend has it, else multipart.
+
+    Returns (how, document). A refused or failed upload returns ("error: ...", {}).
+    """
+    size = {"filename": "smoke-scan.pdf", "size_bytes": len(data), "content_type": "application/pdf",
+            "title": f"{SAMPLE} smoke scan"}
+    issued = client.post(f"{case}/documents/upload-intent", json=size)
+    if issued.status_code in (404, 405):  # an older backend: the multipart endpoint does everything
+        r = client.post(f"{case}/documents", files={"file": ("smoke-scan.pdf", data, "application/pdf")},
+                        data={"title": f"{SAMPLE} smoke scan"})
+        return "multipart", (r.json().get("document", {}) if r.status_code == 201 else {"_error": f"HTTP {r.status_code} {r.text[:150]}"})
+    if issued.status_code != 201:
+        return "direct", {"_error": f"intent HTTP {issued.status_code} {issued.text[:150]}"}
+    intent = issued.json()
+    # The presigned URL is for the bucket, not the API: no cookies, no Origin header of ours.
+    stored = httpx.put(intent["upload_url"], content=data, headers=intent["headers"], timeout=120)
+    if stored.status_code not in (200, 204):
+        return "direct", {"_error": f"PUT to storage HTTP {stored.status_code}"}
+    done = client.post(f"{case}/documents/{intent['document_id']}/finalize")
+    if done.status_code != 200:
+        return "direct", {"_error": f"finalize HTTP {done.status_code} {done.text[:150]}"}
+    return "direct", done.json().get("document", {})
+
+
+def wait_until_processed(client: httpx.Client, case: str, document: dict, timeout: float, interval: float = 3.0) -> dict:
+    """Poll the document every `interval` seconds until it is ready/needs_review/failed or `timeout` passes."""
+    deadline = time.monotonic() + timeout
+    while True:
+        if document.get("processing_status") in {"ready", "needs_review", "failed", "rejected"}:
+            return document
+        if time.monotonic() >= deadline:
+            return {**document, "processing_status": "timeout"}
+        time.sleep(interval)
+        r = client.get(f"{case}/documents/{document['id']}")
+        if r.status_code == 200:
+            document = r.json()
+            print(f"       ... {document.get('processing_status')} "
+                  f"{document.get('pages_done')}/{document.get('pages_total')} pages", flush=True)
+
+
+def ocr_check(client: httpx.Client, case: str, poll_timeout: float) -> bool:
+    t = time.monotonic()
+    how, doc = start_upload(client, case, scanned_pdf())
+    if "_error" in doc or not doc.get("id"):
+        return step("OCR upload to B2", False, f"{how}: {doc.get('_error', 'no document returned')}")
+    doc = wait_until_processed(client, case, doc, poll_timeout)
+    status = doc.get("processing_status")
+    return step("OCR upload to B2", status in {"ready", "needs_review"},
+                f"{how} upload, {status}, {doc.get('pages_done')}/{doc.get('pages_total')} pages, "
+                f"{time.monotonic() - t:.1f}s" + (f" (gave up after {poll_timeout:.0f}s)" if status == "timeout" else "")
+                + (f", error {doc.get('processing_error')}" if doc.get("processing_error") else ""))
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--api", required=True, help="Backend base URL, e.g. https://x.onrender.com")
@@ -63,6 +118,8 @@ def main() -> int:
     parser.add_argument("--skip-analysis", action="store_true")
     parser.add_argument("--skip-ocr", action="store_true")
     parser.add_argument("--timeout", type=float, default=180, help="Seconds per request (Render cold start)")
+    parser.add_argument("--poll-timeout", type=float, default=180,
+                        help="Seconds to wait for the uploaded document to finish processing (polled every 3 s)")
     args = parser.parse_args()
     password = os.environ.get("DEMO_LAWYER_PASSWORD")
     if not password:
@@ -121,12 +178,7 @@ def main() -> int:
         ok &= step("case analysis", result.get("status") == "succeeded", detail)
 
     if not args.skip_ocr:
-        t = time.monotonic()
-        files = {"file": ("smoke-scan.pdf", scanned_pdf(), "application/pdf")}
-        r = client.post(f"{case}/documents", files=files, data={"title": f"{SAMPLE} smoke scan"})
-        doc = r.json().get("document", {}) if r.status_code == 201 else {}
-        ok &= step("OCR upload to B2", r.status_code == 201 and doc.get("processing_status") in {"ready", "needs_review"},
-                   f"HTTP {r.status_code}, {doc.get('processing_status')}, {time.monotonic() - t:.1f}s")
+        ok &= ocr_check(client, case, args.poll_timeout)
 
     client.post("/api/v1/auth/logout")
     print("ALL PASSED" if ok else "SOME CHECKS FAILED")
