@@ -16507,7 +16507,7 @@
      "case-facts"
     ],
     "summary": "Extract draft facts from case documents",
-    "description": "Reads the current text of the case's processed pages (optionally only `document_ids`) and asks the configured extractor for structured facts: parties, dates, places, acts or omissions, documents, relief sought. Page text is sent as untrusted, delimited data. Output must match a JSON schema (validated with Pydantic); an invalid batch is retried once, then the run is marked extraction_failed and nothing is stored. Every quote is checked in code against the exact page version; failed checks are flagged and cannot be confirmed as document_says. All facts are drafts until a lawyer confirms them. Providers: the mock extractor (development and test only) or a local Ollama server; otherwise 503 NOT_CONFIGURED.",
+    "description": "Reads the current text of the case's processed pages (optionally only `document_ids`) and asks the configured extractor for structured facts: parties, dates, places, acts or omissions, documents, relief sought. Page text is sent as untrusted, delimited data. Output must match a JSON schema (validated with Pydantic); an invalid batch is retried once, then the run is marked extraction_failed and nothing is stored. Every quote is checked in code against the exact page version; failed checks are flagged and cannot be confirmed as document_says. All facts are drafts until a lawyer confirms them. Providers: the mock extractor (development and test only) or a local Ollama server; otherwise 503 NOT_CONFIGURED.\n\nOne extraction per document version: every selected document is read in full (all pages, chunked internally, merged). A document already extracted for its current page versions is skipped; when nothing is left to extract the call answers 409 with detail starting `EXTRACTION_ALREADY_DONE` (or `EXTRACTION_IN_PROGRESS` while another request holds the per-document lock). Facts that duplicate existing ones (same normalized statement on the same page, or similarity >= 0.9) are skipped and counted. `replace_drafts` is the explicit re-extract: it rejects only that document's unconfirmed AI drafts.",
     "operationId": "extract_facts_api_v1_lawyer_cases__case_id__facts_extractions_post",
     "parameters": [
      {
@@ -17325,6 +17325,425 @@
          ],
          "title": "Problem",
          "type": "object"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/lawyer/cases/{case_id}/facts/by-document": {
+   "get": {
+    "tags": [
+     "case-facts"
+    ],
+    "summary": "Facts grouped by source document",
+    "description": "One group per document (name, upload date, page count, extraction state, model) with its facts sorted by page then position, plus a group for facts without a source document (manual entries). Rejected facts are included so the client can filter; counts cover every status.",
+    "operationId": "facts_by_document_api_v1_lawyer_cases__case_id__facts_by_document_get",
+    "parameters": [
+     {
+      "name": "case_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "description": "Case ID",
+       "title": "Case Id"
+      },
+      "description": "Case ID"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/FactsByDocument"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Unauthorized",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "properties": {
+          "type": {
+           "default": "about:blank",
+           "title": "Type",
+           "type": "string"
+          },
+          "title": {
+           "title": "Title",
+           "type": "string"
+          },
+          "status": {
+           "title": "Status",
+           "type": "integer"
+          },
+          "detail": {
+           "title": "Detail",
+           "type": "string"
+          },
+          "instance": {
+           "title": "Instance",
+           "type": "string"
+          },
+          "request_id": {
+           "title": "Request Id",
+           "type": "string"
+          }
+         },
+         "required": [
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "request_id"
+         ],
+         "title": "Problem",
+         "type": "object"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Forbidden",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "properties": {
+          "type": {
+           "default": "about:blank",
+           "title": "Type",
+           "type": "string"
+          },
+          "title": {
+           "title": "Title",
+           "type": "string"
+          },
+          "status": {
+           "title": "Status",
+           "type": "integer"
+          },
+          "detail": {
+           "title": "Detail",
+           "type": "string"
+          },
+          "instance": {
+           "title": "Instance",
+           "type": "string"
+          },
+          "request_id": {
+           "title": "Request Id",
+           "type": "string"
+          }
+         },
+         "required": [
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "request_id"
+         ],
+         "title": "Problem",
+         "type": "object"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Not Found",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "properties": {
+          "type": {
+           "default": "about:blank",
+           "title": "Type",
+           "type": "string"
+          },
+          "title": {
+           "title": "Title",
+           "type": "string"
+          },
+          "status": {
+           "title": "Status",
+           "type": "integer"
+          },
+          "detail": {
+           "title": "Detail",
+           "type": "string"
+          },
+          "instance": {
+           "title": "Instance",
+           "type": "string"
+          },
+          "request_id": {
+           "title": "Request Id",
+           "type": "string"
+          }
+         },
+         "required": [
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "request_id"
+         ],
+         "title": "Problem",
+         "type": "object"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/lawyer/cases/{case_id}/facts/documents/{document_id}/confirm-verified": {
+   "post": {
+    "tags": [
+     "case-facts"
+    ],
+    "summary": "Confirm all verified facts of one document",
+    "description": "Confirms every current draft of the document whose quotes were all verified in code (quote check passed). Unverified facts are left for individual review. Each confirmation is audit-logged as `fact.confirmed` with `bulk: true`.",
+    "operationId": "confirm_verified_facts_api_v1_lawyer_cases__case_id__facts_documents__document_id__confirm_verified_post",
+    "parameters": [
+     {
+      "name": "document_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "description": "Document ID",
+       "title": "Document Id"
+      },
+      "description": "Document ID"
+     },
+     {
+      "name": "case_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "description": "Case ID",
+       "title": "Case Id"
+      },
+      "description": "Case ID"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/BulkConfirmResponse"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Unauthorized",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "properties": {
+          "type": {
+           "default": "about:blank",
+           "title": "Type",
+           "type": "string"
+          },
+          "title": {
+           "title": "Title",
+           "type": "string"
+          },
+          "status": {
+           "title": "Status",
+           "type": "integer"
+          },
+          "detail": {
+           "title": "Detail",
+           "type": "string"
+          },
+          "instance": {
+           "title": "Instance",
+           "type": "string"
+          },
+          "request_id": {
+           "title": "Request Id",
+           "type": "string"
+          }
+         },
+         "required": [
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "request_id"
+         ],
+         "title": "Problem",
+         "type": "object"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Forbidden",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "properties": {
+          "type": {
+           "default": "about:blank",
+           "title": "Type",
+           "type": "string"
+          },
+          "title": {
+           "title": "Title",
+           "type": "string"
+          },
+          "status": {
+           "title": "Status",
+           "type": "integer"
+          },
+          "detail": {
+           "title": "Detail",
+           "type": "string"
+          },
+          "instance": {
+           "title": "Instance",
+           "type": "string"
+          },
+          "request_id": {
+           "title": "Request Id",
+           "type": "string"
+          }
+         },
+         "required": [
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "request_id"
+         ],
+         "title": "Problem",
+         "type": "object"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Not Found",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "properties": {
+          "type": {
+           "default": "about:blank",
+           "title": "Type",
+           "type": "string"
+          },
+          "title": {
+           "title": "Title",
+           "type": "string"
+          },
+          "status": {
+           "title": "Status",
+           "type": "integer"
+          },
+          "detail": {
+           "title": "Detail",
+           "type": "string"
+          },
+          "instance": {
+           "title": "Instance",
+           "type": "string"
+          },
+          "request_id": {
+           "title": "Request Id",
+           "type": "string"
+          }
+         },
+         "required": [
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "request_id"
+         ],
+         "title": "Problem",
+         "type": "object"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "Conflict",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "properties": {
+          "type": {
+           "default": "about:blank",
+           "title": "Type",
+           "type": "string"
+          },
+          "title": {
+           "title": "Title",
+           "type": "string"
+          },
+          "status": {
+           "title": "Status",
+           "type": "integer"
+          },
+          "detail": {
+           "title": "Detail",
+           "type": "string"
+          },
+          "instance": {
+           "title": "Instance",
+           "type": "string"
+          },
+          "request_id": {
+           "title": "Request Id",
+           "type": "string"
+          }
+         },
+         "required": [
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "request_id"
+         ],
+         "title": "Problem",
+         "type": "object"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
         }
        }
       }
@@ -22883,6 +23302,34 @@
     ],
     "title": "Body_upload_photo_api_v1_lawyer_profile_photo_put"
    },
+   "BulkConfirmResponse": {
+    "properties": {
+     "document_id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Document Id"
+     },
+     "confirmed": {
+      "type": "integer",
+      "title": "Confirmed"
+     },
+     "fact_ids": {
+      "items": {
+       "type": "string",
+       "format": "uuid"
+      },
+      "type": "array",
+      "title": "Fact Ids"
+     }
+    },
+    "type": "object",
+    "required": [
+     "document_id",
+     "confirmed",
+     "fact_ids"
+    ],
+    "title": "BulkConfirmResponse"
+   },
    "CaseCloseRequest": {
     "properties": {
      "reason": {
@@ -24758,6 +25205,102 @@
     ],
     "title": "ConfirmedFactSet"
    },
+   "DocumentExtractionInfo": {
+    "properties": {
+     "state": {
+      "type": "string",
+      "enum": [
+       "none",
+       "running",
+       "done",
+       "outdated"
+      ],
+      "title": "State",
+      "description": "done: extracted for the current page versions; outdated: the document has a newer version (OCR correction) since the last extraction"
+     },
+     "extracted_at": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date-time"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Extracted At"
+     },
+     "provider": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Provider"
+     },
+     "model": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Model"
+     },
+     "facts_created": {
+      "type": "integer",
+      "title": "Facts Created"
+     },
+     "facts_skipped": {
+      "type": "integer",
+      "title": "Facts Skipped"
+     }
+    },
+    "type": "object",
+    "required": [
+     "state",
+     "extracted_at",
+     "provider",
+     "model",
+     "facts_created",
+     "facts_skipped"
+    ],
+    "title": "DocumentExtractionInfo"
+   },
+   "DocumentFactGroup": {
+    "properties": {
+     "document": {
+      "$ref": "#/components/schemas/FactDocumentInfo"
+     },
+     "extraction": {
+      "$ref": "#/components/schemas/DocumentExtractionInfo"
+     },
+     "counts": {
+      "$ref": "#/components/schemas/FactCounts"
+     },
+     "facts": {
+      "items": {
+       "$ref": "#/components/schemas/FactOut"
+      },
+      "type": "array",
+      "title": "Facts",
+      "description": "Sorted by page, then position on the page"
+     }
+    },
+    "type": "object",
+    "required": [
+     "document",
+     "extraction",
+     "counts",
+     "facts"
+    ],
+    "title": "DocumentFactGroup"
+   },
    "DocumentResponse": {
     "properties": {
      "id": {
@@ -24989,6 +25532,12 @@
       ],
       "title": "Document Ids",
       "description": "Documents to read; omit for all processed documents"
+     },
+     "replace_drafts": {
+      "type": "boolean",
+      "title": "Replace Drafts",
+      "description": "Explicit re-extraction: re-reads the selected documents even if already extracted and, once the new facts are ready, rejects only those documents' unconfirmed AI drafts (reason 'superseded by re-extraction'). Confirmed and edited facts are kept and not repeated.",
+      "default": false
      }
     },
     "additionalProperties": false,
@@ -25040,6 +25589,30 @@
      "source_check_failed": {
       "type": "integer",
       "title": "Source Check Failed"
+     },
+     "facts_skipped_duplicates": {
+      "type": "integer",
+      "title": "Facts Skipped Duplicates",
+      "description": "Facts skipped as duplicates of existing ones",
+      "default": 0
+     },
+     "documents_extracted": {
+      "type": "integer",
+      "title": "Documents Extracted",
+      "description": "Documents read by this call",
+      "default": 0
+     },
+     "documents_already_extracted": {
+      "type": "integer",
+      "title": "Documents Already Extracted",
+      "description": "Selected documents skipped: already extracted",
+      "default": 0
+     },
+     "drafts_replaced": {
+      "type": "integer",
+      "title": "Drafts Replaced",
+      "description": "Drafts rejected by an explicit re-extraction",
+      "default": 0
      },
      "facts": {
       "items": {
@@ -25160,6 +25733,40 @@
     "title": "FactAttributes",
     "description": "Structured fields; all optional. Dates are ISO YYYY-MM-DD as written in the source."
    },
+   "FactCounts": {
+    "properties": {
+     "total": {
+      "type": "integer",
+      "title": "Total"
+     },
+     "draft": {
+      "type": "integer",
+      "title": "Draft"
+     },
+     "confirmed": {
+      "type": "integer",
+      "title": "Confirmed"
+     },
+     "rejected": {
+      "type": "integer",
+      "title": "Rejected"
+     },
+     "verified": {
+      "type": "integer",
+      "title": "Verified",
+      "description": "Facts whose quotes were all verified in code"
+     }
+    },
+    "type": "object",
+    "required": [
+     "total",
+     "draft",
+     "confirmed",
+     "rejected",
+     "verified"
+    ],
+    "title": "FactCounts"
+   },
    "FactCreateRequest": {
     "properties": {
      "category": {
@@ -25220,6 +25827,59 @@
      "statement"
     ],
     "title": "FactCreateRequest"
+   },
+   "FactDocumentInfo": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Id"
+     },
+     "title": {
+      "type": "string",
+      "title": "Title"
+     },
+     "filename": {
+      "type": "string",
+      "title": "Filename"
+     },
+     "uploaded_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Uploaded At"
+     },
+     "page_count": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Page Count"
+     },
+     "processing_status": {
+      "type": "string",
+      "title": "Processing Status"
+     },
+     "ready": {
+      "type": "boolean",
+      "title": "Ready",
+      "description": "Has processed page text, so it can be extracted"
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "title",
+     "filename",
+     "uploaded_at",
+     "page_count",
+     "processing_status",
+     "ready"
+    ],
+    "title": "FactDocumentInfo"
    },
    "FactEditRequest": {
     "properties": {
@@ -25704,6 +26364,33 @@
      "quote_check"
     ],
     "title": "FactSourceOut"
+   },
+   "FactsByDocument": {
+    "properties": {
+     "case_id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Case Id"
+     },
+     "documents": {
+      "items": {
+       "$ref": "#/components/schemas/DocumentFactGroup"
+      },
+      "type": "array",
+      "title": "Documents"
+     },
+     "lawyer_entered": {
+      "$ref": "#/components/schemas/LawyerFactGroup",
+      "description": "Facts with no source document (manual entries)"
+     }
+    },
+    "type": "object",
+    "required": [
+     "case_id",
+     "documents",
+     "lawyer_entered"
+    ],
+    "title": "FactsByDocument"
    },
    "FindingChange": {
     "properties": {
@@ -26460,6 +27147,26 @@
     ],
     "title": "LawyerContact",
     "description": "A client's view of their lead lawyer: only the fields the lawyer allows; the rest are null."
+   },
+   "LawyerFactGroup": {
+    "properties": {
+     "counts": {
+      "$ref": "#/components/schemas/FactCounts"
+     },
+     "facts": {
+      "items": {
+       "$ref": "#/components/schemas/FactOut"
+      },
+      "type": "array",
+      "title": "Facts"
+     }
+    },
+    "type": "object",
+    "required": [
+     "counts",
+     "facts"
+    ],
+    "title": "LawyerFactGroup"
    },
    "LawyerOverviewResponse": {
     "properties": {

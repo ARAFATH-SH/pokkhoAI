@@ -1176,6 +1176,8 @@ export interface paths {
         /**
          * Extract draft facts from case documents
          * @description Reads the current text of the case's processed pages (optionally only `document_ids`) and asks the configured extractor for structured facts: parties, dates, places, acts or omissions, documents, relief sought. Page text is sent as untrusted, delimited data. Output must match a JSON schema (validated with Pydantic); an invalid batch is retried once, then the run is marked extraction_failed and nothing is stored. Every quote is checked in code against the exact page version; failed checks are flagged and cannot be confirmed as document_says. All facts are drafts until a lawyer confirms them. Providers: the mock extractor (development and test only) or a local Ollama server; otherwise 503 NOT_CONFIGURED.
+         *
+         *     One extraction per document version: every selected document is read in full (all pages, chunked internally, merged). A document already extracted for its current page versions is skipped; when nothing is left to extract the call answers 409 with detail starting `EXTRACTION_ALREADY_DONE` (or `EXTRACTION_IN_PROGRESS` while another request holds the per-document lock). Facts that duplicate existing ones (same normalized statement on the same page, or similarity >= 0.9) are skipped and counted. `replace_drafts` is the explicit re-extract: it rejects only that document's unconfirmed AI drafts.
          */
         post: operations["extract_facts_api_v1_lawyer_cases__case_id__facts_extractions_post"];
         delete?: never;
@@ -1202,6 +1204,46 @@ export interface paths {
          * @description Creates a lawyer_entered (or assumption) fact. Optional sources must cite processed pages of this case; each quote is checked against the current page text.
          */
         post: operations["create_fact_api_v1_lawyer_cases__case_id__facts_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lawyer/cases/{case_id}/facts/by-document": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Facts grouped by source document
+         * @description One group per document (name, upload date, page count, extraction state, model) with its facts sorted by page then position, plus a group for facts without a source document (manual entries). Rejected facts are included so the client can filter; counts cover every status.
+         */
+        get: operations["facts_by_document_api_v1_lawyer_cases__case_id__facts_by_document_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lawyer/cases/{case_id}/facts/documents/{document_id}/confirm-verified": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm all verified facts of one document
+         * @description Confirms every current draft of the document whose quotes were all verified in code (quote check passed). Unverified facts are left for individual review. Each confirmation is audit-logged as `fact.confirmed` with `bulk: true`.
+         */
+        post: operations["confirm_verified_facts_api_v1_lawyer_cases__case_id__facts_documents__document_id__confirm_verified_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1758,6 +1800,18 @@ export interface components {
              * @description The photo (JPEG, PNG or WebP, at most 5 MB)
              */
             file: string;
+        };
+        /** BulkConfirmResponse */
+        BulkConfirmResponse: {
+            /**
+             * Document Id
+             * Format: uuid
+             */
+            document_id: string;
+            /** Confirmed */
+            confirmed: number;
+            /** Fact Ids */
+            fact_ids: string[];
         };
         /** CaseCloseRequest */
         CaseCloseRequest: {
@@ -2448,6 +2502,36 @@ export interface components {
             /** Facts */
             facts: components["schemas"]["FactOut"][];
         };
+        /** DocumentExtractionInfo */
+        DocumentExtractionInfo: {
+            /**
+             * State
+             * @description done: extracted for the current page versions; outdated: the document has a newer version (OCR correction) since the last extraction
+             * @enum {string}
+             */
+            state: "none" | "running" | "done" | "outdated";
+            /** Extracted At */
+            extracted_at: string | null;
+            /** Provider */
+            provider: string | null;
+            /** Model */
+            model: string | null;
+            /** Facts Created */
+            facts_created: number;
+            /** Facts Skipped */
+            facts_skipped: number;
+        };
+        /** DocumentFactGroup */
+        DocumentFactGroup: {
+            document: components["schemas"]["FactDocumentInfo"];
+            extraction: components["schemas"]["DocumentExtractionInfo"];
+            counts: components["schemas"]["FactCounts"];
+            /**
+             * Facts
+             * @description Sorted by page, then position on the page
+             */
+            facts: components["schemas"]["FactOut"][];
+        };
         /** DocumentResponse */
         DocumentResponse: {
             /**
@@ -2533,6 +2617,12 @@ export interface components {
              * @description Documents to read; omit for all processed documents
              */
             document_ids?: string[] | null;
+            /**
+             * Replace Drafts
+             * @description Explicit re-extraction: re-reads the selected documents even if already extracted and, once the new facts are ready, rejects only those documents' unconfirmed AI drafts (reason 'superseded by re-extraction'). Confirmed and edited facts are kept and not repeated.
+             * @default false
+             */
+            replace_drafts: boolean;
         };
         /** ExtractionResponse */
         ExtractionResponse: {
@@ -2558,6 +2648,30 @@ export interface components {
             facts_created: number;
             /** Source Check Failed */
             source_check_failed: number;
+            /**
+             * Facts Skipped Duplicates
+             * @description Facts skipped as duplicates of existing ones
+             * @default 0
+             */
+            facts_skipped_duplicates: number;
+            /**
+             * Documents Extracted
+             * @description Documents read by this call
+             * @default 0
+             */
+            documents_extracted: number;
+            /**
+             * Documents Already Extracted
+             * @description Selected documents skipped: already extracted
+             * @default 0
+             */
+            documents_already_extracted: number;
+            /**
+             * Drafts Replaced
+             * @description Drafts rejected by an explicit re-extraction
+             * @default 0
+             */
+            drafts_replaced: number;
             /** Facts */
             facts: components["schemas"]["FactOut"][];
         };
@@ -2580,6 +2694,22 @@ export interface components {
             place?: string | null;
             /** Amount */
             amount?: string | null;
+        };
+        /** FactCounts */
+        FactCounts: {
+            /** Total */
+            total: number;
+            /** Draft */
+            draft: number;
+            /** Confirmed */
+            confirmed: number;
+            /** Rejected */
+            rejected: number;
+            /**
+             * Verified
+             * @description Facts whose quotes were all verified in code
+             */
+            verified: number;
         };
         /** FactCreateRequest */
         FactCreateRequest: {
@@ -2605,6 +2735,32 @@ export interface components {
             fact_status: "undisputed" | "disputed" | "needs_clarification" | "verified_record";
             /** Sources */
             sources?: components["schemas"]["FactSourceIn"][];
+        };
+        /** FactDocumentInfo */
+        FactDocumentInfo: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Title */
+            title: string;
+            /** Filename */
+            filename: string;
+            /**
+             * Uploaded At
+             * Format: date-time
+             */
+            uploaded_at: string;
+            /** Page Count */
+            page_count: number | null;
+            /** Processing Status */
+            processing_status: string;
+            /**
+             * Ready
+             * @description Has processed page text, so it can be extracted
+             */
+            ready: boolean;
         };
         /**
          * FactEditRequest
@@ -2774,6 +2930,18 @@ export interface components {
              * @description How the quote was found; null when it was not found (unverified)
              */
             quote_match?: ("exact" | "normalized") | null;
+        };
+        /** FactsByDocument */
+        FactsByDocument: {
+            /**
+             * Case Id
+             * Format: uuid
+             */
+            case_id: string;
+            /** Documents */
+            documents: components["schemas"]["DocumentFactGroup"][];
+            /** @description Facts with no source document (manual entries) */
+            lawyer_entered: components["schemas"]["LawyerFactGroup"];
         };
         /** FindingChange */
         FindingChange: {
@@ -3035,6 +3203,12 @@ export interface components {
             languages: ("bn" | "en" | "other")[] | null;
             /** Bio */
             bio: string | null;
+        };
+        /** LawyerFactGroup */
+        LawyerFactGroup: {
+            counts: components["schemas"]["FactCounts"];
+            /** Facts */
+            facts: components["schemas"]["FactOut"][];
         };
         /** LawyerOverviewResponse */
         LawyerOverviewResponse: {
@@ -13904,6 +14078,247 @@ export interface operations {
                         /** Request Id */
                         request_id: string;
                     };
+                };
+            };
+        };
+    };
+    facts_by_document_api_v1_lawyer_cases__case_id__facts_by_document_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Case ID */
+                case_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FactsByDocument"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    confirm_verified_facts_api_v1_lawyer_cases__case_id__facts_documents__document_id__confirm_verified_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Document ID */
+                document_id: string;
+                /** @description Case ID */
+                case_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BulkConfirmResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

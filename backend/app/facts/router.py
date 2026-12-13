@@ -14,7 +14,9 @@ from app.facts import repository as repo
 from app.facts import service
 from app.facts.extractor import FallbackFactExtractor, LLMFactExtractor, MockFactExtractor
 from app.facts.schemas import (
+    BulkConfirmResponse,
     ConfirmedFactSet,
+    FactsByDocument,
     ExtractionRequest,
     ExtractionResponse,
     FactCreateRequest,
@@ -69,7 +71,14 @@ async def _audit(session, request: Request, user_id: UUID, case_id: UUID, action
         "marked extraction_failed and nothing is stored. Every quote is checked in code against the "
         "exact page version; failed checks are flagged and cannot be confirmed as document_says. All "
         "facts are drafts until a lawyer confirms them. Providers: the mock extractor (development "
-        "and test only) or a local Ollama server; otherwise 503 NOT_CONFIGURED."
+        "and test only) or a local Ollama server; otherwise 503 NOT_CONFIGURED.\n\n"
+        "One extraction per document version: every selected document is read in full (all pages, "
+        "chunked internally, merged). A document already extracted for its current page versions is "
+        "skipped; when nothing is left to extract the call answers 409 with detail starting "
+        "`EXTRACTION_ALREADY_DONE` (or `EXTRACTION_IN_PROGRESS` while another request holds the "
+        "per-document lock). Facts that duplicate existing ones (same normalized statement on the "
+        "same page, or similarity >= 0.9) are skipped and counted. `replace_drafts` is the explicit "
+        "re-extract: it rejects only that document's unconfirmed AI drafts."
     ),
     response_model=ExtractionResponse,
     status_code=status.HTTP_201_CREATED,
@@ -102,6 +111,7 @@ async def extract_facts(
         result = await service.run_extraction(
             session_factory, case_id=access.case_id, organization_id=organization_id, user_id=user.id,
             document_ids=payload.document_ids, extractor=extractor,
+            replace_drafts=payload.replace_drafts,
         )
     except service.FactError as error:
         raise HTTPException(status_code=error.status_code, detail=error.detail) from error
@@ -111,6 +121,8 @@ async def extract_facts(
         run_id=result.run_id, status=result.status, provider=extractor.provider, model=extractor.model,
         attempts=result.attempts, pages_read=result.pages_read, facts_created=len(result.fact_ids),
         source_check_failed=result.source_check_failed, facts=_out(facts),
+        facts_skipped_duplicates=result.skipped_duplicates, documents_extracted=result.documents_extracted,
+        documents_already_extracted=result.documents_already_done, drafts_replaced=result.drafts_replaced,
     )
 
 
@@ -132,6 +144,51 @@ async def list_facts(
 ) -> list[FactOut]:
     return _out(await repo.list_facts(session, access.case_id, review_status, statement_type,
                                       include_rejected or review_status == "lawyer_rejected"))
+
+
+@router.get(
+    "/by-document",
+    summary="Facts grouped by source document",
+    description=(
+        "One group per document (name, upload date, page count, extraction state, model) with its facts "
+        "sorted by page then position, plus a group for facts without a source document (manual entries). "
+        "Rejected facts are included so the client can filter; counts cover every status."
+    ),
+    response_model=FactsByDocument,
+    responses=problem_responses(401, 403, 404),
+)
+async def facts_by_document(access: CaseAccessDep, session: UserSessionDep) -> FactsByDocument:
+    grouped = await service.facts_by_document(session, access.case_id)
+    for group in grouped["documents"]:
+        group["facts"] = _out(group["facts"])
+    grouped["lawyer_entered"]["facts"] = _out(grouped["lawyer_entered"]["facts"])
+    return FactsByDocument(**grouped)
+
+
+@router.post(
+    "/documents/{document_id}/confirm-verified",
+    summary="Confirm all verified facts of one document",
+    description=(
+        "Confirms every current draft of the document whose quotes were all verified in code "
+        "(quote check passed). Unverified facts are left for individual review. Each confirmation is "
+        "audit-logged as `fact.confirmed` with `bulk: true`."
+    ),
+    response_model=BulkConfirmResponse,
+    responses=problem_responses(401, 403, 404, 409),
+    dependencies=[Depends(require_same_origin)],
+)
+async def confirm_verified_facts(
+    request: Request, access: CaseAccessDep, user: LawyerDep, session: UserSessionDep,
+    document_id: Annotated[UUID, Path(description="Document ID")],
+) -> BulkConfirmResponse:
+    await _open_case(session, access.case_id)
+    if not any(d["id"] == document_id for d in await repo.case_documents(session, access.case_id)):
+        raise HTTPException(status_code=404, detail="Document was not found.")
+    fact_ids = await repo.confirm_verified_for_document(session, access.case_id, document_id, user.id)
+    for fact_id in fact_ids:
+        await _audit(session, request, user.id, access.case_id, "fact.confirmed", fact_id,
+                     {"bulk": True, "document_id": str(document_id)})
+    return BulkConfirmResponse(document_id=document_id, confirmed=len(fact_ids), fact_ids=fact_ids)
 
 
 @router.get(

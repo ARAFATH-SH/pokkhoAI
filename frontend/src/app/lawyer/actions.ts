@@ -10,6 +10,7 @@ import {
   addHearingNote,
   approveHearingSummary,
   confirmFact,
+  confirmVerifiedFacts,
   editFact,
   createClient,
   createMatter,
@@ -40,7 +41,7 @@ import {
   type SummarySection,
   type Verification,
 } from "@/lib/api/lawyer";
-import { dictionaries } from "@/lib/i18n";
+import { dictionaries, format } from "@/lib/i18n";
 import { getLanguage } from "@/lib/language";
 import { getSession } from "@/lib/session";
 import { editLocalized } from "@/lib/summaryNotes";
@@ -290,6 +291,7 @@ function finish(caseId: string, tab: string, result: ActionResult): never {
   revalidatePath(path);
   const query = new URLSearchParams({ tab, ai: result.status });
   if (result.status === "error") query.set("detail", result.message.slice(0, MAX_DETAIL));
+  if (result.status === "ok" && result.detail) query.set("detail", result.detail.slice(0, MAX_DETAIL));
   redirect(`${path}?${query.toString()}`);
 }
 
@@ -358,10 +360,34 @@ export async function rejectFactAction(formData: FormData) {
   finish(caseId, "facts", await rejectFact(caseId, field(formData, "factId"), note));
 }
 
+/** `detail` of a successful extraction is "created:skipped"; turn it into a readable summary. */
+async function withSummary(result: ActionResult, key: "extractedSummary" | "confirmedSummary") {
+  if (result.status !== "ok" || !result.detail) return result;
+  const copy = dictionaries[await getLanguage()].caseDetail.ai.byDocument;
+  const [first, second] = result.detail.split(":");
+  const text =
+    key === "extractedSummary"
+      ? format(copy.extractedSummary, { created: first, skipped: second ?? "0" })
+      : format(copy.confirmedSummary, { count: first });
+  return { status: "ok", detail: text } as const;
+}
+
 export async function extractFactsAction(formData: FormData) {
   await requireLawyer();
   const caseId = field(formData, "caseId");
-  finish(caseId, "facts", await extractFacts(caseId));
+  const documentId = field(formData, "documentId");
+  const result = await extractFacts(caseId, {
+    documentId: documentId || undefined,
+    replaceDrafts: field(formData, "replaceDrafts") === "1",
+  });
+  finish(caseId, "facts", await withSummary(result, "extractedSummary"));
+}
+
+export async function confirmVerifiedFactsAction(formData: FormData) {
+  await requireLawyer();
+  const caseId = field(formData, "caseId");
+  const result = await confirmVerifiedFacts(caseId, field(formData, "documentId"));
+  finish(caseId, "facts", await withSummary(result, "confirmedSummary"));
 }
 
 export async function runAnalysisAction(formData: FormData) {

@@ -65,6 +65,12 @@ export function MatterWorkspace({
   const router = useRouter();
   const [tab, setTab] = useState<WorkspaceTab>(initialTab);
   const [caseDocuments, setCaseDocuments] = useState(initialDocuments);
+  const hearingByDocument = Object.fromEntries(
+    caseDocuments.flatMap((document) => {
+      const hearing = hearings.find((item) => item.id === document.hearingId);
+      return hearing ? [[document.id, hearingDateLabel(hearing.date, language)]] : [];
+    }),
+  );
   const [uploadErrors, setUploadErrors] = useState<Record<string, string>>({});
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
 
@@ -200,7 +206,7 @@ export function MatterWorkspace({
           role={notice.status === "ok" ? "status" : "alert"}
         >
           {notice.status === "ok"
-            ? copy.ai.done
+            ? [copy.ai.done, notice.detail].filter(Boolean).join(" ")
             : notice.status === "quote_not_found"
               ? copy.ai.quoteNotFound
               : notice.status === "NOT_CONFIGURED"
@@ -214,7 +220,8 @@ export function MatterWorkspace({
       {tab === "facts" ? (
         <FactsPanel
           caseId={caseId}
-          facts={intelligence.facts}
+          groups={intelligence.factGroups}
+          hearingByDocument={hearingByDocument}
           language={language}
           copy={copy.ai}
           locked={locked || demo}

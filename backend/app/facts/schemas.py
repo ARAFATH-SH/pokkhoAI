@@ -108,6 +108,14 @@ class ExtractionRequest(BaseModel):
     document_ids: list[UUID] | None = Field(
         default=None, max_length=50, description="Documents to read; omit for all processed documents"
     )
+    replace_drafts: bool = Field(
+        default=False,
+        description=(
+            "Explicit re-extraction: re-reads the selected documents even if already extracted and, once "
+            "the new facts are ready, rejects only those documents' unconfirmed AI drafts (reason "
+            "'superseded by re-extraction'). Confirmed and edited facts are kept and not repeated."
+        ),
+    )
 
 
 class ExtractionResponse(BaseModel):
@@ -119,6 +127,10 @@ class ExtractionResponse(BaseModel):
     pages_read: int
     facts_created: int
     source_check_failed: int
+    facts_skipped_duplicates: int = Field(default=0, description="Facts skipped as duplicates of existing ones")
+    documents_extracted: int = Field(default=0, description="Documents read by this call")
+    documents_already_extracted: int = Field(default=0, description="Selected documents skipped: already extracted")
+    drafts_replaced: int = Field(default=0, description="Drafts rejected by an explicit re-extraction")
     facts: list[FactOut]
 
 
@@ -168,3 +180,56 @@ class ConfirmedFactSet(BaseModel):
     case_id: UUID
     fact_set_hash: str = Field(description="SHA-256 over the sorted fact version IDs; analysis records it")
     facts: list[FactOut]
+
+
+class FactCounts(BaseModel):
+    total: int
+    draft: int
+    confirmed: int
+    rejected: int
+    verified: int = Field(description="Facts whose quotes were all verified in code")
+
+
+class DocumentExtractionInfo(BaseModel):
+    state: Literal["none", "running", "done", "outdated"] = Field(
+        description="done: extracted for the current page versions; outdated: the document has a newer "
+                    "version (OCR correction) since the last extraction")
+    extracted_at: datetime | None
+    provider: str | None
+    model: str | None
+    facts_created: int
+    facts_skipped: int
+
+
+class FactDocumentInfo(BaseModel):
+    id: UUID
+    title: str
+    filename: str
+    uploaded_at: datetime
+    page_count: int | None
+    processing_status: str
+    ready: bool = Field(description="Has processed page text, so it can be extracted")
+
+
+class DocumentFactGroup(BaseModel):
+    document: FactDocumentInfo
+    extraction: DocumentExtractionInfo
+    counts: FactCounts
+    facts: list[FactOut] = Field(description="Sorted by page, then position on the page")
+
+
+class LawyerFactGroup(BaseModel):
+    counts: FactCounts
+    facts: list[FactOut]
+
+
+class FactsByDocument(BaseModel):
+    case_id: UUID
+    documents: list[DocumentFactGroup]
+    lawyer_entered: LawyerFactGroup = Field(description="Facts with no source document (manual entries)")
+
+
+class BulkConfirmResponse(BaseModel):
+    document_id: UUID
+    confirmed: int
+    fact_ids: list[UUID]
