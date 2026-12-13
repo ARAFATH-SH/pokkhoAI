@@ -118,6 +118,9 @@ def _already_done(extraction: dict) -> FactError:
     when = (extraction["finished_at"] or extraction["created_at"]).date().isoformat()
     if extraction["status"] == "running":
         return FactError(409, "EXTRACTION_IN_PROGRESS: An extraction is already running for this document.")
+    if extraction["status"] == "cancelling":
+        return FactError(409, "EXTRACTION_IN_PROGRESS: This document's extraction is being cancelled; "
+                              "wait a moment, then Resume or Restart it.")
     if extraction["status"] == "paused_quota":
         return FactError(409, "EXTRACTION_IN_PROGRESS: This document's extraction is paused because the AI limit "
                               "was reached; it resumes automatically.")
@@ -163,11 +166,16 @@ async def start_extraction(
         blocked: list[dict] = []
         for document_id in by_document:
             current = active.get(document_id)
-            if current is not None and current["status"] in ("running", "paused_quota"):
+            if current is not None and current["status"] in ("running", "paused_quota", "cancelling"):
                 raise _already_done(current)  # in progress: never replace, never run twice
             if current is not None and bytes(current["content_hash"]) == hashes[document_id] and not replace_drafts:
                 blocked.append(current)
                 continue
+            if current is None and not replace_drafts:
+                newest = await repo.newest_extraction(session, case_id, document_id)
+                if newest is not None and newest["status"] == "cancelled":
+                    raise FactError(409, "EXTRACTION_CANCELLED: This document's extraction was cancelled. "
+                                         "Resume it, or restart it with Re-extract.")
             targets.append(document_id)
         if not targets:
             raise _already_done(blocked[0])
@@ -225,6 +233,8 @@ async def execute_extraction(
     """
     async with user_transaction(session_factory, user_id) as session:
         job = await repo.get_extraction(session, extraction_id)
+        if job is not None and job["status"] == "cancelling":  # cancelled before the first chunk began
+            return await _settle_cancelled(session_factory, user_id, job, "start")
         if job is None or job["status"] != "running":
             return job or {}
         case_id, document_id, run_id = job["case_id"], job["document_id"], job["run_id"]
@@ -244,6 +254,11 @@ async def execute_extraction(
     failed = list(job["failed_chunks"] or [])
     origin_used = extractor.origin
     for number in range(job["chunks_done"], len(chunks)):
+        # The cancel flag is read between chunks only: a chunk that began is stored whole, never half.
+        async with user_transaction(session_factory, user_id) as session:
+            stop = await repo.is_cancelling(session, extraction_id)
+        if stop:
+            return await _settle_cancelled(session_factory, user_id, job, number)
         try:
             output, attempts = await _run_chunk(extractor, chunks[number])
         except QuotaExhausted:
@@ -272,6 +287,8 @@ async def execute_extraction(
                 planned.append({"fact": fact, "source_check": source_check, "sources": checked,
                                 "origin": origin_used})
         async with user_transaction(session_factory, user_id) as session:
+            if planned and await docs.document_status(session, document_id) == "deleted":
+                planned, skipped = [], 0  # the document was deleted while this chunk was read: store nothing
             for item in planned:
                 fact = item["fact"]
                 fact_id = await repo.insert_fact(session, {
@@ -293,6 +310,22 @@ async def execute_extraction(
 
     return await _finish_extraction(session_factory, user_id, extraction_id, len(chunks), failed, origin_used,
                                     extractor)
+
+
+async def _settle_cancelled(session_factory, user_id, job: dict, at_chunk) -> dict:
+    """The worker saw the cancel flag: mark the job cancelled (releases the per-document lock)."""
+    async with user_transaction(session_factory, user_id) as session:
+        current = await repo.get_extraction(session, job["id"])
+        await repo.finish_extraction(session, job["id"], status="cancelled")
+        await repo.finish_run_status(session, job["run_id"], "cancelled", None)
+        await write_audit_event(
+            session, action="facts.extraction_cancelled", actor_user_id=user_id, actor_role="lawyer",
+            object_type="ai_run", object_id=job["run_id"], case_id=job["case_id"], ip_address=None,
+            user_agent=None, request_id=None,
+            details={"chunks_done": current["chunks_done"], "chunks_total": current["chunks_total"],
+                     "facts_kept_as_drafts": current["facts_created"], "stopped_before": str(at_chunk)})
+    return {**job, "status": "cancelled", "chunks_done": current["chunks_done"],
+            "facts_created": current["facts_created"]}
 
 
 async def _finish_extraction(session_factory, user_id, extraction_id, total_chunks, failed, origin, extractor) -> dict:
@@ -350,7 +383,7 @@ async def run_extraction(
         facts = await repo.facts_for_runs(session, started.run_ids)
         runs = [await repo.get_run_attempts(session, r) for r in started.run_ids]
     statuses = {f["status"] for f in finished}
-    status = "paused_quota" if "paused_quota" in statuses else \
+    status = "cancelled" if statuses == {"cancelled"} else "paused_quota" if "paused_quota" in statuses else \
         "extraction_failed" if statuses == {"failed"} else "partial" if statuses & {"failed", "partial"} \
         else "succeeded"
     return ExtractionResult(
@@ -508,8 +541,8 @@ def _extraction_info(extraction: dict | None, current_hash: bytes | None) -> dic
         state = "none"
     elif extraction["status"] == "running":
         state = "running"
-    elif extraction["status"] == "paused_quota":
-        state = "paused_quota"
+    elif extraction["status"] in ("paused_quota", "cancelling", "cancelled"):
+        state = extraction["status"]
     elif extraction["status"] == "partial":
         state = "partial"
     else:
@@ -550,7 +583,7 @@ async def facts_by_document(session: AsyncSession, case_id: UUID) -> dict:
         doc_facts = sorted(by_doc[doc["id"]], key=lambda f: _position(f, doc["id"]))
         groups.append({
             "document": {**{k: doc[k] for k in ("id", "title", "uploaded_at", "page_count", "processing_status")},
-                         "filename": doc["original_filename"], "ready": doc["id"] in hashes},
+                         "filename": doc["original_filename"], "ready": doc["id"] in hashes, "deleted": doc["deleted"]},
             "extraction": _extraction_info(extractions.get(doc["id"]), hashes.get(doc["id"])),
             "counts": _counts(doc_facts),
             "facts": doc_facts,

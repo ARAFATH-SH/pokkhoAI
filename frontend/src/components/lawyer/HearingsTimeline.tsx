@@ -36,6 +36,9 @@ export function HearingsTimeline({
   error,
   onUpload,
   onRetry,
+  onCancel,
+  onResume,
+  onDelete,
   reassessments,
   demo,
 }: {
@@ -49,6 +52,9 @@ export function HearingsTimeline({
   error: "hearing" | "note" | null;
   onUpload: (hearingId: string, files: File[]) => void | Promise<void>;
   onRetry: (document: CaseDocument) => void;
+  onCancel?: (document: CaseDocument) => void;
+  onResume?: (document: CaseDocument) => void;
+  onDelete?: (document: CaseDocument) => void;
   reassessments: Reassessment[];
   demo: boolean;
 }) {
@@ -223,6 +229,9 @@ export function HearingsTimeline({
                       language={language}
                       copy={copy}
                       onRetry={onRetry}
+                      onCancel={onCancel}
+                      onResume={onResume}
+                      onDelete={onDelete}
                       share={locked || demo ? undefined : { caseId, tab: "hearings" }}
                     />
                     {!locked ? (

@@ -2,7 +2,12 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { confirmVerifiedFactsAction, extractFactsAction } from "@/app/lawyer/actions";
+import {
+  cancelExtractionAction,
+  confirmVerifiedFactsAction,
+  extractFactsAction,
+  resumeExtractionAction,
+} from "@/app/lawyer/actions";
 import { FactItem } from "@/components/lawyer/FactItem";
 import { inputClass, type AiCopy } from "@/components/lawyer/aiParts";
 import type {
@@ -68,6 +73,25 @@ function DocumentActions({
   const running = extraction.state === "running";
   const paused = extraction.state === "paused_quota";
   const partial = extraction.state === "partial";
+  const cancelling = extraction.state === "cancelling";
+  const cancelled = extraction.state === "cancelled";
+  const percent =
+    extraction.pagesTotal > 0
+      ? Math.min(100, Math.round((extraction.pagesDone / extraction.pagesTotal) * 100))
+      : 0;
+  const pages = {
+    done: numberFor(language, extraction.pagesDone),
+    total: numberFor(language, extraction.pagesTotal),
+  };
+  const statusLabel = running
+    ? t.statusRunning
+    : paused
+      ? t.statusPaused
+      : cancelling
+        ? t.statusCancelling
+        : cancelled
+          ? t.statusCancelled
+          : null;
   const verifiedDrafts = group.facts.filter(
     (fact) =>
       fact.review === "draft" &&
@@ -77,7 +101,11 @@ function DocumentActions({
   ).length;
   const label = done
     ? format(t.extractedOn, { date: dateLabel(extraction.extractedAt ?? "", language) })
-    : paused
+    : cancelling
+      ? t.extractCancelling
+      : cancelled
+        ? format(t.extractCancelled, pages)
+        : paused
       ? format(t.extractPaused, {
           done: numberFor(language, extraction.pagesDone),
           total: numberFor(language, extraction.pagesTotal),
@@ -107,11 +135,68 @@ function DocumentActions({
         <button
           className="outline-button small"
           type="submit"
-          disabled={locked || done || partial || running || paused || !document.ready}
+          disabled={locked || done || partial || running || paused || cancelling || cancelled || !document.ready}
         >
           {label}
         </button>
       </form>
+      {statusLabel ? (
+        <span
+          className="rounded-full bg-[color:var(--color-surface)] px-2 py-0.5 text-[8px] font-bold text-[color:var(--color-muted)]"
+          role="status"
+        >
+          {statusLabel}
+        </span>
+      ) : null}
+      {(running || paused || cancelling) && extraction.pagesTotal > 0 ? (
+        <div
+          className="h-1.5 w-24 overflow-hidden rounded-full bg-[color:var(--color-surface)]"
+          role="progressbar"
+          aria-valuenow={percent}
+          aria-valuemin={0}
+          aria-valuemax={100}
+        >
+          <div className="h-full bg-[var(--color-deep)]" style={{ width: `${percent}%` }} />
+        </div>
+      ) : null}
+      {(running || paused) && !locked ? (
+        <form
+          action={cancelExtractionAction}
+          onSubmit={(event) => {
+            if (!window.confirm(t.cancelConfirm)) event.preventDefault();
+          }}
+        >
+          <input type="hidden" name="caseId" value={caseId} />
+          <input type="hidden" name="documentId" value={document.id} />
+          <button className="outline-button small" type="submit">
+            {t.cancel}
+          </button>
+        </form>
+      ) : null}
+      {cancelled && !locked ? (
+        <>
+          <form action={resumeExtractionAction}>
+            <input type="hidden" name="caseId" value={caseId} />
+            <input type="hidden" name="documentId" value={document.id} />
+            <button className="outline-button small" type="submit">
+              {t.resume}
+            </button>
+          </form>
+          <form
+            action={extractFactsAction}
+            onSubmit={(event) => {
+              if (!window.confirm(t.reextractConfirm)) event.preventDefault();
+            }}
+          >
+            <input type="hidden" name="caseId" value={caseId} />
+            <input type="hidden" name="documentId" value={document.id} />
+            <input type="hidden" name="replaceDrafts" value="1" />
+            <button className="outline-button small" type="submit">
+              {t.restart}
+            </button>
+          </form>
+        </>
+      ) : null}
       {(done || partial) && !locked ? (
         <form
           action={extractFactsAction}
@@ -160,7 +245,10 @@ export function FactsByDocumentView({
   const t = copy.byDocument;
   const router = useRouter();
   const anyRunning = groups.documents.some(
-    (group) => group.extraction.state === "running" || group.extraction.state === "paused_quota",
+    (group) =>
+      group.extraction.state === "running" ||
+      group.extraction.state === "paused_quota" ||
+      group.extraction.state === "cancelling",
   );
   useEffect(() => {
     if (!anyRunning) return;
@@ -258,6 +346,11 @@ export function FactsByDocumentView({
               <span className="text-[12px] font-bold text-[color:var(--color-ink)]">
                 {document.title || document.filename}
               </span>
+              {document.deleted ? (
+                <span className="ml-2 rounded-full bg-[#f6e7e4] px-2 py-0.5 text-[8px] font-bold text-[#a33a2a]">
+                  {copy.documentDeleted}
+                </span>
+              ) : null}
               <span className="ml-2 count-chip">{numberFor(language, group.counts.total)}</span>
               <span className="mt-1 block text-[9px] text-[color:var(--color-muted)]">
                 {[

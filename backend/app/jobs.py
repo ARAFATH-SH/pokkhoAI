@@ -17,7 +17,7 @@ from app.ai.llm import LLMNotConfigured
 from app.config import Settings
 from app.database import user_transaction
 from app.documents import repository as docs
-from app.documents.processing import ScannerNotConfigured, process_document
+from app.documents.processing import ScannerNotConfigured, describe_error, process_document
 from app.documents.storage import StorageNotConfigured, get_store
 from app.facts import repository as facts_repo
 from app.facts import service as facts
@@ -33,10 +33,54 @@ async def _claim(session_factory, claim) -> dict | None:
         return row
 
 
+async def _sweep_objects_occasionally(app, settings: Settings) -> None:
+    if time.monotonic() < getattr(app.state, "next_object_sweep", 0.0):
+        return
+    app.state.next_object_sweep = time.monotonic() + 300
+    try:
+        await sweep_deleted_objects(app, settings)
+    except Exception as error:  # storage not configured or down: tried again in five minutes
+        logger.warning("document.object_sweep_failed", extra={"event": "document.object_sweep_failed",
+                                                              "error_type": type(error).__name__})
+
+
+async def settle_cancels(app, settings: Settings) -> None:
+    async with app.state.session_factory() as session:
+        settled = await docs.settle_cancelling(session, settings.job_lease_seconds)
+        await session.commit()
+    if settled:
+        logger.info("job.cancels_settled", extra={"event": "job.cancels_settled", "count": settled})
+
+
+async def sweep_deleted_objects(app, settings: Settings) -> int:
+    """Remove the stored object of deleted documents whose removal failed (or never ran)."""
+    async with app.state.session_factory() as session:
+        pending = await docs.pending_storage_deletions(session, 20)
+    if not pending:
+        return 0
+    store = get_store(settings)
+    removed = 0
+    for row in pending:
+        try:
+            await asyncio.to_thread(store.delete, row["storage_key"])
+        except Exception as error:
+            logger.warning("document.object_delete_failed", extra={
+                "event": "document.object_delete_failed", "document_id": str(row["id"]),
+                "error_type": type(error).__name__})
+            continue
+        async with app.state.session_factory() as session:
+            await docs.mark_storage_deleted(session, row["id"])
+            await session.commit()
+        removed += 1
+    return removed
+
+
 async def run_next_job(app) -> bool:
     """Run one pending job; False when the queue is empty."""
     settings: Settings = app.state.settings
     factory = app.state.session_factory
+    await settle_cancels(app, settings)
+    await _sweep_objects_occasionally(app, settings)
     job = await _claim(factory, lambda s: docs.claim_next_document(s, settings.job_lease_seconds))
     if job is not None:
         await _run_document(app, settings, factory, job)
@@ -54,15 +98,21 @@ async def _run_document(app, settings: Settings, factory, job: dict) -> None:
             factory, document_id=job["id"], case_id=job["case_id"], acting_user_id=job["uploaded_by"],
             store=get_store(settings), settings=settings)
     except (ScannerNotConfigured, StorageNotConfigured, LookupError) as error:
-        logger.warning("job.document_refused", extra={"event": "job.document_refused",
-                                                      "error_type": type(error).__name__})
-        await _fail_document(factory, job)
+        logger.warning("job.document_refused", extra={
+            "event": "job.document_refused", "document_id": str(job["id"]),
+            "error_type": type(error).__name__, "error_detail": describe_error(error)})
+        await _fail_document(factory, job, describe_error(error))
+    except Exception as error:  # anything else (database, programming error): the document must not stay 'processing'
+        logger.error("job.document_crashed", extra={
+            "event": "job.document_crashed", "document_id": str(job["id"]),
+            "error_type": type(error).__name__, "error_detail": describe_error(error)}, exc_info=error)
+        await _fail_document(factory, job, describe_error(error))
 
 
-async def _fail_document(factory, job: dict) -> None:
+async def _fail_document(factory, job: dict, detail: str) -> None:
     async with user_transaction(factory, job["uploaded_by"]) as session:
         await docs.set_processing_state(session, job["id"], processing_status="failed",
-                                        processing_error="extraction_error")
+                                        processing_error="extraction_error", processing_error_detail=detail)
 
 
 async def _run_extraction(app, settings: Settings, factory, job: dict) -> None:

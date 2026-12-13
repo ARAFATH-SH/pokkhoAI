@@ -194,10 +194,12 @@ async def client_documents(
     result = await session.execute(
         text(
             """
-            SELECT id, document_id, display_name, shared_at
-            FROM public.client_shared_documents
-            WHERE case_id = :case_id AND revoked_at IS NULL
-            ORDER BY shared_at DESC
+            SELECT s.id, s.document_id, s.display_name, s.shared_at
+            FROM public.client_shared_documents s
+            WHERE s.case_id = :case_id AND s.revoked_at IS NULL
+              AND NOT EXISTS (SELECT 1 FROM public.documents d WHERE d.id = s.document_id
+                              AND (d.deleted_at IS NOT NULL OR d.processing_status = 'deleted'))
+            ORDER BY s.shared_at DESC
             """
         ),
         {"case_id": case_id},
