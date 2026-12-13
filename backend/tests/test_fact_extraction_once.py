@@ -243,3 +243,58 @@ def test_confirm_verified_confirms_only_verified_facts_and_audits_them(api_clien
     assert again.json()["confirmed"] == 0
     assert api_client.post(facts_url(case_id, f"/documents/{uuid4()}/confirm-verified"),
                            headers=ORIGIN, json={}).status_code == 404
+
+
+# ------------------------------------------------------------- case isolation of the one-extraction rule
+def test_same_file_in_two_cases_extracts_in_each_and_nothing_crosses(api_client):
+    from tests.test_phase2_exit import create_case
+
+    user_id, case_a = lawyer_with_case(api_client, "iso-a")
+    case_b = create_case(api_client, f"SAMPLE-iso-b-{uuid4().hex[:6]}")
+    pdf = sample_pdf([EN_DATE], [BN_DATE])
+    doc_a = upload(api_client, case_a, pdf)
+    assert doc_a.status_code == 201, doc_a.text
+    assert upload(api_client, case_a, pdf).status_code == 409  # duplicate in the SAME case is refused
+    doc_b = upload(api_client, case_b, pdf)                    # the same file in ANOTHER case is allowed
+    assert doc_b.status_code == 201, doc_b.text
+    id_a, id_b = doc_a.json()["document"]["id"], doc_b.json()["document"]["id"]
+    assert id_a != id_b
+
+    run_a = extract(api_client, case_a)
+    run_b = extract(api_client, case_b)  # must not be treated as already extracted
+    assert run_a["facts_created"] == run_b["facts_created"] >= 2
+    assert run_b["facts_skipped_duplicates"] == 0 and run_b["documents_extracted"] == 1
+
+    assert post_extraction(api_client, case_a).status_code == 409   # repeat in A: refused
+    assert post_extraction(api_client, case_b).status_code == 409   # and in B, independently
+
+    ids_a = {f["id"] for f in api_client.get(facts_url(case_a)).json()}
+    ids_b = {f["id"] for f in api_client.get(facts_url(case_b)).json()}
+    assert ids_a and ids_b and not ids_a & ids_b
+    for case_id, own_doc, other_doc in ((case_a, id_a, id_b), (case_b, id_b, id_a)):
+        grouped = api_client.get(facts_url(case_id, "/by-document")).json()
+        assert [g["document"]["id"] for g in grouped["documents"]] == [own_doc]
+        cited = {s["document_id"] for g in grouped["documents"] for f in g["facts"] for s in f["sources"]}
+        assert cited == {own_doc} and other_doc not in cited
+
+    # explicit re-extract in A touches only A
+    assert post_extraction(api_client, case_a, replace_drafts=True).status_code == 201
+    assert {f["id"] for f in api_client.get(facts_url(case_b)).json()} == ids_b
+
+
+def test_same_file_for_two_different_lawyers_extracts_independently(api_client):
+    pdf = sample_pdf([EN_DATE], [BN_DATE])
+    _, case_a = lawyer_with_case(api_client, "iso-l1")
+    assert upload(api_client, case_a, pdf).status_code == 201
+    run_a = extract(api_client, case_a)
+
+    other = new_client(api_client, 0)
+    with other:
+        _, case_b = lawyer_with_case(other, "iso-l2")
+        assert upload(other, case_b, pdf).status_code == 201
+        run_b = extract(other, case_b)
+        assert run_b["facts_created"] == run_a["facts_created"] and run_b["facts_skipped_duplicates"] == 0
+        assert post_extraction(other, case_b).status_code == 409
+        assert {f["id"] for f in other.get(facts_url(case_b)).json()}.isdisjoint(
+            {f["id"] for f in run_a["facts"]})
+    assert post_extraction(api_client, case_a).status_code == 409

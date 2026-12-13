@@ -153,7 +153,7 @@ async def _plan_extraction(session, case_id, organization_id, user_id, document_
     claims: dict[UUID, UUID] = {}
     for document_id in targets:
         if replace_drafts:
-            await repo.supersede_extractions(session, document_id)
+            await repo.supersede_extractions(session, case_id, document_id)
         claim = await repo.claim_extraction(session, {
             "case_id": case_id, "organization_id": organization_id, "document_id": document_id,
             "content_hash": hashes[document_id], "pages_read": len(by_document[document_id]),

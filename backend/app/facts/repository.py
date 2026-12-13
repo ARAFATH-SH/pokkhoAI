@@ -217,10 +217,11 @@ async def active_extractions(session: AsyncSession, case_id: UUID, document_ids:
     return [dict(r) for r in rows.mappings()]
 
 
-async def supersede_extractions(session: AsyncSession, document_id: UUID) -> None:
+async def supersede_extractions(session: AsyncSession, case_id: UUID, document_id: UUID) -> None:
     await session.execute(
-        text("UPDATE public.fact_extractions SET status = 'superseded' WHERE document_id = :d AND status = 'succeeded'"),
-        {"d": document_id},
+        text("UPDATE public.fact_extractions SET status = 'superseded' "
+             "WHERE case_id = :c AND document_id = :d AND status = 'succeeded'"),
+        {"c": case_id, "d": document_id},
     )
 
 
@@ -232,7 +233,7 @@ async def claim_extraction(session: AsyncSession, values: dict[str, Any]) -> UUI
             INSERT INTO public.fact_extractions
               (case_id, organization_id, document_id, content_hash, status, pages_read, requested_by)
             VALUES (:case_id, :organization_id, :document_id, :content_hash, 'running', :pages_read, :requested_by)
-            ON CONFLICT (document_id, content_hash) WHERE status IN ('running','succeeded') DO NOTHING
+            ON CONFLICT (case_id, document_id, content_hash) WHERE status IN ('running','succeeded') DO NOTHING
             RETURNING id
             """
         ),
