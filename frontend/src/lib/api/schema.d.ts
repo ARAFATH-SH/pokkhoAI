@@ -1390,6 +1390,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/lawyer/cases/{case_id}/documents/{document_id}/extraction/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel extraction or processing of a document
+         * @description Asks the worker to stop this document's running fact extraction and/or OCR. The job becomes `cancelling`, finishes the chunk or page it is on (never half-written), then becomes `cancelled` and its per-document lock is released. A paused (AI limit) or queued job is cancelled at once and will not resume by itself. Facts already found stay as drafts (`from_cancelled_extraction`); confirmed facts are never touched. Calling it again is safe (200, `already_requested`). When nothing is running the answer is 409 `NOTHING_TO_CANCEL`. Needs `can_run_ai`; audit-logged with who and when.
+         */
+        post: operations["cancel_extraction_api_v1_lawyer_cases__case_id__documents__document_id__extraction_cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lawyer/cases/{case_id}/documents/{document_id}/extraction/resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Resume a cancelled extraction or processing job
+         * @description Continues a cancelled OCR job from the next page that has no text yet, or a cancelled extraction from its last finished chunk (nothing is read or stored twice). 409 `EXTRACTION_OUTDATED` when the document's pages changed since the cancel: use Re-extract (`POST /facts/extractions` with `replace_drafts`) to restart, which replaces only this document's unconfirmed drafts. Needs `can_run_ai`.
+         */
+        post: operations["resume_extraction_api_v1_lawyer_cases__case_id__documents__document_id__extraction_resume_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/lawyer/cases/{case_id}/analysis": {
         parameters: {
             query?: never;
@@ -1852,6 +1892,29 @@ export interface components {
             confirmed: number;
             /** Fact Ids */
             fact_ids: string[];
+        };
+        /** CancelResponse */
+        CancelResponse: {
+            /**
+             * Document Id
+             * Format: uuid
+             */
+            document_id: string;
+            /**
+             * Extraction State
+             * @description State of the fact extraction, when there is one to cancel
+             */
+            extraction_state: ("cancelling" | "cancelled") | null;
+            /**
+             * Processing State
+             * @description State of the document's OCR/processing, when there is one to cancel
+             */
+            processing_state: ("cancelling" | "cancelled") | null;
+            /**
+             * Already Requested
+             * @description True when the cancel had already been asked for (idempotent call)
+             */
+            already_requested: boolean;
         };
         /** CaseCloseRequest */
         CaseCloseRequest: {
@@ -2563,10 +2626,10 @@ export interface components {
         DocumentExtractionInfo: {
             /**
              * State
-             * @description running: in progress (see chunks_done/chunks_total); done: extracted for the current page versions; paused_quota: the AI limit was reached, progress is kept and the extraction resumes by itself at resume_at; partial: some chunks failed (re-extract to retry); outdated: the document has a newer version (OCR correction) since the last extraction
+             * @description running: in progress (see chunks_done/chunks_total); done: extracted for the current page versions; paused_quota: the AI limit was reached, progress is kept and the extraction resumes by itself at resume_at; cancelling: asked to stop, finishing the current chunk; cancelled: stopped, the facts found so far are kept as drafts (Resume or Restart); partial: some chunks failed (re-extract to retry); outdated: the document has a newer version (OCR correction) since the last extraction
              * @enum {string}
              */
-            state: "none" | "running" | "paused_quota" | "done" | "partial" | "outdated";
+            state: "none" | "running" | "paused_quota" | "cancelling" | "cancelled" | "done" | "partial" | "outdated";
             /**
              * Chunks Done
              * @default 0
@@ -2653,12 +2716,17 @@ export interface components {
              * Processing Status
              * @enum {string}
              */
-            processing_status: "queued" | "processing" | "ready" | "needs_review" | "failed" | "deleted";
+            processing_status: "queued" | "processing" | "cancelling" | "cancelled" | "ready" | "needs_review" | "failed" | "deleted";
             /**
              * Processing Error
              * @description Error code only; never document text
              */
             processing_error: string | null;
+            /**
+             * Processing Error Detail
+             * @description Exception class and message of a failed background job, for debugging; never document text
+             */
+            processing_error_detail?: string | null;
             /**
              * Uploaded By
              * Format: uuid
@@ -2743,7 +2811,7 @@ export interface components {
              * @description running: the worker is still reading the document (poll GET /facts/by-document); partial: some chunks failed, the rest were stored
              * @enum {string}
              */
-            status: "running" | "paused_quota" | "succeeded" | "partial" | "extraction_failed";
+            status: "running" | "paused_quota" | "cancelled" | "succeeded" | "partial" | "extraction_failed";
             /** Provider */
             provider: string;
             /** Model */
@@ -2964,6 +3032,12 @@ export interface components {
              * @description lawyer_entered or lawyer-confirmed, current, not rejected
              */
             usable_in_analysis: boolean;
+            /**
+             * From Cancelled Extraction
+             * @description A draft found by an extraction that was cancelled; kept for review
+             * @default false
+             */
+            from_cancelled_extraction: boolean;
             /** Sources */
             sources: components["schemas"]["FactSourceOut"][];
         };
@@ -3854,6 +3928,19 @@ export interface components {
              * @constant
              */
             source_scope: "approved_statutes_only";
+        };
+        /** ResumeResponse */
+        ResumeResponse: {
+            /**
+             * Document Id
+             * Format: uuid
+             */
+            document_id: string;
+            /**
+             * Resumed
+             * @enum {string}
+             */
+            resumed: "extraction" | "processing";
         };
         /** RetrievedSource */
         RetrievedSource: {
@@ -15381,6 +15468,299 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_extraction_api_v1_lawyer_cases__case_id__documents__document_id__extraction_cancel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Document ID */
+                document_id: string;
+                /** @description Case ID */
+                case_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CancelResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    resume_extraction_api_v1_lawyer_cases__case_id__documents__document_id__extraction_resume_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Document ID */
+                document_id: string;
+                /** @description Case ID */
+                case_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResumeResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                    };
                 };
             };
         };

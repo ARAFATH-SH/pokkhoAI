@@ -99,6 +99,8 @@ class FactOut(BaseModel):
     created_by: UUID
     created_at: datetime
     usable_in_analysis: bool = Field(description="lawyer_entered or lawyer-confirmed, current, not rejected")
+    from_cancelled_extraction: bool = Field(
+        default=False, description="A draft found by an extraction that was cancelled; kept for review")
     sources: list[FactSourceOut]
 
 
@@ -120,7 +122,7 @@ class ExtractionRequest(BaseModel):
 
 class ExtractionResponse(BaseModel):
     run_id: UUID
-    status: Literal["running", "paused_quota", "succeeded", "partial", "extraction_failed"] = Field(
+    status: Literal["running", "paused_quota", "cancelled", "succeeded", "partial", "extraction_failed"] = Field(
         description="running: the worker is still reading the document (poll GET /facts/by-document); "
                     "partial: some chunks failed, the rest were stored")
     provider: str
@@ -193,10 +195,11 @@ class FactCounts(BaseModel):
 
 
 class DocumentExtractionInfo(BaseModel):
-    state: Literal["none", "running", "paused_quota", "done", "partial", "outdated"] = Field(
+    state: Literal["none", "running", "paused_quota", "cancelling", "cancelled", "done", "partial", "outdated"] = Field(
         description="running: in progress (see chunks_done/chunks_total); done: extracted for the current "
                     "page versions; paused_quota: the AI limit was reached, progress is kept and the extraction "
-                    "resumes by itself at resume_at; partial: some chunks failed (re-extract to retry); outdated: the "
+                    "resumes by itself at resume_at; cancelling: asked to stop, finishing the current chunk; cancelled: stopped, "
+                    "the facts found so far are kept as drafts (Resume or Restart); partial: some chunks failed (re-extract to retry); outdated: the "
                     "document has a newer version (OCR correction) since the last extraction")
     chunks_done: int = 0
     chunks_total: int = 0

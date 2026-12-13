@@ -15,7 +15,9 @@ import {
   createClient,
   createMatter,
   editMatter,
+  cancelDocumentWork,
   extractFacts,
+  resumeDocumentWork,
   getDocumentStatus,
   retryDocumentPages,
   getHearingSummary,
@@ -395,6 +397,38 @@ export async function extractFactsAction(formData: FormData) {
     replaceDrafts: field(formData, "replaceDrafts") === "1",
   });
   finish(caseId, "facts", await withSummary(result, "extractedSummary"));
+}
+
+/** "Cancel extraction": facts found so far stay as drafts. */
+export async function cancelExtractionAction(formData: FormData) {
+  await requireLawyer();
+  const caseId = field(formData, "caseId");
+  finish(caseId, "facts", await cancelDocumentWork(caseId, field(formData, "documentId")));
+}
+
+export async function resumeExtractionAction(formData: FormData) {
+  await requireLawyer();
+  const caseId = field(formData, "caseId");
+  finish(caseId, "facts", await resumeDocumentWork(caseId, field(formData, "documentId")));
+}
+
+/** Cancel / resume the OCR of a document from the documents list (returns the new status). */
+export async function cancelDocumentProcessingAction(
+  caseId: string,
+  documentId: string,
+): Promise<ActionResult | null> {
+  const session = await getSession();
+  if (!session || session.role !== "lawyer") return null;
+  return cancelDocumentWork(caseId, documentId);
+}
+
+export async function resumeDocumentProcessingAction(
+  caseId: string,
+  documentId: string,
+): Promise<ActionResult | null> {
+  const session = await getSession();
+  if (!session || session.role !== "lawyer") return null;
+  return resumeDocumentWork(caseId, documentId);
 }
 
 export async function confirmVerifiedFactsAction(formData: FormData) {

@@ -16,7 +16,8 @@ class DocumentResponse(BaseModel):
     language: Literal["bn", "en", "mixed", "unknown"] | None
     page_count: int | None
     scan_status: Literal["pending", "clean", "infected", "failed", "not_configured"]
-    processing_status: Literal["queued", "processing", "ready", "needs_review", "failed", "deleted"]
+    processing_status: Literal["queued", "processing", "cancelling", "cancelled", "ready", "needs_review", "failed",
+                               "deleted"]
     processing_error: str | None = Field(description="Error code only; never document text")
     processing_error_detail: str | None = Field(
         default=None, description="Exception class and message of a failed background job, for debugging; never document text")

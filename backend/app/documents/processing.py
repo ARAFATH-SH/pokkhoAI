@@ -90,6 +90,10 @@ async def process_document(
         document = await repo.get_document(session, case_id, document_id)
         if document is None:
             raise LookupError("document not found")
+        if document["processing_status"] == "cancelling":  # cancelled before the first page began
+            await repo.set_processing_state(session, document_id, processing_status="cancelled")
+            await _audit_cancelled(session, acting_user_id, case_id, document_id, document["pages_done"])
+            return ProcessResult(document_id, "cancelled", document["page_count"] or 0)
         if document["processing_status"] not in ("queued", "processing", "failed"):
             return ProcessResult(document_id, document["processing_status"], document["page_count"] or 0)
         if settings.app_env == "production" and document["scan_status"] != "clean":
@@ -120,6 +124,15 @@ async def process_document(
                 for page_no in range(1, total + 1):
                     if page_no in stored or page_no in failed:
                         continue
+                    async with user_transaction(session_factory, acting_user_id) as session:
+                        stop = await repo.document_status(session, document_id) == "cancelling"
+                        if stop:  # asked to stop: the page that began was stored whole, this one never starts
+                            await repo.set_processing_state(session, document_id, processing_status="cancelled",
+                                                            processing_heartbeat_at=datetime.now(UTC))
+                            await _audit_cancelled(session, acting_user_id, case_id, document_id,
+                                                   len(stored) + len(failed))
+                    if stop:
+                        return ProcessResult(document_id, "cancelled", total)
                     began = time.monotonic()
                     try:
                         page = await asyncio.to_thread(source.extract, page_no)
@@ -158,6 +171,13 @@ async def process_document(
         return ProcessResult(document_id, "failed", error="extraction_error")
 
     return await _finish(session_factory, acting_user_id, case_id, document, total, sorted(failed))
+
+
+async def _audit_cancelled(session, user_id: UUID, case_id: UUID, document_id: UUID, pages_done: int | None) -> None:
+    await write_audit_event(
+        session, action="document.processing_cancelled", actor_user_id=user_id, actor_role="lawyer",
+        object_type="document", object_id=document_id, case_id=case_id, ip_address=None, user_agent=None,
+        request_id=None, details={"pages_done": pages_done})
 
 
 async def _finish(session_factory, acting_user_id, case_id, document, total, failed: list[int]) -> ProcessResult:

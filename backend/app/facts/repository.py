@@ -13,7 +13,10 @@ FACT_FIELDS = """
     f.attributes, f.statement_type, f.origin, f.fact_status, f.source_check, f.review_status,
     f.review_note, f.reviewed_by, f.reviewed_at, f.extraction_run_id, f.created_by, f.created_at,
     (f.is_current AND f.review_status <> 'lawyer_rejected'
-     AND (f.statement_type = 'lawyer_entered' OR f.review_status = 'lawyer_reviewed')) AS usable_in_analysis
+     AND (f.statement_type = 'lawyer_entered' OR f.review_status = 'lawyer_reviewed')) AS usable_in_analysis,
+    (f.review_status = 'draft' AND EXISTS (
+       SELECT 1 FROM public.fact_extractions fe
+       WHERE fe.run_id = f.extraction_run_id AND fe.status IN ('cancelling','cancelled'))) AS from_cancelled_extraction
 """
 
 
@@ -221,7 +224,7 @@ async def active_extractions(session: AsyncSession, case_id: UUID, document_ids:
                    facts_created, facts_skipped, chunks_done, chunks_total, failed_chunks, pages_done, pages_read,
                    resume_at
             FROM public.fact_extractions
-            WHERE case_id = :c AND document_id = ANY(CAST(:ids AS uuid[])) AND status IN ('running','paused_quota','succeeded','partial')
+            WHERE case_id = :c AND document_id = ANY(CAST(:ids AS uuid[])) AND status IN ('running','paused_quota','cancelling','succeeded','partial')
             ORDER BY created_at DESC
             """
         ),
@@ -233,7 +236,7 @@ async def active_extractions(session: AsyncSession, case_id: UUID, document_ids:
 async def supersede_extractions(session: AsyncSession, case_id: UUID, document_id: UUID) -> None:
     await session.execute(
         text("UPDATE public.fact_extractions SET status = 'superseded' "
-             "WHERE case_id = :c AND document_id = :d AND status IN ('succeeded','partial')"),
+             "WHERE case_id = :c AND document_id = :d AND status IN ('succeeded','partial','cancelled')"),
         {"c": case_id, "d": document_id},
     )
 
@@ -252,7 +255,7 @@ async def claim_extraction(session: AsyncSession, values: dict[str, Any]) -> UUI
             VALUES (:case_id, :organization_id, :document_id, :content_hash, :run_id, 'running', :pages_read,
                     :chunks_total, :replace_drafts, CASE WHEN :inline THEN now() END, :requested_by,
                     :provider, :model)
-            ON CONFLICT (case_id, document_id, content_hash) WHERE status IN ('running','paused_quota','succeeded','partial')
+            ON CONFLICT (case_id, document_id, content_hash) WHERE status IN ('running','paused_quota','cancelling','succeeded','partial')
             DO NOTHING
             RETURNING id
             """
@@ -297,6 +300,53 @@ async def add_run_attempts(session: AsyncSession, run_id: UUID, attempts: int) -
                           {"a": attempts, "id": run_id})
 
 
+async def newest_extraction(session: AsyncSession, case_id: UUID, document_id: UUID,
+                             lock: bool = False) -> dict | None:
+    """The newest extraction row of a document (superseded ones are history and ignored)."""
+    row = (await session.execute(
+        text("SELECT id, case_id, document_id, run_id, status, content_hash, chunks_done, chunks_total, "
+             "facts_created, requested_by FROM public.fact_extractions "
+             "WHERE case_id = :c AND document_id = :d AND status <> 'superseded' "
+             "ORDER BY created_at DESC, id DESC LIMIT 1" + (" FOR UPDATE" if lock else "")),
+        {"c": case_id, "d": document_id},
+    )).mappings().first()
+    return dict(row) if row else None
+
+
+async def request_cancel(session: AsyncSession, extraction_id: UUID, user_id: UUID) -> None:
+    await session.execute(
+        text("UPDATE public.fact_extractions SET status = 'cancelling', cancel_requested_at = now(), "
+             "cancel_requested_by = :u WHERE id = :id AND status = 'running'"),
+        {"u": user_id, "id": extraction_id})
+
+
+async def cancel_paused(session: AsyncSession, extraction_id: UUID, user_id: UUID, run_id: UUID | None) -> None:
+    """A paused job has no worker holding it: it is cancelled at once, so it will not auto-resume."""
+    await session.execute(
+        text("UPDATE public.fact_extractions SET status = 'cancelled', resume_at = NULL, finished_at = now(), "
+             "cancel_requested_at = now(), cancel_requested_by = :u WHERE id = :id AND status = 'paused_quota'"),
+        {"u": user_id, "id": extraction_id})
+    if run_id is not None:
+        await session.execute(text("UPDATE public.ai_runs SET status = 'cancelled', finished_at = now() "
+                                   "WHERE id = :r AND status = 'running'"), {"r": run_id})
+
+
+async def is_cancelling(session: AsyncSession, extraction_id: UUID) -> bool:
+    return await session.scalar(
+        text("SELECT status = 'cancelling' FROM public.fact_extractions WHERE id = :id"), {"id": extraction_id}) is True
+
+
+async def reopen_cancelled(session: AsyncSession, extraction_id: UUID, run_id: UUID | None) -> None:
+    """Resume: the same row continues from chunks_done. heartbeat NULL lets the worker claim it at once."""
+    await session.execute(
+        text("UPDATE public.fact_extractions SET status = 'running', finished_at = NULL, heartbeat_at = NULL, "
+             "resume_at = NULL, cancel_requested_at = NULL, cancel_requested_by = NULL "
+             "WHERE id = :id AND status = 'cancelled'"), {"id": extraction_id})
+    if run_id is not None:
+        await session.execute(text("UPDATE public.ai_runs SET status = 'running', finished_at = NULL WHERE id = :r"),
+                              {"r": run_id})
+
+
 async def get_extraction(session: AsyncSession, extraction_id: UUID) -> dict | None:
     row = (await session.execute(
         text(
@@ -318,7 +368,7 @@ async def latest_extractions(session: AsyncSession, case_id: UUID) -> dict[UUID,
                    facts_created, facts_skipped, chunks_done, chunks_total, failed_chunks, pages_done, resume_at, created_at,
                    finished_at
             FROM public.fact_extractions
-            WHERE case_id = :c AND status IN ('running','paused_quota','succeeded','partial')
+            WHERE case_id = :c AND status IN ('running','paused_quota','cancelling','cancelled','succeeded','partial')
             ORDER BY document_id, created_at DESC
             """
         ),

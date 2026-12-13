@@ -6,7 +6,13 @@ export type ProgressStageId = "opened" | "scheduled" | "held" | "closed";
 export type ProgressState = "complete" | "current" | "upcoming";
 /** Derived by the backend from hearings and case status (never hand-set). */
 export type ProgressStage = { id: ProgressStageId; state: ProgressState };
-export type DocumentStatus = "uploading" | "processing" | "ready" | "failed";
+export type DocumentStatus =
+  | "uploading"
+  | "processing"
+  | "cancelling"
+  | "cancelled"
+  | "ready"
+  | "failed";
 export type SummaryStatus = "none" | "processing" | "draft_ready" | "approved";
 
 export type UpcomingHearing = {
@@ -309,6 +315,8 @@ export type CaseFact = {
   review: FactReview;
   aiMock: boolean;
   usableInAnalysis: boolean;
+  /** A draft found by an extraction that was cancelled; kept for review. */
+  fromCancelledExtraction: boolean;
   sources: FactSource[];
 };
 
@@ -321,7 +329,15 @@ export type FactCounts = {
 };
 
 export type DocumentExtraction = {
-  state: "none" | "running" | "paused_quota" | "done" | "partial" | "outdated";
+  state:
+    | "none"
+    | "running"
+    | "paused_quota"
+    | "cancelling"
+    | "cancelled"
+    | "done"
+    | "partial"
+    | "outdated";
   pagesDone: number;
   pagesTotal: number;
   chunksDone: number;

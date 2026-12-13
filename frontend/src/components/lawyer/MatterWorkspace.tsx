@@ -2,7 +2,12 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { refreshDocumentStatusAction, retryDocumentPagesAction } from "@/app/lawyer/actions";
+import {
+  cancelDocumentProcessingAction,
+  refreshDocumentStatusAction,
+  resumeDocumentProcessingAction,
+  retryDocumentPagesAction,
+} from "@/app/lawyer/actions";
 import { AnalysisPanel } from "@/components/lawyer/AnalysisPanel";
 import { FactsPanel } from "@/components/lawyer/FactsPanel";
 import { HearingsTimeline } from "@/components/lawyer/HearingsTimeline";
@@ -103,7 +108,7 @@ export function MatterWorkspace({
           : item,
       ),
     );
-    if (progress.status === "processing") {
+    if (progress.status === "processing" || progress.status === "cancelling") {
       timers.current.push(setTimeout(() => void refreshStatus(documentId), 3000));
     }
   }
@@ -172,6 +177,22 @@ export function MatterWorkspace({
         }
       }),
     );
+  }
+
+  async function handleCancel(document: CaseDocument) {
+    setCaseDocuments((items) =>
+      items.map((item) => (item.id === document.id ? { ...item, status: "cancelling" } : item)),
+    );
+    await cancelDocumentProcessingAction(caseId, document.id);
+    timers.current.push(setTimeout(() => void refreshStatus(document.id), 1500));
+  }
+
+  async function handleResume(document: CaseDocument) {
+    setCaseDocuments((items) =>
+      items.map((item) => (item.id === document.id ? { ...item, status: "processing" } : item)),
+    );
+    await resumeDocumentProcessingAction(caseId, document.id);
+    timers.current.push(setTimeout(() => void refreshStatus(document.id), 1500));
   }
 
   async function handleRetry(document: CaseDocument) {
@@ -281,6 +302,8 @@ export function MatterWorkspace({
           error={error}
           onUpload={handleUpload}
           onRetry={handleRetry}
+          onCancel={locked || demo ? undefined : handleCancel}
+          onResume={locked || demo ? undefined : handleResume}
           reassessments={intelligence.reassessments}
           demo={demo}
         />
@@ -344,6 +367,8 @@ export function MatterWorkspace({
                     language={language}
                     copy={copy}
                     onRetry={handleRetry}
+                    onCancel={locked || demo ? undefined : handleCancel}
+                    onResume={locked || demo ? undefined : handleResume}
                     share={locked || demo ? undefined : { caseId, tab: "documents" }}
                   />
 

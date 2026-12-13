@@ -622,3 +622,13 @@ Migrations `0032_large_documents` and `0033_huge_documents` (run `0030`, `0031`,
 - **Memory** (`scripts/measure_ocr_memory.py`): 1,000 scanned pages, 200 dpi: Python process peak 150 MB + Tesseract child 55 MB = about 205 MB; growth from quarter to end 1.5 MB. 100 dense scanned pages: 172 + 62 MB. Excludes the rest of the app and the embedding model.
 - Not done / caveats: the Next.js upload proxy still buffers the file in the frontend server; a request with an invalid `lc_session` cookie can still send up to 100 MB before authentication refuses it; the admin endpoint has no rate limit yet.
 - Tests: `tests/test_large_documents.py`, `tests/test_huge_documents.py`.
+
+## Cancel extraction / processing (branch `feat/cancel-extraction`)
+
+Migration `0035_cancel_extraction` (after `0034_processing_error_detail`).
+
+- `POST /api/v1/lawyer/cases/{id}/documents/{doc}/extraction/cancel` (`can_run_ai`, same-origin, audited): a running extraction or OCR becomes `cancelling`; the worker checks the flag between chunks / before each page, stores what it began, then marks it `cancelled` (lock released). Paused (AI limit) and queued jobs are cancelled at once. Idempotent; 409 `NOTHING_TO_CANCEL` once finished. `app.settle_cancelling` settles a cancel that no worker finished (restart) after the job lease.
+- `POST .../extraction/resume`: continues from the last finished chunk (or next OCR page). Restart = `POST /facts/extractions` with `replace_drafts` (replaces only that document's unconfirmed drafts; confirmed facts kept; duplicates skipped). A plain extraction of a cancelled document answers 409 `EXTRACTION_CANCELLED`.
+- Facts from a cancelled extraction stay drafts, flagged `from_cancelled_extraction`.
+- UI: Cancel (with confirm, bn/en) beside the progress bar, status labels, Resume / Restart; OCR cancel and Resume in the documents list. There is no document delete endpoint yet.
+- Tests: `backend/tests/test_cancel_extraction.py`.

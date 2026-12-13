@@ -44,6 +44,8 @@ function fileSize(
 const statusTone: Record<DocumentStatus, string> = {
   uploading: "text-[#806b43]",
   processing: "text-[#26617f]",
+  cancelling: "text-[#806b43]",
+  cancelled: "text-[#806b43]",
   ready: "text-[var(--color-deep)]",
   failed: "text-[#3c4347]",
 };
@@ -76,12 +78,17 @@ export function DocumentList({
   language,
   copy,
   onRetry,
+  onCancel,
+  onResume,
   share,
 }: {
   documents: CaseDocument[];
   language: Language;
   copy: Dictionary["caseDetail"];
   onRetry: (document: CaseDocument) => void;
+  /** Cancel / resume the OCR of a document; omitted where the document cannot be controlled (demo, closed). */
+  onCancel?: (document: CaseDocument) => void;
+  onResume?: (document: CaseDocument) => void;
   /** Share-with-client toggle; omitted for closed cases and demo data. */
   share?: { caseId: string; tab: "hearings" | "documents" };
 }) {
@@ -141,7 +148,25 @@ export function DocumentList({
               </small>
             ) : null}
           </div>
-          {document.status === "failed" ? (
+          {document.status === "processing" && onCancel ? (
+            <button
+              type="button"
+              className="shrink-0 text-[8px] font-bold text-[#a33a2a] underline"
+              onClick={() => {
+                if (window.confirm(copy.cancelProcessingConfirm)) onCancel(document);
+              }}
+            >
+              {copy.cancelProcessing}
+            </button>
+          ) : document.status === "cancelled" && onResume ? (
+            <button
+              type="button"
+              className="shrink-0 text-[8px] font-bold text-[color:var(--color-deep)] underline"
+              onClick={() => onResume(document)}
+            >
+              {copy.resumeProcessing}
+            </button>
+          ) : document.status === "failed" ? (
             <button
               type="button"
               className="shrink-0 text-[8px] font-bold text-[#3c4347] underline"

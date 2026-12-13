@@ -119,6 +119,9 @@ export function FactItem({
         {fact.aiMock ? (
           <Pill tone="bg-[#f5efe1] text-[#806b43]">{copy.mockOrigin}</Pill>
         ) : null}
+        {fact.fromCancelledExtraction ? (
+          <Pill tone="bg-[#f5efe1] text-[#806b43]">{copy.fromCancelled}</Pill>
+        ) : null}
       </div>
       <p className="mt-1.5 break-words text-[10px] leading-relaxed text-[color:var(--color-text)]">
         {fact.statement}

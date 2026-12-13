@@ -76,6 +76,42 @@ async def set_processing_state(session: AsyncSession, document_id: UUID, **field
     )
 
 
+async def lock_document(session: AsyncSession, case_id: UUID, document_id: UUID) -> dict | None:
+    row = (await session.execute(
+        text("SELECT id, title, processing_status, uploaded_by FROM public.documents "
+             "WHERE id = :d AND case_id = :c AND processing_status <> 'deleted' FOR UPDATE"),
+        {"d": document_id, "c": case_id})).mappings().first()
+    return dict(row) if row else None
+
+
+async def set_cancel_state(session: AsyncSession, document_id: UUID, status: str, user_id: UUID | None) -> None:
+    """queued -> cancelled at once; processing -> cancelling (the worker stops after the current page)."""
+    await session.execute(
+        text("UPDATE public.documents SET processing_status = :s, cancel_requested_at = now(), "
+             "cancel_requested_by = :u, processing_heartbeat_at = now() WHERE id = :id"),
+        {"s": status, "u": user_id, "id": document_id})
+
+
+async def reopen_cancelled_document(session: AsyncSession, document_id: UUID) -> None:
+    """Resume OCR: stored pages are kept; the worker continues with the missing ones."""
+    await session.execute(
+        text("UPDATE public.documents SET processing_status = 'queued', processing_error = NULL, "
+             "processing_error_detail = NULL, processing_heartbeat_at = NULL, cancel_requested_at = NULL, "
+             "cancel_requested_by = NULL WHERE id = :id AND processing_status = 'cancelled'"),
+        {"id": document_id})
+
+
+async def document_status(session: AsyncSession, document_id: UUID) -> str | None:
+    return await session.scalar(text("SELECT processing_status FROM public.documents WHERE id = :id"),
+                                {"id": document_id})
+
+
+async def settle_cancelling(session: AsyncSession, lease_seconds: int) -> int:
+    """Cancels that no live worker is finishing (restart, crash) become 'cancelled'."""
+    return await session.scalar(text("SELECT app.settle_cancelling(make_interval(secs => :s))"),
+                                {"s": lease_seconds})
+
+
 async def count_pages(session: AsyncSession, document_id: UUID) -> int:
     return await session.scalar(
         text("SELECT count(*) FROM public.extracted_pages WHERE document_id = :d"), {"d": document_id}

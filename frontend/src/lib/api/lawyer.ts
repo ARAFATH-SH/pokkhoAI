@@ -380,6 +380,8 @@ export async function addHearingNote(caseId: string, hearingId: string, text: st
 const DOCUMENT_STATUS: Record<Api["DocumentResponse"]["processing_status"], DocumentStatus> = {
   queued: "processing",
   processing: "processing",
+  cancelling: "cancelling",
+  cancelled: "cancelled",
   ready: "ready",
   needs_review: "ready",
   failed: "failed",
@@ -516,6 +518,42 @@ export async function retryDocumentPages(
   );
 }
 
+/** Stop a document's running extraction and/or OCR; finished chunks and pages are kept. */
+export async function cancelDocumentWork(caseId: string, documentId: string): Promise<ActionResult> {
+  return documentWorkCall(caseId, documentId, "cancel");
+}
+
+/** Continue a cancelled extraction from its last finished chunk, or cancelled OCR from the next page. */
+export async function resumeDocumentWork(caseId: string, documentId: string): Promise<ActionResult> {
+  return documentWorkCall(caseId, documentId, "resume");
+}
+
+async function documentWorkCall(
+  caseId: string,
+  documentId: string,
+  action: "cancel" | "resume",
+): Promise<ActionResult> {
+  return withDemoFallback<ActionResult>(
+    async () => {
+      try {
+        await backend(
+          caseUrl(caseId, `/documents/${encodeURIComponent(documentId)}/extraction/${action}`),
+          { method: "POST" },
+        );
+        return { status: "ok" };
+      } catch (error) {
+        if (error instanceof BackendError) {
+          return error.status === 503
+            ? { status: "NOT_CONFIGURED" }
+            : { status: "error", message: error.detail };
+        }
+        throw error;
+      }
+    },
+    () => ({ status: "NOT_CONFIGURED" }),
+  );
+}
+
 // ---------- facts, analysis, strategy, reassessment ----------
 
 function toFact(row: Api["FactOut"]): CaseFact {
@@ -527,6 +565,7 @@ function toFact(row: Api["FactOut"]): CaseFact {
     review: row.review_status as CaseFact["review"],
     aiMock: row.origin === "ai_mock",
     usableInAnalysis: row.usable_in_analysis,
+    fromCancelledExtraction: row.from_cancelled_extraction ?? false,
     sources: row.sources.map((source) => ({
       documentId: source.document_id,
       page: source.page_no,

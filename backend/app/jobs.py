@@ -33,10 +33,19 @@ async def _claim(session_factory, claim) -> dict | None:
         return row
 
 
+async def settle_cancels(app, settings: Settings) -> None:
+    async with app.state.session_factory() as session:
+        settled = await docs.settle_cancelling(session, settings.job_lease_seconds)
+        await session.commit()
+    if settled:
+        logger.info("job.cancels_settled", extra={"event": "job.cancels_settled", "count": settled})
+
+
 async def run_next_job(app) -> bool:
     """Run one pending job; False when the queue is empty."""
     settings: Settings = app.state.settings
     factory = app.state.session_factory
+    await settle_cancels(app, settings)
     job = await _claim(factory, lambda s: docs.claim_next_document(s, settings.job_lease_seconds))
     if job is not None:
         await _run_document(app, settings, factory, job)
