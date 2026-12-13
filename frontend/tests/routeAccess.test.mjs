@@ -33,6 +33,11 @@ test("no session goes to that portal's login; login pages stay public", () => {
   assert.deepEqual(routeDecision("/", null), { action: "next" });
 });
 
+test("logged-in users leave the public landing page for their dashboard", () => {
+  assert.deepEqual(routeDecision("/", lawyer), { action: "redirect", to: "/lawyer/dashboard" });
+  assert.deepEqual(routeDecision("/", client), { action: "redirect", to: "/client/dashboard" });
+});
+
 test("a client with a temporary password can only open set-password", () => {
   const pending = { role: "client", passwordChangeRequired: true };
   assert.deepEqual(routeDecision("/client/set-password", pending), { action: "next" });

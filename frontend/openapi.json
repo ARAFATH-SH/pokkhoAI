@@ -4217,7 +4217,7 @@
      "cases"
     ],
     "summary": "List cases",
-    "description": "Lists cases with an active membership for the authenticated lawyer. Archived cases are hidden unless include_archived is true.",
+    "description": "Lists cases with an active membership for the authenticated lawyer. Each case includes the names and count of non-revoked linked clients. Archived cases are hidden unless include_archived is true.",
     "operationId": "list_cases_endpoint_api_v1_cases_get",
     "parameters": [
      {
@@ -4241,7 +4241,7 @@
         "schema": {
          "type": "array",
          "items": {
-          "$ref": "#/components/schemas/CaseResponse"
+          "$ref": "#/components/schemas/CaseListResponse"
          },
          "title": "Response List Cases Endpoint Api V1 Cases Get"
         }
@@ -5926,7 +5926,7 @@
      "cases"
     ],
     "summary": "List case members",
-    "description": "Lists active and read-only members visible to this case.",
+    "description": "Lists active and read-only case members; client members include their linked profile identifier, display ID, and name.",
     "operationId": "list_case_members_endpoint_api_v1_cases__case_id__members_get",
     "parameters": [
      {
@@ -23016,6 +23016,286 @@
     ],
     "title": "CaseCreate"
    },
+   "CaseListResponse": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Id"
+     },
+     "organization_id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Organization Id"
+     },
+     "reference_no": {
+      "type": "string",
+      "title": "Reference No"
+     },
+     "title": {
+      "type": "string",
+      "title": "Title"
+     },
+     "case_type": {
+      "type": "string",
+      "title": "Case Type"
+     },
+     "workflow_template_id": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "uuid"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Workflow Template Id"
+     },
+     "court": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Court"
+     },
+     "court_case_no": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Court Case No"
+     },
+     "jurisdiction": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Jurisdiction"
+     },
+     "opposing_party": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Opposing Party"
+     },
+     "description": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Description"
+     },
+     "internal_notes": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Internal Notes"
+     },
+     "client_objectives": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Client Objectives"
+     },
+     "status": {
+      "type": "string",
+      "enum": [
+       "draft",
+       "open",
+       "on_hold",
+       "closed"
+      ],
+      "title": "Status"
+     },
+     "current_stage": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Current Stage"
+     },
+     "key_dates": {
+      "additionalProperties": true,
+      "type": "object",
+      "title": "Key Dates"
+     },
+     "closed_at": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date-time"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Closed At"
+     },
+     "closed_by": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "uuid"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Closed By"
+     },
+     "retention_until": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Retention Until"
+     },
+     "created_by": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Created By"
+     },
+     "created_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Created At"
+     },
+     "updated_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Updated At"
+     },
+     "archived_at": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date-time"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Archived At"
+     },
+     "archived_by": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "uuid"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Archived By"
+     },
+     "hearing_count": {
+      "type": "integer",
+      "title": "Hearing Count",
+      "description": "Hearings on record",
+      "default": 0
+     },
+     "hearings_held": {
+      "type": "integer",
+      "title": "Hearings Held",
+      "description": "Hearings with a recorded outcome",
+      "default": 0
+     },
+     "client_names": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "title": "Client Names",
+      "description": "Names of non-revoked clients linked to the case."
+     },
+     "client_count": {
+      "type": "integer",
+      "minimum": 0.0,
+      "title": "Client Count",
+      "description": "Number of non-revoked clients linked to the case."
+     },
+     "progress": {
+      "items": {
+       "$ref": "#/components/schemas/CaseProgressStage"
+      },
+      "type": "array",
+      "title": "Progress",
+      "description": "Progress derived from hearings and status",
+      "readOnly": true
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "organization_id",
+     "reference_no",
+     "title",
+     "case_type",
+     "workflow_template_id",
+     "court",
+     "court_case_no",
+     "jurisdiction",
+     "opposing_party",
+     "description",
+     "internal_notes",
+     "client_objectives",
+     "status",
+     "current_stage",
+     "key_dates",
+     "closed_at",
+     "closed_by",
+     "retention_until",
+     "created_by",
+     "created_at",
+     "updated_at",
+     "client_names",
+     "client_count",
+     "progress"
+    ],
+    "title": "CaseListResponse"
+   },
    "CaseMemberCreate": {
     "properties": {
      "user_id": {
@@ -23063,6 +23343,43 @@
       "type": "string",
       "format": "uuid",
       "title": "User Id"
+     },
+     "client_profile_id": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "uuid"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Client Profile Id",
+      "description": "Linked client profile for a client member."
+     },
+     "client_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Client Id",
+      "description": "Human-readable client identifier; not an authorization credential."
+     },
+     "client_name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Client Name",
+      "description": "Name from the linked client profile, visible to authorized lawyers."
      },
      "role": {
       "type": "string",
@@ -23865,6 +24182,11 @@
       "format": "uuid",
       "title": "Id"
      },
+     "client_id": {
+      "type": "string",
+      "title": "Client Id",
+      "description": "Sequential display identifier. It is not an authorization credential."
+     },
      "organization_id": {
       "type": "string",
       "format": "uuid",
@@ -23947,6 +24269,7 @@
     "type": "object",
     "required": [
      "id",
+     "client_id",
      "organization_id",
      "display_name",
      "email",
@@ -24190,6 +24513,11 @@
       "format": "uuid",
       "title": "Id"
      },
+     "client_id": {
+      "type": "string",
+      "title": "Client Id",
+      "description": "Sequential display identifier. It is not an authorization credential."
+     },
      "organization_id": {
       "type": "string",
       "format": "uuid",
@@ -24247,6 +24575,7 @@
     "type": "object",
     "required": [
      "id",
+     "client_id",
      "organization_id",
      "display_name",
      "email",

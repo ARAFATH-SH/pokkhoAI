@@ -27,6 +27,37 @@ def test_migrations_generate_offline_sql_with_required_schema_and_auth_support()
     assert "CREATE TABLE public.audit_logs" in result.stdout
 
 
+def test_migrations_supply_ids_for_legacy_client_profile_column() -> None:
+    result = subprocess.run(
+        [sys.executable, "-m", "alembic", "upgrade", "head", "--sql"],
+        cwd=BACKEND_DIR,
+        capture_output=True,
+        check=False,
+        text=True,
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert "column_name = 'client_id'" in result.stdout
+    assert "SET DEFAULT gen_random_uuid()::text" in result.stdout
+
+
+def test_client_ids_are_sequential_and_generated_by_the_database() -> None:
+    result = subprocess.run(
+        [sys.executable, "-m", "alembic", "upgrade", "head", "--sql"],
+        cwd=BACKEND_DIR,
+        capture_output=True,
+        check=False,
+        text=True,
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert "CREATE SEQUENCE IF NOT EXISTS public.client_profile_client_id_seq" in result.stdout
+    assert "row_number() OVER (ORDER BY created_at, id)" in result.stdout
+    assert "CREATE OR REPLACE FUNCTION app.next_client_code()" in result.stdout
+    assert "SET DEFAULT app.next_client_code()" in result.stdout
+    assert "CREATE UNIQUE INDEX ix_client_profiles_client_id" in result.stdout
+
+
 def test_revision_ids_fit_alembic_version_column() -> None:
     """alembic_version.version_num is varchar(32); a longer ID fails only at apply time."""
     import re

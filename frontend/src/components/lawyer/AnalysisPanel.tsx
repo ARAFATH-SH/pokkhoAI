@@ -1,4 +1,4 @@
-import { runAnalysisAction, runStrategyAction } from "@/app/lawyer/actions";
+import { LongActionButton } from "@/components/ui/LongActionButton";
 import {
   CitationLine,
   DraftNotice,
@@ -17,31 +17,10 @@ import type {
 import { format, numberFor, type Language } from "@/lib/i18n";
 
 const elementTone = {
-  met: "bg-[var(--brand-100)] text-[var(--brand-800)]",
-  missing: "bg-[#f8e9e5] text-[#8a2e1e]",
+  met: "bg-[#eaf6ef] text-[var(--color-deep)]",
+  missing: "bg-[#eef0f2] text-[#3c4347]",
   disputed: "bg-[#f5efe1] text-[#806b43]",
 } as const;
-
-function RunButton({
-  action,
-  caseId,
-  label,
-  disabled,
-}: {
-  action: (formData: FormData) => Promise<void>;
-  caseId: string;
-  label: string;
-  disabled: boolean;
-}) {
-  return (
-    <form action={action}>
-      <input type="hidden" name="caseId" value={caseId} />
-      <button className="primary-button fit" type="submit" disabled={disabled}>
-        {label}
-      </button>
-    </form>
-  );
-}
 
 function FindingCard({ finding, copy }: { finding: Finding; copy: AiCopy }) {
   return (
@@ -177,7 +156,17 @@ export function AnalysisPanel({
         )}
 
         <div className="mt-4 flex justify-end">
-          <RunButton action={runAnalysisAction} caseId={caseId} label={copy.runAnalysis} disabled={disabled} />
+          <LongActionButton
+            label={copy.runAnalysis}
+            runningLabel={copy.runningLabel}
+            note={copy.note}
+            stillWorkingNote={copy.stillWorkingNote}
+            errorLabel={copy.errorLabel}
+            retryLabel={copy.retryLabel}
+            endpoint="/api/analysis/run"
+            body={{ caseId }}
+            className="fit"
+          />
         </div>
       </div>
 
@@ -213,10 +202,16 @@ export function AnalysisPanel({
         )}
 
         <div className="mt-4 flex justify-end">
-          <RunButton
-            action={runStrategyAction}
-            caseId={caseId}
+          <LongActionButton
             label={copy.runStrategy}
+            runningLabel={copy.runningStrategy}
+            note={copy.strategyNote}
+            stillWorkingNote={copy.stillWorkingNote}
+            errorLabel={copy.strategyError}
+            retryLabel={copy.retryLabel}
+            endpoint="/api/strategy/run"
+            body={{ caseId }}
+            className="fit"
             disabled={disabled || !analysis}
           />
         </div>

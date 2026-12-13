@@ -25,7 +25,7 @@ export function ClientsList({
   const search = query.trim().toLowerCase();
 
   const filtered = clients.filter((client) =>
-    [client.id, pick(client.name, language), client.phone, client.email]
+    [client.id, client.clientId, pick(client.name, language), client.phone, client.email]
       .join(" ")
       .toLowerCase()
       .includes(search),
@@ -56,7 +56,7 @@ export function ClientsList({
               <span className="avatar">{initials(client.name.en)}</span>
               <span className="client-identity">
                 <b>{pick(client.name, language)}</b>
-                <small>{client.id}</small>
+                <small>{client.clientId ?? client.id}</small>
               </span>
               <span className="client-contact">
                 <span>{client.phone}</span>

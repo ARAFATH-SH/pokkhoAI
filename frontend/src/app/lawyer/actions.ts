@@ -434,6 +434,7 @@ export async function linkClientToCaseAction(formData: FormData) {
   const result = await linkClientToCase(caseId, field(formData, "clientId"));
   const path = `/lawyer/matters/${encodeURIComponent(caseId)}`;
   revalidatePath(path);
+  revalidatePath("/lawyer/matters");
   revalidatePath("/lawyer/clients");
   redirect(`${path}?clientLink=${result}#client-access`);
 }
@@ -473,7 +474,8 @@ export async function updateProfileAction(formData: FormData) {
     Boolean((await getLawyerProfileDetail())?.canEditOrganization),
   );
   revalidatePath("/lawyer", "layout");
-  redirect(result === "ok" ? "/lawyer/settings?profile=saved" : `/lawyer/settings?edit=1&profile=${result}#profile`);
+  const base = formData.get("fromProfile") === "1" ? "/profile" : "/lawyer/settings";
+  redirect(result === "ok" ? `${base}?profile=saved` : `${base}?edit=1&profile=${result}#profile`);
 }
 
 export async function uploadPhotoAction(formData: FormData) {
@@ -481,12 +483,14 @@ export async function uploadPhotoAction(formData: FormData) {
   const file = formData.get("photo");
   const result = file instanceof File && file.size > 0 ? await uploadProfilePhoto(file) : "invalid";
   revalidatePath("/lawyer", "layout");
-  redirect(`/lawyer/settings?photo=${result}#photo`);
+  const base = formData.get("fromProfile") === "1" ? "/profile" : "/lawyer/settings";
+  redirect(`${base}?photo=${result}#photo`);
 }
 
-export async function removePhotoAction() {
+export async function removePhotoAction(formData: FormData) {
   await requireLawyer();
   const result = await removeProfilePhoto();
   revalidatePath("/lawyer", "layout");
-  redirect(`/lawyer/settings?photo=${result}#photo`);
+  const base = formData.get("fromProfile") === "1" ? "/profile" : "/lawyer/settings";
+  redirect(`${base}?photo=${result}#photo`);
 }

@@ -39,7 +39,7 @@ export default async function ClientDetailPage({
 
       <div className="case-hero">
         <div>
-          <span className="case-id">{client.id}</span>
+          <span className="case-id">{client.clientId ?? client.id}</span>
           <h1>{pick(client.name, language)}</h1>
           <p>
             <Icon name="user" size={16} />

@@ -27,6 +27,7 @@ export type Matter = {
   nextHearing?: UpcomingHearing;
   progress: ProgressStage[];
   archived: boolean;
+  clientCount?: number;
   /** The signed-in lawyer is the lead lawyer (only they may archive). */
   isLead: boolean;
 };
@@ -186,6 +187,7 @@ export type NewDocumentInput = {
 
 export type Client = {
   id: string;
+  clientId?: string;
   name: Localized;
   phone: string;
   email: string;
@@ -240,6 +242,7 @@ export type NewClientInput = {
 /** Shown to the lawyer once; never stored by the frontend. */
 export type ClientCredentials = {
   name: string;
+  clientId?: string;
   email: string;
   password: string;
   linkedCaseTitle: string | null;

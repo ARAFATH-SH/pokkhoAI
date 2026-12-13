@@ -32,6 +32,7 @@ from app.cases.repository import (
 from app.cases.schemas import (
     AuditLogResponse,
     CaseCreate,
+    CaseListResponse,
     CaseMemberCreate,
     CaseMemberResponse,
     CasePatch,
@@ -54,9 +55,10 @@ router = APIRouter(
     summary="List cases",
     description=(
         "Lists cases with an active membership for the authenticated lawyer. "
+        "Each case includes the names and count of non-revoked linked clients. "
         "Archived cases are hidden unless include_archived is true."
     ),
-    response_model=list[CaseResponse],
+    response_model=list[CaseListResponse],
     responses=problem_responses(401, 403, 422, 503),
 )
 async def list_cases_endpoint(
@@ -65,7 +67,7 @@ async def list_cases_endpoint(
     include_archived: Annotated[
         bool, Query(description="Also return archived cases")
     ] = False,
-) -> list[CaseResponse]:
+) -> list[CaseListResponse]:
     return await list_cases(
         session, acting_user_id=user.id, include_archived=include_archived
     )
@@ -315,7 +317,10 @@ async def restore_case_endpoint(
 @router.get(
     "/{case_id}/members",
     summary="List case members",
-    description="Lists active and read-only members visible to this case.",
+    description=(
+        "Lists active and read-only case members; client members include their "
+        "linked profile identifier, display ID, and name."
+    ),
     response_model=list[CaseMemberResponse],
     responses=problem_responses(401, 403, 404, 422, 503),
 )

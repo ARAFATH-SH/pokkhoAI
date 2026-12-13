@@ -72,6 +72,9 @@ class ClientPatch(BaseModel):
 
 class ClientResponse(BaseModel):
     id: UUID
+    client_id: str = Field(
+        description="Sequential display identifier. It is not an authorization credential.",
+    )
     organization_id: UUID
     display_name: str
     email: EmailStr | None

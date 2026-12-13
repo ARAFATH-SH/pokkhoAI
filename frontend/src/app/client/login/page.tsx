@@ -37,7 +37,7 @@ export default async function ClientLoginPage() {
           NOT_CONFIGURED: common.mockDisabled,
           INVALID: common.loginInvalid,
           UNAVAILABLE: common.loginUnavailable,
-        }}>
+        }} wakingText={common.serverWaking}>
         <Field label={copy.email} icon="user">
           <input
             name="email"
@@ -53,6 +53,11 @@ export default async function ClientLoginPage() {
             autoComplete="current-password"
           />
         </Field>
+        <p className="m-0 text-[11px] text-[#6c757d]">
+          {language === "bn"
+            ? "পাসওয়ার্ড ভুলে গেছেন? আপনার আইনজীবীকে রিসেট করতে বলুন।"
+            : "Forgot your password? Ask your lawyer to reset it."}
+        </p>
         <button className="primary-button" type="submit">
           {copy.submit}
           <Icon name="arrow" size={19} />

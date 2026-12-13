@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import type { ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { signOut } from "@/app/actions";
 import { Icon, type IconName } from "@/components/Icon";
 import { LanguageToggle } from "@/components/LanguageToggle";
@@ -39,6 +39,32 @@ export function LawyerShell({
   const pathname = usePathname();
   const copy = dictionaries[language];
   const common = copy.common;
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const menuLabels =
+    language === "bn"
+      ? { profile: "আমার প্রোফাইল", logout: "লগ আউট" }
+      : { profile: "My Profile", logout: "Log out" };
+
+  useEffect(() => {
+    if (!menuOpen) return;
+
+    const handlePointerDown = (event: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
+        setMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setMenuOpen(false);
+    };
+
+    document.addEventListener("mousedown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [menuOpen]);
 
   const isActive = (href: string) =>
     href === "/lawyer/dashboard" ? pathname === href : pathname.startsWith(href);
@@ -87,17 +113,49 @@ export function LawyerShell({
           <div className="topbar-right">
             <LanguageToggle language={language} compact />
             <div className="user-meta">
-              <Avatar name={profile.name.en} src={lawyerPhotoUrl(profile.photoId)} />
+              <div className="relative" ref={menuRef}>
+                <button
+                  type="button"
+                  className="cursor-pointer border-0 bg-transparent p-0"
+                  onClick={() => setMenuOpen((open) => !open)}
+                  aria-haspopup="menu"
+                  aria-expanded={menuOpen}
+                  aria-label={menuLabels.profile}
+                >
+                  <Avatar name={profile.name.en} src={lawyerPhotoUrl(profile.photoId)} />
+                </button>
+                {menuOpen ? (
+                  <div
+                    role="menu"
+                    className="absolute right-0 top-full z-50 w-44 rounded-xl border border-[color:var(--color-border)] bg-white p-2 pt-1 shadow-lg"
+                  >
+                    <Link
+                      href="/profile"
+                      role="menuitem"
+                      onClick={() => setMenuOpen(false)}
+                      className="flex min-h-10 w-full items-center gap-2 rounded-lg px-3 py-2 text-[11px] font-semibold text-[color:var(--color-text)] hover:bg-[#edf8f2] hover:text-[color:var(--color-deep)]"
+                    >
+                      <Icon name="user" size={16} />
+                      {menuLabels.profile}
+                    </Link>
+                    <form action={signOut}>
+                      <button
+                        type="submit"
+                        role="menuitem"
+                        className="flex min-h-10 w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-[11px] font-semibold text-[color:var(--color-text)] hover:bg-[#edf8f2] hover:text-[color:var(--color-deep)]"
+                      >
+                        <Icon name="logout" size={16} />
+                        {menuLabels.logout}
+                      </button>
+                    </form>
+                  </div>
+                ) : null}
+              </div>
               <span>
                 <b>{pick(profile.name, language)}</b>
                 <small>{common.advocate}</small>
               </span>
             </div>
-            <form action={signOut}>
-              <button className="icon-button" type="submit" aria-label={common.signOut}>
-                <Icon name="logout" size={19} />
-              </button>
-            </form>
           </div>
         </header>
         <main className="main-content">{children}</main>

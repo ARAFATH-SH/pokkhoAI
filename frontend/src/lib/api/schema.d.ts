@@ -361,7 +361,7 @@ export interface paths {
         };
         /**
          * List cases
-         * @description Lists cases with an active membership for the authenticated lawyer. Archived cases are hidden unless include_archived is true.
+         * @description Lists cases with an active membership for the authenticated lawyer. Each case includes the names and count of non-revoked linked clients. Archived cases are hidden unless include_archived is true.
          */
         get: operations["list_cases_endpoint_api_v1_cases_get"];
         put?: never;
@@ -449,7 +449,7 @@ export interface paths {
         };
         /**
          * List case members
-         * @description Lists active and read-only members visible to this case.
+         * @description Lists active and read-only case members; client members include their linked profile identifier, display ID, and name.
          */
         get: operations["list_case_members_endpoint_api_v1_cases__case_id__members_get"];
         put?: never;
@@ -1787,6 +1787,104 @@ export interface components {
             /** Client Objectives */
             client_objectives?: string | null;
         };
+        /** CaseListResponse */
+        CaseListResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Organization Id
+             * Format: uuid
+             */
+            organization_id: string;
+            /** Reference No */
+            reference_no: string;
+            /** Title */
+            title: string;
+            /** Case Type */
+            case_type: string;
+            /** Workflow Template Id */
+            workflow_template_id: string | null;
+            /** Court */
+            court: string | null;
+            /** Court Case No */
+            court_case_no: string | null;
+            /** Jurisdiction */
+            jurisdiction: string | null;
+            /** Opposing Party */
+            opposing_party: string | null;
+            /** Description */
+            description: string | null;
+            /** Internal Notes */
+            internal_notes: string | null;
+            /** Client Objectives */
+            client_objectives: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "draft" | "open" | "on_hold" | "closed";
+            /** Current Stage */
+            current_stage: string | null;
+            /** Key Dates */
+            key_dates: {
+                [key: string]: unknown;
+            };
+            /** Closed At */
+            closed_at: string | null;
+            /** Closed By */
+            closed_by: string | null;
+            /** Retention Until */
+            retention_until: string | null;
+            /**
+             * Created By
+             * Format: uuid
+             */
+            created_by: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Archived At */
+            archived_at?: string | null;
+            /** Archived By */
+            archived_by?: string | null;
+            /**
+             * Hearing Count
+             * @description Hearings on record
+             * @default 0
+             */
+            hearing_count: number;
+            /**
+             * Hearings Held
+             * @description Hearings with a recorded outcome
+             * @default 0
+             */
+            hearings_held: number;
+            /**
+             * Client Names
+             * @description Names of non-revoked clients linked to the case.
+             */
+            client_names: string[];
+            /**
+             * Client Count
+             * @description Number of non-revoked clients linked to the case.
+             */
+            client_count: number;
+            /**
+             * Progress
+             * @description Progress derived from hearings and status
+             */
+            readonly progress: components["schemas"]["CaseProgressStage"][];
+        };
         /** CaseMemberCreate */
         CaseMemberCreate: {
             /**
@@ -1821,6 +1919,21 @@ export interface components {
              * Format: uuid
              */
             user_id: string;
+            /**
+             * Client Profile Id
+             * @description Linked client profile for a client member.
+             */
+            client_profile_id?: string | null;
+            /**
+             * Client Id
+             * @description Human-readable client identifier; not an authorization credential.
+             */
+            client_id?: string | null;
+            /**
+             * Client Name
+             * @description Name from the linked client profile, visible to authorized lawyers.
+             */
+            client_name?: string | null;
             /**
              * Role
              * @enum {string}
@@ -2100,6 +2213,11 @@ export interface components {
              */
             id: string;
             /**
+             * Client Id
+             * @description Sequential display identifier. It is not an authorization credential.
+             */
+            client_id: string;
+            /**
              * Organization Id
              * Format: uuid
              */
@@ -2237,6 +2355,11 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            /**
+             * Client Id
+             * @description Sequential display identifier. It is not an authorization credential.
+             */
+            client_id: string;
             /**
              * Organization Id
              * Format: uuid
@@ -6423,7 +6546,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CaseResponse"][];
+                    "application/json": components["schemas"]["CaseListResponse"][];
                 };
             };
             /** @description Unauthorized */

@@ -118,6 +118,7 @@ CREATE TABLE lawyer_profiles (
 
 CREATE TABLE client_profiles (
   id              uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  client_id       text NOT NULL UNIQUE,                 -- e.g. CL-0001; display only, not authorization
   organization_id uuid NOT NULL REFERENCES organizations(id),
   user_id         uuid UNIQUE REFERENCES users(id),     -- null until the client activates the account
   display_name    text NOT NULL,

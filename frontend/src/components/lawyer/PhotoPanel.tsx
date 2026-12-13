@@ -17,11 +17,13 @@ export function PhotoPanel({
   photoId,
   result,
   copy,
+  fromProfile = false,
 }: {
   name: string;
   photoId: string | null;
   result: string | undefined;
   copy: Dictionary["lawyerProfile"];
+  fromProfile?: boolean;
 }) {
   const errorKey = result && result in MESSAGES ? MESSAGES[result as keyof typeof MESSAGES] : null;
   return (
@@ -45,6 +47,7 @@ export function PhotoPanel({
       <div className="photo-row">
         <Avatar name={name} src={lawyerPhotoUrl(photoId, 512)} size={96} />
         <form action={uploadPhotoAction} className="photo-upload">
+          {fromProfile ? <input type="hidden" name="fromProfile" value="1" /> : null}
           <label className="block">
             <span className="field-label">{photoId ? copy.replacePhoto : copy.uploadPhoto}</span>
             <input type="file" name="photo" required accept="image/jpeg,image/png,image/webp" />
@@ -55,6 +58,7 @@ export function PhotoPanel({
         </form>
         {photoId ? (
           <form action={removePhotoAction}>
+            {fromProfile ? <input type="hidden" name="fromProfile" value="1" /> : null}
             <button className="outline-button" type="submit">
               {copy.removePhoto}
             </button>

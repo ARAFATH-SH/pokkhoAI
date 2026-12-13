@@ -11,6 +11,7 @@ export type Viewer = { role: PortalRole; passwordChangeRequired: boolean } | nul
 export type Decision = { action: "next" } | { action: "redirect"; to: string };
 
 const PUBLIC_PATHS = new Set([
+  "/",
   "/lawyer/login",
   "/lawyer/signup",
   "/lawyer/forgot-password",
@@ -32,6 +33,11 @@ export function dashboardFor(role: PortalRole): string {
 export function routeDecision(rawPathname: string, viewer: Viewer): Decision {
   const pathname = rawPathname.length > 1 ? rawPathname.replace(/\/+$/, "") : rawPathname;
   const portal = portalOf(pathname);
+  if (pathname === "/") {
+    if (!viewer) return { action: "next" };
+    if (viewer.passwordChangeRequired) return { action: "redirect", to: SET_PASSWORD };
+    return { action: "redirect", to: dashboardFor(viewer.role) };
+  }
   if (!portal || PUBLIC_PATHS.has(pathname)) return { action: "next" };
   if (!viewer) return { action: "redirect", to: `/${portal}/login` };
   if (viewer.passwordChangeRequired) {

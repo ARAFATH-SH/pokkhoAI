@@ -1,11 +1,8 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import {
-  refreshDocumentStatusAction,
-  uploadDocumentAction,
-} from "@/app/lawyer/actions";
+import { useRouter } from "next/navigation";
+import { refreshDocumentStatusAction } from "@/app/lawyer/actions";
 import { AnalysisPanel } from "@/components/lawyer/AnalysisPanel";
 import { FactsPanel } from "@/components/lawyer/FactsPanel";
 import { HearingsTimeline } from "@/components/lawyer/HearingsTimeline";
@@ -21,6 +18,7 @@ import type {
   Hearing,
 } from "@/lib/api/lawyerTypes";
 import { MAX_DOCUMENT_BYTES, isAllowedDocument } from "@/lib/documents";
+import { PendingLink } from "@/components/ui/PendingLink";
 import {
   format,
   numberFor,
@@ -49,6 +47,7 @@ export function MatterWorkspace({
   demo,
   initialTab,
   notice,
+  hearingId,
 }: {
   caseId: string;
   hearings: Hearing[];
@@ -61,7 +60,9 @@ export function MatterWorkspace({
   demo: boolean;
   initialTab: WorkspaceTab;
   notice: WorkspaceNotice;
+  hearingId?: string;
 }) {
+  const router = useRouter();
   const [tab, setTab] = useState<WorkspaceTab>(initialTab);
   const [caseDocuments, setCaseDocuments] = useState(initialDocuments);
   const [uploadErrors, setUploadErrors] = useState<Record<string, string>>({});
@@ -119,7 +120,10 @@ export function MatterWorkspace({
         form.append("caseId", caseId);
         form.append("hearingId", hearingId);
         form.append("file", file, file.name);
-        const saved = await uploadDocumentAction(form);
+        const response = await fetch("/api/documents/upload", { method: "POST", body: form });
+        const saved = response.ok
+          ? await response.json() as CaseDocument
+          : null;
 
         if (!saved) {
           setCaseDocuments((items) =>
@@ -158,8 +162,8 @@ export function MatterWorkspace({
   const tabClass = (active: boolean) =>
     `rounded-md px-3 py-1.5 text-[10px] font-bold transition-colors ${
       active
-        ? "bg-[var(--brand-800)] text-white"
-        : "text-[color:var(--color-muted)] hover:text-[color:var(--brand-800)]"
+        ? "bg-[var(--color-deep)] text-white"
+        : "text-[color:var(--color-muted)] hover:text-[color:var(--color-deep)]"
     }`;
 
   return (
@@ -175,7 +179,13 @@ export function MatterWorkspace({
             role="tab"
             aria-selected={tab === item}
             className={tabClass(tab === item)}
-            onClick={() => setTab(item)}
+            onClick={() => {
+              setTab(item);
+              const url = new URL(window.location.href);
+              url.searchParams.set("tab", item);
+              if (hearingId) url.searchParams.set("hearing", hearingId);
+              router.replace(`${url.pathname}?${url.searchParams.toString()}`, { scroll: false });
+            }}
           >
             {item === "hearings" || item === "documents"
               ? copy.tabs[item]
@@ -279,12 +289,13 @@ export function MatterWorkspace({
                       </p>
                     </div>
                     <SummaryBadge status={hearing.summaryStatus} copy={copy} />
-                    <Link
-                      className="text-[8px] font-bold text-[color:var(--brand-700)] underline underline-offset-2"
+                    <PendingLink
+                      className="text-[8px] font-bold text-[color:var(--color-deep)] underline underline-offset-2"
                       href={`/lawyer/matters/${caseId}/hearings/${hearing.id}/summary`}
+                      pendingText={copy.loadingSummary}
                     >
                       {copy.viewSummary}
-                    </Link>
+                    </PendingLink>
                   </div>
 
                   <DocumentList

@@ -72,6 +72,7 @@ function toMatter(matter: DemoMatter): Matter {
     progress: demoProgress(matter),
     archived: Boolean(matter.archived),
     isLead: true,
+    clientCount: matter.clientId ? 1 : 0,
   };
 }
 

@@ -8,6 +8,7 @@ from app.cases.schemas import (
     AuditLogResponse,
     CaseAccess,
     CaseCreate,
+    CaseListResponse,
     CaseMemberCreate,
     CaseMemberResponse,
     InvitationCreate,
@@ -43,12 +44,27 @@ async def list_cases(
     *,
     acting_user_id: UUID,
     include_archived: bool = False,
-) -> list[CaseResponse]:
+) -> list[CaseListResponse]:
     result = await session.execute(
         text(
             f"""
-            SELECT {_CASE_FIELDS}
+            SELECT {_CASE_FIELDS},
+                   linked_clients.client_names, linked_clients.client_count
             FROM public.cases AS c
+            LEFT JOIN LATERAL (
+              SELECT COALESCE(
+                       array_agg(cp.display_name::text ORDER BY cm.granted_at, cm.id),
+                       ARRAY[]::text[]
+                     ) AS client_names,
+                     count(*)::integer AS client_count
+              FROM public.case_members AS cm
+              JOIN public.client_profiles AS cp
+                ON cp.id = cm.client_profile_id
+               AND cp.organization_id = cm.organization_id
+              WHERE cm.case_id = c.id
+                AND cm.role = 'client'
+                AND cm.status != 'revoked'
+            ) AS linked_clients ON true
             WHERE EXISTS (
               SELECT 1 FROM public.case_members AS cm
               WHERE cm.case_id = c.id
@@ -61,7 +77,7 @@ async def list_cases(
         {"acting_user_id": acting_user_id, "include_archived": include_archived},
     )
     return [
-        CaseResponse.model_validate(dict(row))
+        CaseListResponse.model_validate(dict(row))
         for row in result.mappings().all()
     ]
 
@@ -127,12 +143,17 @@ async def list_case_members(
     result = await session.execute(
         text(
             """
-            SELECT id, case_id, user_id, role, permissions, status,
-                   granted_at, revoked_at
-            FROM public.case_members
-            WHERE case_id = :case_id
-              AND status != 'revoked'
-            ORDER BY granted_at, id
+            SELECT cm.id, cm.case_id, cm.user_id, cm.client_profile_id,
+                   cp.client_id, cp.display_name AS client_name,
+                   cm.role, cm.permissions, cm.status, cm.granted_at, cm.revoked_at
+            FROM public.case_members AS cm
+            LEFT JOIN public.client_profiles AS cp
+              ON cm.role = 'client'
+             AND cp.id = cm.client_profile_id
+             AND cp.organization_id = cm.organization_id
+            WHERE cm.case_id = :case_id
+              AND cm.status != 'revoked'
+            ORDER BY cm.granted_at, cm.id
             """
         ),
         {"case_id": case_id},

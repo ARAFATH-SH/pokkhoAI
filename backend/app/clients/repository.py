@@ -8,7 +8,7 @@ from app.clients.schemas import ClientCreate, ClientPatch, ClientResponse
 from app.tenancy import resolve_actor_organization
 
 _CLIENT_FIELDS = """
-    cp.id, cp.organization_id, cp.display_name, cp.email::text AS email,
+    cp.id, cp.client_id, cp.organization_id, cp.display_name, cp.email::text AS email,
     cp.phone, cp.address, cp.created_at,
     (cp.user_id IS NOT NULL) AS has_account
 """

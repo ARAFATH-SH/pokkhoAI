@@ -112,6 +112,17 @@ def test_generated_password_login_forced_change_then_dashboard(api_client, caplo
         assert set(temporary) <= set(string.ascii_letters + string.digits)
         assert created["has_account"] is True
         assert created["linked_case_id"] == case_id
+        members = api_client.get(f"/api/v1/cases/{case_id}/members")
+        assert members.status_code == 200
+        client_member = next(member for member in members.json() if member["role"] == "client")
+        assert client_member["client_profile_id"] == created["id"]
+        assert client_member["client_id"] == created["client_id"]
+        assert client_member["client_name"] == created["display_name"]
+        listed_cases = api_client.get("/api/v1/cases")
+        assert listed_cases.status_code == 200
+        linked_case = next(case for case in listed_cases.json() if case["id"] == case_id)
+        assert created["display_name"] in linked_case["client_names"]
+        assert linked_case["client_count"] == 1
 
         login = _login(api_client, created["email"], temporary)
         assert login.json()["role"] == "client"

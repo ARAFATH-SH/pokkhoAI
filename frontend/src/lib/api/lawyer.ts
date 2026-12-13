@@ -126,13 +126,27 @@ const STATUS: Record<Api["CaseResponse"]["status"], MatterStatus> = {
   closed: "closed",
 };
 
-function toMatter(row: Api["CaseResponse"], hearings: HearingRow[] = [], isLead = false): Matter {
+type CaseMatterRow = Api["CaseResponse"] &
+  Partial<Pick<Api["CaseListResponse"], "client_names" | "client_count">>;
+
+function toMatter(
+  row: CaseMatterRow,
+  hearings: HearingRow[] = [],
+  isLead = false,
+  members: Api["CaseMemberResponse"][] = [],
+): Matter {
+  const clients = members.filter(
+    (member) => member.role === "client" && member.status !== "revoked",
+  );
+  const client = clients[0];
+  const clientNames = row.client_names?.length
+    ? row.client_names
+    : clients.flatMap((member) => member.client_name ? [member.client_name] : []);
   return {
     id: row.id,
     title: same(row.title),
-    clientId: "",
-    // Case responses carry no client name (clients are linked by invitation).
-    clientName: same("—"),
+    clientId: client?.client_id ?? "",
+    clientName: same(clientNames.join(", ") || "—"),
     court: same(row.court ?? ""),
     caseType: same(row.case_type),
     hearingNumber: row.hearing_count ?? hearings.length,
@@ -141,6 +155,7 @@ function toMatter(row: Api["CaseResponse"], hearings: HearingRow[] = [], isLead 
     // Derived by the backend from hearings and status; never a hand-set stage.
     progress: row.progress,
     archived: Boolean(row.archived_at),
+    clientCount: row.client_count ?? clients.length,
     isLead,
   };
 }
@@ -148,7 +163,7 @@ function toMatter(row: Api["CaseResponse"], hearings: HearingRow[] = [], isLead 
 export async function listMatters(includeArchived = false): Promise<Matter[]> {
   return withDemoFallback(
     async () =>
-      (await backend<Api["CaseResponse"][]>(`/api/v1/cases${includeArchived ? "?include_archived=true" : ""}`)).map(
+      (await backend<Api["CaseListResponse"][]>(`/api/v1/cases${includeArchived ? "?include_archived=true" : ""}`)).map(
         (row) => toMatter(row),
       ),
     () => demo.listMatters(includeArchived),
@@ -167,7 +182,7 @@ export async function getCase(caseId: string): Promise<Matter | null> {
       ]);
       const me = session?.user?.id;
       const isLead = Boolean(me && members?.some((m) => m.user_id === me && m.role === "lead_lawyer"));
-      return toMatter(row, hearings ?? [], isLead);
+      return toMatter(row, hearings ?? [], isLead, members ?? []);
     },
     () => demo.getCase(caseId),
   );
@@ -946,7 +961,13 @@ export async function downloadHearingSummaryPdf(
 // ---------- clients ----------
 
 function toClient(row: Api["ClientResponse"]) {
-  return { id: row.id, name: same(row.display_name), phone: row.phone ?? "", email: row.email ?? "" };
+  return {
+    id: row.id,
+    clientId: row.client_id,
+    name: same(row.display_name),
+    phone: row.phone ?? "",
+    email: row.email ?? "",
+  };
 }
 
 export async function listClients(): Promise<ClientSummary[]> {
@@ -1034,13 +1055,18 @@ export async function createClient(
           : undefined;
         return {
           name: row.display_name,
+          clientId: row.client_id,
           email: row.email,
           password: row.temporary_password,
           linkedCaseTitle: linked ? linked.title.en : null,
         };
       } catch (error) {
         if (!(error instanceof BackendError)) throw error;
-        if (error.status === 409) return { error: "email_taken" };
+        if (error.status === 409) {
+          return error.detail === "An account with this email already exists."
+            ? { error: "email_taken" }
+            : { error: "general" };
+        }
         if (error.status === 404) return { error: "case" };
         if (error.status === 422) return { error: "invalid" };
         return { error: "general" };

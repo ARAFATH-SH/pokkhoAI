@@ -45,14 +45,17 @@ export function ProfileForm({
   copy,
   profileCopy,
   error,
+  fromProfile = false,
 }: {
   detail: LawyerProfileDetail;
   copy: Dictionary["settings"];
   profileCopy: Dictionary["lawyerProfile"];
   error: boolean;
+  fromProfile?: boolean;
 }) {
   return (
     <form action={updateProfileAction} className="profile-form">
+      {fromProfile ? <input type="hidden" name="fromProfile" value="1" /> : null}
       {error ? (
         <p className="form-error" role="alert">
           {copy.profileError}

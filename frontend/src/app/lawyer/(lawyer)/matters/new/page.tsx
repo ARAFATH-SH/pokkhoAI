@@ -8,6 +8,7 @@ import { listCaseTypes, listClients, listCourts } from "@/lib/api/lawyer";
 import { dictionaries, pick, titleFor } from "@/lib/i18n";
 import { getLanguage } from "@/lib/language";
 import { usedDemoData } from "@/lib/api/backendClient";
+import { SearchableCaseType } from "@/components/lawyer/SearchableCaseType";
 
 export async function generateMetadata(): Promise<Metadata> {
   const language = await getLanguage();
@@ -78,16 +79,11 @@ export default async function NewMatterPage({
 
           <label className="field">
             <span className="field-label">{copy.newMatter.caseType}</span>
-            <select name="caseType" required defaultValue="">
-              <option value="" disabled>
-                {copy.newMatter.selectType}
-              </option>
-              {caseTypes.map((caseType) => (
-                <option key={caseType.en} value={caseType.en}>
-                  {pick(caseType, language)}
-                </option>
-              ))}
-            </select>
+            <SearchableCaseType
+              caseTypes={caseTypes}
+              language={language}
+              placeholder={copy.newMatter.selectType}
+            />
           </label>
 
           <label className="field full">

@@ -1,7 +1,7 @@
 "use client";
 
-import { useActionState, useState } from "react";
-import { resetClientPasswordAction } from "@/app/lawyer/actions";
+import { useState } from "react";
+import { LongActionButton } from "@/components/ui/LongActionButton";
 import { Icon } from "@/components/Icon";
 import type { ResetPasswordState } from "@/lib/api/lawyer";
 import { dictionaries, type Language } from "@/lib/i18n";
@@ -15,10 +15,7 @@ export function ResetPasswordButton({
   clientId: string;
 }) {
   const copy = dictionaries[language].clientDetail;
-  const [state, formAction, pending] = useActionState<ResetPasswordState, FormData>(
-    resetClientPasswordAction,
-    null,
-  );
+  const [state, setState] = useState<ResetPasswordState>(null);
   const [copied, setCopied] = useState(false);
 
   async function copyPassword(value: string) {
@@ -32,19 +29,21 @@ export function ResetPasswordButton({
 
   return (
     <div className="reset-password">
-      <form
-        action={formAction}
-        onSubmit={(event) => {
-          if (!window.confirm(copy.resetConfirm)) event.preventDefault();
-          else setCopied(false);
-        }}
-      >
-        <input type="hidden" name="clientId" value={clientId} />
-        <button type="submit" className="outline-button small" disabled={pending}>
-          <Icon name="lock" size={15} />
-          {copy.resetPassword}
-        </button>
-      </form>
+      <div>
+        <LongActionButton
+          label={copy.resetPassword}
+          runningLabel={language === "bn" ? "পাসওয়ার্ড রিসেট হচ্ছে..." : "Resetting password..."}
+          note={language === "bn" ? "অপেক্ষা করুন।" : "Please wait."}
+          stillWorkingNote={language === "bn" ? "এখনও কাজ চলছে।" : "Still working."}
+          errorLabel={copy.resetError}
+          retryLabel={language === "bn" ? "আবার চেষ্টা করুন" : "Retry"}
+          endpoint="/api/clients/reset-password"
+          body={{ clientId }}
+          className="outline-button small"
+          confirmMessage={copy.resetConfirm}
+          onDone={(data) => setState(data as ResetPasswordState)}
+        />
+      </div>
       {state?.status === "ok" ? (
         <div className="credentials" role="status">
           <div>

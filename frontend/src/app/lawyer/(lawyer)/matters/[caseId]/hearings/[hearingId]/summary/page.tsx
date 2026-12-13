@@ -1,11 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import {
-  approveHearingSummaryAction,
-  saveHearingSummaryAction,
-} from "@/app/lawyer/actions";
+import { saveHearingSummaryAction } from "@/app/lawyer/actions";
 import { Icon } from "@/components/Icon";
+import { LongActionButton } from "@/components/ui/LongActionButton";
 import {
   getCase,
   getHearingSummary,
@@ -34,13 +32,13 @@ export async function generateMetadata(): Promise<Metadata> {
 
 const claimTone: Record<ClaimType, string> = {
   document: "bg-[color:var(--color-pale)] text-[#26617f]",
-  lawyer: "bg-[var(--brand-100)] text-[var(--brand-800)]",
+  lawyer: "bg-[#eaf6ef] text-[var(--color-deep)]",
   ai: "bg-[#f5efe1] text-[#806b43]",
   assumption: "bg-[color:var(--color-surface)] text-[color:var(--color-muted)]",
 };
 
 const inputClass =
-  "w-full rounded-[9px] border border-[color:var(--color-border)] bg-[color:var(--color-surface)] px-3 py-2 text-[11px] text-[color:var(--color-text)] outline-none focus:border-[color:var(--brand-600)]";
+  "w-full rounded-[9px] border border-[color:var(--color-border)] bg-[color:var(--color-surface)] px-3 py-2 text-[11px] text-[color:var(--color-text)] outline-none focus:border-[color:var(--color-green)]";
 
 function hearingDateLabel(date: string, language: Language) {
   const label = new Intl.DateTimeFormat(language === "bn" ? "bn-BD" : "en-GB", {
@@ -143,7 +141,7 @@ function SummaryBody({
   return sections.map((section, index) => (
     <section key={section.id} className="mt-7">
       <div className="flex items-baseline gap-3 border-b border-[color:var(--color-border)] pb-2">
-        <span className="font-serif text-[20px] leading-none text-[color:var(--brand-800)]">
+        <span className="font-serif text-[20px] leading-none text-[color:var(--color-green)]">
           {numberFor(language, index + 1)}.
         </span>
         <h2 className="m-0 text-[14px] font-bold text-[color:var(--color-ink)]">
@@ -168,8 +166,8 @@ function SummaryBody({
                 <span
                   className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[8px] font-bold ${
                     verified
-                      ? "bg-[var(--brand-100)] text-[var(--brand-800)]"
-                      : "border border-[#f0cfc6] bg-[#fdf3f0] text-[#8a2e1e]"
+                      ? "bg-[#eaf6ef] text-[var(--color-deep)]"
+                      : "border border-[color:var(--color-border)] bg-[#eef0f2] text-[#3c4347]"
                   }`}
                 >
                   {verified ? <Icon name="check" size={11} /> : null}
@@ -189,7 +187,7 @@ function SummaryBody({
                 </span>
               </p>
               {verified ? null : (
-                <p className="mt-1.5 text-[8px] font-semibold text-[#8a2e1e]">
+                <p className="mt-1.5 text-[8px] font-semibold text-[#3c4347]">
                   {copy.unverifiedNote}
                 </p>
               )}
@@ -387,14 +385,14 @@ export default async function HearingSummaryPage({
       <article className="panel mx-auto max-w-[840px] p-6 sm:p-10">
         <header className="border-b-2 border-[color:var(--color-ink)] pb-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-[9px] font-bold uppercase tracking-[0.2em] text-[color:var(--brand-800)]">
+            <span className="text-[9px] font-bold uppercase tracking-[0.2em] text-[color:var(--color-green)]">
               {copy.eyebrow}
             </span>
             <span
               className={`rounded-full border px-2.5 py-1 text-[8px] font-bold uppercase tracking-[0.1em] ${
                 isApproved
-                  ? "border-[var(--brand-300)] bg-[var(--brand-100)] text-[var(--brand-800)]"
-                  : "border-[#f0cfc6] bg-[#fdf3f0] text-[#8a2e1e]"
+                  ? "border-[#bfe3cd] bg-[#eaf6ef] text-[var(--color-deep)]"
+                  : "border-[color:var(--color-border)] bg-[#eef0f2] text-[#3c4347]"
               }`}
             >
               {isApproved ? copy.approvedBadge : copy.draft}
@@ -433,13 +431,17 @@ export default async function HearingSummaryPage({
                 {copy.edit}
               </Link>
               {isApproved ? null : (
-                <form action={approveHearingSummaryAction}>
-                  <input type="hidden" name="caseId" value={caseId} />
-                  <input type="hidden" name="hearingId" value={hearingId} />
-                  <button className="primary-button fit" type="submit">
-                    {copy.approve}
-                  </button>
-                </form>
+                <LongActionButton
+                  label={copy.approve}
+                  runningLabel={copy.approving}
+                  note={copy.approveNote}
+                  stillWorkingNote={copy.stillWorkingNote}
+                  errorLabel={copy.approveError}
+                  retryLabel={copy.retryLabel}
+                  endpoint="/api/summaries/approve"
+                  body={{ caseId, hearingId }}
+                  className="fit"
+                />
               )}
               <a className="outline-button small" id="download" href={`${path}/pdf`} download>
                 <Icon name="download" size={14} />
@@ -461,7 +463,7 @@ export default async function HearingSummaryPage({
         ) : null}
         {saved && !editError ? (
           <p
-            className="mt-4 rounded-md border border-[var(--brand-300)] bg-[var(--brand-100)] px-3 py-2 text-[9px] font-semibold text-[var(--brand-800)]"
+            className="mt-4 rounded-md border border-[#bfe3cd] bg-[#eaf6ef] px-3 py-2 text-[9px] font-semibold text-[var(--color-deep)]"
             role="status"
           >
             {format(copy.savedNotice, {
@@ -471,7 +473,7 @@ export default async function HearingSummaryPage({
         ) : null}
         {approved && !approveError ? (
           <p
-            className="mt-4 rounded-md border border-[var(--brand-300)] bg-[var(--brand-100)] px-3 py-2 text-[9px] font-semibold text-[var(--brand-800)]"
+            className="mt-4 rounded-md border border-[#bfe3cd] bg-[#eaf6ef] px-3 py-2 text-[9px] font-semibold text-[var(--color-deep)]"
             role="status"
           >
             {copy.approvedNotice}
@@ -545,7 +547,7 @@ export default async function HearingSummaryPage({
                       })}
                     </b>
                     {current ? (
-                      <span className="rounded-full bg-[var(--brand-100)] px-2 py-0.5 text-[8px] font-bold text-[var(--brand-800)]">
+                      <span className="rounded-full bg-[#eaf6ef] px-2 py-0.5 text-[8px] font-bold text-[var(--color-deep)]">
                         {copy.currentVersion}
                       </span>
                     ) : null}

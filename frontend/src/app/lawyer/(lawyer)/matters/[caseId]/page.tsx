@@ -71,6 +71,7 @@ export default async function LawyerMatterPage({
     ai?: string;
     detail?: string;
     clientLink?: string;
+    hearing?: string;
   }>;
 }) {
   const { caseId } = await params;
@@ -86,6 +87,7 @@ export default async function LawyerMatterPage({
     ai,
     detail,
     clientLink,
+    hearing,
   } = await searchParams;
   const language = await getLanguage();
   const copy = dictionaries[language];
@@ -135,6 +137,9 @@ export default async function LawyerMatterPage({
         <div>
           <span className="case-id">
             {matter.id} <i>{copy.matters.status[matter.status]}</i>
+            {matter.clientId ? (
+              <i>{copy.newClient.clientId}: {matter.clientId}</i>
+            ) : null}
           </span>
           <h1>{pick(matter.title, language)}</h1>
           <p>
@@ -261,6 +266,7 @@ export default async function LawyerMatterPage({
           demo={demo}
           initialTab={initialTab}
           notice={notice}
+          hearingId={hearing}
         />
       </div>
     </>

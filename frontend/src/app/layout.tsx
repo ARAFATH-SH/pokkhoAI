@@ -1,7 +1,39 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
+import {
+  Cormorant_Garamond,
+  Hind_Siliguri,
+  Inter,
+  Noto_Serif_Bengali,
+} from "next/font/google";
 import { getLanguage } from "@/lib/language";
 import "./globals.css";
+
+const inter = Inter({
+  subsets: ["latin"],
+  variable: "--font-inter",
+  display: "swap",
+});
+
+const cormorant = Cormorant_Garamond({
+  subsets: ["latin"],
+  variable: "--font-cormorant",
+  display: "swap",
+});
+
+const hind = Hind_Siliguri({
+  subsets: ["bengali", "latin"],
+  weight: ["300", "400", "500", "600", "700"],
+  variable: "--font-hind",
+  display: "swap",
+});
+
+const notoSerifBengali = Noto_Serif_Bengali({
+  subsets: ["bengali", "latin"],
+  weight: ["400", "500", "600", "700"],
+  variable: "--font-noto-serif-bengali",
+  display: "swap",
+});
 
 const description =
   "AI legal decision support for Bangladesh lawyers: facts, research and strategy, always reviewed by the lawyer.";
@@ -42,7 +74,11 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
   const language = await getLanguage();
 
   return (
-    <html lang={language}>
+    <html
+      lang={language}
+      data-lang={language}
+      className={`${inter.variable} ${cormorant.variable} ${hind.variable} ${notoSerifBengali.variable}`}
+    >
       <body>{children}</body>
     </html>
   );

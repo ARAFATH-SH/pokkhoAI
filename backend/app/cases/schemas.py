@@ -90,6 +90,16 @@ class CaseResponse(BaseModel):
         )
 
 
+class CaseListResponse(CaseResponse):
+    client_names: list[str] = Field(
+        description="Names of non-revoked clients linked to the case.",
+    )
+    client_count: int = Field(
+        ge=0,
+        description="Number of non-revoked clients linked to the case.",
+    )
+
+
 class CaseAccess(BaseModel):
     case_id: UUID
     role: Literal["lead_lawyer", "team_lawyer", "assistant", "client"]
@@ -107,6 +117,18 @@ class CaseMemberResponse(BaseModel):
     id: UUID
     case_id: UUID
     user_id: UUID
+    client_profile_id: UUID | None = Field(
+        default=None,
+        description="Linked client profile for a client member.",
+    )
+    client_id: str | None = Field(
+        default=None,
+        description="Human-readable client identifier; not an authorization credential.",
+    )
+    client_name: str | None = Field(
+        default=None,
+        description="Name from the linked client profile, visible to authorized lawyers.",
+    )
     role: Literal["lead_lawyer", "team_lawyer", "assistant", "client"]
     permissions: dict[str, bool]
     status: Literal["active", "read_only", "revoked"]

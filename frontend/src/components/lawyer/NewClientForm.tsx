@@ -73,6 +73,7 @@ export function NewClientForm({
   );
   const [dismissed, setDismissed] = useState(false);
   const [password, setPassword] = useState("");
+  const [draft, setDraft] = useState({ name: "", phone: "", email: "", caseId: "" });
 
   if (state?.status === "ok" && !dismissed) {
     return (
@@ -86,6 +87,14 @@ export function NewClientForm({
           <p>{copy.shareWithClient}</p>
 
           <div className="credentials">
+            {state.clientId ? (
+              <CredentialRow
+                label={copy.clientId}
+                value={state.clientId}
+                copyLabel={copy.copy}
+                copiedLabel={copy.copied}
+              />
+            ) : null}
             <CredentialRow
               label={copy.signInEmail}
               value={state.email}
@@ -115,6 +124,7 @@ export function NewClientForm({
             onClick={() => {
               setDismissed(true);
               setPassword("");
+              setDraft({ name: "", phone: "", email: "", caseId: "" });
             }}
           >
             {copy.addAnother}
@@ -159,6 +169,8 @@ export function NewClientForm({
             <input
               name="name"
               required
+              value={draft.name}
+              onChange={(event) => setDraft({ ...draft, name: event.target.value })}
               placeholder={copy.namePlaceholder}
               autoComplete="name"
             />
@@ -169,6 +181,8 @@ export function NewClientForm({
             name="phone"
             type="tel"
             required
+            value={draft.phone}
+            onChange={(event) => setDraft({ ...draft, phone: event.target.value })}
             placeholder={copy.phonePlaceholder}
             autoComplete="tel"
           />
@@ -178,6 +192,8 @@ export function NewClientForm({
             name="email"
             type="email"
             required
+            value={draft.email}
+            onChange={(event) => setDraft({ ...draft, email: event.target.value })}
             placeholder={copy.emailPlaceholder}
             autoComplete="off"
           />
@@ -214,7 +230,11 @@ export function NewClientForm({
           </small>
         </div>
         <Field label={copy.caseLabel}>
-          <select name="caseId" defaultValue="">
+          <select
+            name="caseId"
+            value={draft.caseId}
+            onChange={(event) => setDraft({ ...draft, caseId: event.target.value })}
+          >
             <option value="">{copy.noCase}</option>
             {cases.map((item) => (
               <option key={item.id} value={item.id}>

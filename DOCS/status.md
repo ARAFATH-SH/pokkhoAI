@@ -599,3 +599,13 @@ mechanism as the login limiter (`public.user_rate_limits`, RLS forced with no ap
 `app.consume_user_rate_limit`). Profile photo upload and removal: 10 per hour per user; photo serving (own photo and
 the client's view of their lawyer's photo): 600 per hour per user. Over the limit: 429 with `Retry-After`.
 Tests: `tests/test_photo_rate_limits.py`.
+
+## Frontend handoff work (2026-12-10)
+
+- Replaced `/` with the bilingual public landing page, with lawyer/client video tabs and login links. Public route access and logged-in dashboard redirects are covered by route tests.
+- Added login `Server is waking up` feedback and pending sign-in spinners.
+- Added authenticated API route handlers for slow analysis, strategy, summary approval, document upload and password reset actions.
+- Switched matter analysis and strategy actions to `LongActionButton`; added pending feedback to heavy summary links.
+- Added a clickable/avatar dropdown fix, URL-backed matter tabs, a searchable bilingual new-case type field, and a shared settings/profile implementation.
+- Added live matter client-count badges from the case-members API. Client-to-matter counts still need a backend field because `ClientResponse` exposes no `case_count`; `toClient` currently has no reliable client-ID-to-matter mapping in the real API response.
+- Verification: `npm test` (13 passed), `npm run lint`, `npm run build`, and `npm audit --omit=dev` (0 vulnerabilities).

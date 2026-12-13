@@ -93,7 +93,6 @@ export function MattersTable({
             key={matter.id}
           >
             <span className="matter-cell">
-              <small>{matter.id}</small>
               <b>
                 {pick(matter.title, language)}
                 {matter.archived ? <span className="archived-chip">{copy.archived}</span> : null}
@@ -101,6 +100,11 @@ export function MattersTable({
             </span>
             <span data-label={copy.columns.client}>
               {pick(matter.clientName, language)}
+              {(matter.clientCount ?? 0) > 0 ? (
+                <small className="ml-1 text-[color:var(--color-muted)]">
+                  · {numberFor(language, matter.clientCount ?? 0)} {language === "bn" ? "মক্কেল" : "client(s)"}
+                </small>
+              ) : null}
             </span>
             <span data-label={copy.columns.court}>
               {pick(matter.court, language)}
