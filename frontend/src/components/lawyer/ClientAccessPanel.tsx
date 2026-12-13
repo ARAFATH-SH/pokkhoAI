@@ -9,6 +9,7 @@ import type { Dictionary } from "@/lib/i18n";
 export function ClientAccessPanel({
   caseId,
   clients,
+  loadFailed = false,
   locked,
   result,
   copy,
@@ -16,6 +17,7 @@ export function ClientAccessPanel({
 }: {
   caseId: string;
   clients: LinkableClient[];
+  loadFailed?: boolean;
   locked: boolean;
   result: LinkClientResult | null;
   copy: Dictionary["caseDetail"]["clientAccess"];
@@ -45,7 +47,11 @@ export function ClientAccessPanel({
           {message.text}
         </p>
       ) : null}
-      {clients.length === 0 ? (
+      {loadFailed ? (
+        <p className="form-error" role="alert">
+          {copy.loadFailed}
+        </p>
+      ) : clients.length === 0 ? (
         <p className="empty-note">
           {copy.none}{" "}
           <Link href="/lawyer/clients/new">{copy.newClient}</Link>
