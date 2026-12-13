@@ -43,11 +43,19 @@ def upgrade() -> None:
         "ALTER TABLE public.client_profiles "
         "ALTER COLUMN client_id DROP DEFAULT"
     )
+    # Re-runnable: rows that already hold a CL-#### code keep it; only NULL or legacy
+    # (uuid-style) values are numbered, continuing after the highest existing code.
     op.execute(
         """
-        WITH numbered AS (
-          SELECT id, row_number() OVER (ORDER BY created_at, id) AS number
+        WITH base AS (
+          SELECT coalesce(max(substr(client_id, 4)::bigint), 0) AS top
           FROM public.client_profiles
+          WHERE client_id ~ '^CL-[0-9]+$'
+        ),
+        numbered AS (
+          SELECT cp.id, base.top + row_number() OVER (ORDER BY cp.created_at, cp.id) AS number
+          FROM public.client_profiles AS cp, base
+          WHERE cp.client_id IS NULL OR cp.client_id !~ '^CL-[0-9]+$'
         )
         UPDATE public.client_profiles AS cp
         SET client_id = 'CL-' || lpad(
@@ -63,8 +71,8 @@ def upgrade() -> None:
         """
         SELECT setval(
           'public.client_profile_client_id_seq'::regclass,
-          greatest(count(*), 1),
-          count(*) > 0
+          greatest(coalesce(max(substr(client_id, 4)::bigint), 0), 1),
+          coalesce(max(substr(client_id, 4)::bigint), 0) > 0
         )
         FROM public.client_profiles
         """
@@ -79,7 +87,7 @@ def upgrade() -> None:
         "ALTER COLUMN client_id SET NOT NULL"
     )
     op.execute(
-        "CREATE UNIQUE INDEX ix_client_profiles_client_id "
+        "CREATE UNIQUE INDEX IF NOT EXISTS ix_client_profiles_client_id "
         "ON public.client_profiles (client_id)"
     )
     op.execute(

@@ -34,6 +34,10 @@ services:
       - key: DATABASE_URL
         sync: false               # postgresql+asyncpg://app_user:<pw>@<ep-...>.neon.tech/neondb?sslmode=require
 
+      # Migrations run at every start (backend/scripts/render_start.sh) as the owner role.
+      - key: ALEMBIC_DATABASE_URL
+        sync: false               # postgresql+asyncpg://app_owner:<pw>@<ep-...>.neon.tech/neondb?sslmode=require (DIRECT host)
+
       # --- Object storage (Backblaze B2 through the minio client) ---
       - key: MINIO_ENDPOINT
         sync: false               # s3.<region>.backblazeb2.com  (host only, no https://, no path)

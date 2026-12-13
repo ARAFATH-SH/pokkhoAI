@@ -404,3 +404,13 @@ them (ratio 0.995-0.997) and stored the exact source spans. Peak 188 MiB.
 
 See `DOCS/eval_results.md` (19-Act subset): Gemini Recall@10 1.0 on both query sets
 (e5 0.923 / 0.95); abstain threshold 0.624.
+
+## Migrations run on every deploy
+
+`backend/scripts/render_start.sh` runs `alembic upgrade head` before uvicorn starts. Set
+`ALEMBIC_DATABASE_URL` in the Render dashboard to the **app_owner** URL on the **direct** Neon host
+(`postgresql+asyncpg://app_owner:<pw>@<ep-...>.neon.tech/neondb?sslmode=require`). The runtime
+`DATABASE_URL` stays `app_user`. If a migration fails the container exits and Render keeps the
+previous release serving. Without the variable the start script refuses to boot on an unmigrated
+schema; `SKIP_MIGRATIONS=true` is the explicit escape hatch. Manual run:
+`cd backend && ALEMBIC_DATABASE_URL=... uv run alembic upgrade head`.
