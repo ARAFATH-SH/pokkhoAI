@@ -35,7 +35,7 @@ async def find_duplicate(session: AsyncSession, case_id: UUID, sha256: bytes) ->
     """The document with this content in this case (never another case), with what is needed to decide."""
     row = (await session.execute(
         text("SELECT id, title, original_filename, processing_status, storage_key FROM public.documents "
-             "WHERE case_id = :c AND sha256 = :s AND deleted_at IS NULL"),  # soft-deleted: the file may return
+             "WHERE case_id = :c AND sha256 = :s AND deleted_at IS NULL"),
         {"c": case_id, "s": sha256})).mappings().first()
     return dict(row) if row else None
 
@@ -151,7 +151,8 @@ async def get_document(session: AsyncSession, case_id: UUID, document_id: UUID) 
 async def list_documents(session: AsyncSession, case_id: UUID) -> list[dict]:
     rows = await session.execute(
         text(f"SELECT {DOCUMENT_FIELDS} FROM public.documents d WHERE d.case_id = :c AND d.deleted_at IS NULL "
-             "AND d.processing_status NOT IN ('pending_upload','rejected','deleted') ORDER BY d.uploaded_at, d.id"),
+             "AND d.processing_status NOT IN ('deleted','pending_upload','rejected') "
+             "ORDER BY d.uploaded_at, d.id"),
         {"c": case_id},
     )
     return [dict(r) for r in rows.mappings()]

@@ -28,8 +28,8 @@ def upgrade() -> None:
     op.execute("ALTER TABLE public.documents DROP CONSTRAINT IF EXISTS documents_processing_status_check")
     op.execute(
         "ALTER TABLE public.documents ADD CONSTRAINT documents_processing_status_check CHECK "
-        "(processing_status IN ('pending_upload','queued','processing','ready','needs_review','failed',"
-        "'deleted','rejected'))"
+        "(processing_status IN ('pending_upload','queued','processing','cancelling','cancelled','ready',"
+        "'needs_review','failed','deleted','rejected'))"
     )
     op.execute(
         """
@@ -76,7 +76,8 @@ def downgrade() -> None:
     op.execute("ALTER TABLE public.documents DROP CONSTRAINT IF EXISTS documents_processing_status_check")
     op.execute(
         "ALTER TABLE public.documents ADD CONSTRAINT documents_processing_status_check CHECK "
-        "(processing_status IN ('queued','processing','ready','needs_review','failed','deleted'))"
+        "(processing_status IN ('cancelling','cancelled','pending_upload','queued','processing','ready',"
+        "'needs_review','failed','deleted','rejected'))"
     )
     op.execute("ALTER TABLE public.documents DROP COLUMN IF EXISTS upload_expires_at, "
                "DROP COLUMN IF EXISTS rejection_code")

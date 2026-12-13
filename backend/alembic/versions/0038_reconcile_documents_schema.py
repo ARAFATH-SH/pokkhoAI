@@ -1,7 +1,8 @@
-"""Merge heads: uploads by presigned URL (0035_upload_intents) and cancel/delete (0036_document_delete).
+"""Reconcile the documents schema after the two migration lines were merged (0037_merge_upload_delete).
 
-Both lines branched from 0033_huge_documents and were developed apart, so this revision joins them and
-reconciles the two places where they touch the same schema object:
+The upload line (0035_upload_intents) and the cancel/delete line (0036_document_delete) branched from
+0033_huge_documents and were developed apart; 0037_merge_upload_delete only joined the graph. This revision
+makes the two places where they touch the same schema object correct whatever order they ran in:
 
 * documents.processing_status CHECK: 0035_upload_intents allows pending_upload and rejected,
   0035_cancel_extraction allows cancelling and cancelled. Whichever ran last would have dropped the other's
@@ -14,14 +15,14 @@ reconciles the two places where they touch the same schema object:
 Safe to run on a database that has one line, the other, or neither applied. Downgrade leaves the (wider)
 constraint and the partial index in place: both lines' own downgrades reset what they own.
 
-Revision ID: 0037_merge_heads
-Revises: 0035_upload_intents, 0036_document_delete
+Revision ID: 0038_reconcile_documents_schema
+Revises: 0037_merge_upload_delete
 """
 
 from alembic import op
 
-revision = "0037_merge_heads"
-down_revision = ("0035_upload_intents", "0036_document_delete")
+revision = "0038_reconcile_documents_schema"
+down_revision = "0037_merge_upload_delete"
 branch_labels = None
 depends_on = None
 

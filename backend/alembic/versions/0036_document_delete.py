@@ -31,6 +31,7 @@ def upgrade() -> None:
     op.execute("GRANT UPDATE (deleted_at, deleted_by, storage_deleted_at) ON public.documents TO app_user")
     op.execute("GRANT UPDATE (role, granted_by) ON public.case_members TO app_user")
     op.execute("ALTER TABLE public.documents DROP CONSTRAINT IF EXISTS documents_case_id_sha256_key")
+    op.execute("DROP INDEX IF EXISTS public.ux_documents_case_sha256")
     op.execute("DROP INDEX IF EXISTS public.ux_documents_case_sha256_live")
     op.execute("CREATE UNIQUE INDEX ux_documents_case_sha256_live ON public.documents (case_id, sha256) "
                "WHERE deleted_at IS NULL")

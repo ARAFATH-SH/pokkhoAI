@@ -24,8 +24,8 @@ from app.cases.visibility_router import router as visibility_router
 from app.cases.shared_documents import router as shared_documents_router
 from app.rag.search.router import router as research_router
 from app.admin.router import router as admin_router
-from app.documents.direct_upload import router as direct_upload_router
 from app.documents.delete_router import router as document_delete_router
+from app.documents.direct_upload import router as direct_upload_router
 from app.documents.router import router as documents_router
 from app.facts.cancel_router import router as extraction_cancel_router
 from app.facts.router import router as facts_router

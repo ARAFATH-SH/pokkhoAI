@@ -165,6 +165,20 @@ def test_duplicates_are_per_case_and_a_failed_document_is_replaced(api_client):
     assert len(api_client.get(doc_url(first_case)).json()) == 1
 
 
+def test_deleted_document_can_be_uploaded_again(api_client):
+    _, case_id = lawyer_with_case(api_client, "direct-delete-reupload")
+    data = build_pdf(2)
+    original, uploaded = upload_directly(api_client, case_id, data)
+    assert uploaded.status_code == 200, uploaded.text
+
+    deleted = api_client.delete(doc_url(case_id, original["document_id"]), headers=ORIGIN)
+    assert deleted.status_code == 204
+
+    replacement, uploaded = upload_directly(api_client, case_id, data)
+    assert uploaded.status_code == 200, uploaded.text
+    assert replacement["document_id"] != original["document_id"]
+
+
 def test_expired_link_and_expired_pending_uploads(api_client, local_app_user_database_url):
     _, case_id = lawyer_with_case(api_client, "direct-expired")
     data = build_pdf(2)
