@@ -2,7 +2,7 @@ from datetime import datetime
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
 class DocumentResponse(BaseModel):
@@ -22,6 +22,30 @@ class DocumentResponse(BaseModel):
     uploaded_at: datetime
     processing_started_at: datetime | None
     processed_at: datetime | None
+    pages_total: int | None = Field(default=None, description="Pages to process (progress denominator)")
+    pages_done: int = Field(default=0, description="Pages finished or failed so far (progress numerator)")
+    failed_pages: list[int] = Field(
+        default_factory=list, description="Pages that could not be read; retry them without redoing the rest")
+    page_seconds: float | None = Field(
+        default=None, exclude=True, description="Measured moving-average seconds per page (internal)")
+    eta_seconds: int | None = Field(
+        default=None,
+        description="Estimated seconds until the document is read, from this document's measured speed; "
+                    "null until the first page is done")
+
+    @model_validator(mode="after")
+    def _eta(self) -> "DocumentResponse":
+        if (self.processing_status in ("queued", "processing") and self.page_seconds
+                and self.pages_total is not None):
+            self.eta_seconds = max(0, round(self.page_seconds * (self.pages_total - self.pages_done)))
+        return self
+
+
+class RetryPagesRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    pages: list[int] | None = Field(
+        default=None, max_length=500, description="Failed pages to retry; omit to retry all failed pages")
 
 
 class UploadResponse(BaseModel):

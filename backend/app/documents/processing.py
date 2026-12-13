@@ -1,15 +1,20 @@
 """process_document(document_id): the single processing entry point.
 
-Runs synchronously from the upload request for now; the ARQ worker will call the
-same function later (DOCS/TRD.md). A crash leaves the document 'processing';
-app.documents.recovery marks it failed after a timeout, and this function then
-retries it (failed documents without pages are processed again). It runs as the requesting user, so RLS
-applies. It is idempotent: only queued or failed documents without pages are
-processed. Errors are stored as codes, never with document text.
+Called by the in-process worker (app.jobs) or inline (tests, scripts); an ARQ worker can call
+the same function later (DOCS/TRD.md). Pages are read one at a time: a text-layer page is taken
+as is, a scanned page is rendered, OCRed and released, and each page is committed with its
+progress (pages_done / pages_total, failed_pages) the moment it is done. A crash or restart
+leaves the document 'processing'; the worker takes it over once its heartbeat is stale and this
+function skips every page already stored, so it resumes at the last finished page. A page that
+cannot be read is listed in failed_pages and retried on request instead of failing the document.
+It runs as the uploading user, so RLS applies. Errors are stored as codes, never with document text.
 """
 
 import asyncio
 import logging
+import os
+import tempfile
+import time
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from uuid import UUID
@@ -20,15 +25,25 @@ from app.auth.repository import write_audit_event
 from app.config import Settings
 from app.database import user_transaction
 from app.documents import repository as repo
-from app.documents.extraction import document_language, extract_pages
+from app.documents.extraction import PageSource
 from app.documents.storage import ObjectStore
 
-_extraction_slots: dict[int, asyncio.Semaphore] = {}
+def _fetch_to_file(store: ObjectStore, key: str, path: str) -> None:
+    if hasattr(store, "get_file"):
+        store.get_file(key, path)
+    else:  # simple stores (tests) only offer get()
+        with open(path, "wb") as handle:
+            handle.write(store.get(key))
+
+
+_extraction_slots: dict[tuple[int, int], asyncio.Semaphore] = {}
 
 
 def extraction_slots(limit: int) -> asyncio.Semaphore:
     """Process-wide limit on concurrent extractions (page rendering + Tesseract use the most RAM)."""
-    return _extraction_slots.setdefault(limit, asyncio.Semaphore(limit))
+    # One semaphore per event loop: a semaphore must not be shared between loops (several apps in tests).
+    key = (id(asyncio.get_running_loop()), limit)
+    return _extraction_slots.setdefault(key, asyncio.Semaphore(limit))
 
 logger = logging.getLogger("app.documents")
 
@@ -68,22 +83,61 @@ async def process_document(
         document = await repo.get_document(session, case_id, document_id)
         if document is None:
             raise LookupError("document not found")
-        if document["processing_status"] not in ("queued", "failed") or await repo.count_pages(session, document_id):
+        if document["processing_status"] not in ("queued", "processing", "failed"):
             return ProcessResult(document_id, document["processing_status"], document["page_count"] or 0)
         if settings.app_env == "production" and document["scan_status"] != "clean":
             await repo.set_processing_state(session, document_id, processing_status="failed",
                                             processing_error="malware_scan_required")
             raise ScannerNotConfigured("Unscanned documents are not processed in production")
-        await repo.set_processing_state(session, document_id, processing_status="processing",
-                                        processing_error=None, processing_started_at=datetime.now(UTC))
+        await repo.set_processing_state(
+            session, document_id, processing_status="processing", processing_error=None,
+            processing_started_at=document["processing_started_at"] or datetime.now(UTC),
+            processing_heartbeat_at=datetime.now(UTC))
         organization_id = (await repo.case_status(session, case_id))[1]
+        stored = await repo.stored_page_numbers(session, document_id)
 
+    failed: set[int] = set(document["failed_pages"] or [])
     try:
-        data = await asyncio.to_thread(store.get, document["storage_key"])
+        # The original goes to a temp file (never into memory) and the pages are read from the file.
+        work_dir = tempfile.TemporaryDirectory(prefix="doc-")
+        path = os.path.join(work_dir.name, "original")
+        await asyncio.to_thread(_fetch_to_file, store, document["storage_key"], path)
         async with extraction_slots(settings.extraction_max_concurrent):
-            pages, warnings = await asyncio.to_thread(
-                extract_pages, data, document["mime_type"], settings.ocr_languages, settings.ocr_dpi
-            )
+            source = await asyncio.to_thread(
+                lambda: PageSource(path, document["mime_type"], settings.ocr_languages, settings.ocr_dpi).__enter__())
+            try:
+                total = source.page_count
+                async with user_transaction(session_factory, acting_user_id) as session:
+                    await repo.set_processing_state(session, document_id, pages_total=total, page_count=total)
+                for page_no in range(1, total + 1):
+                    if page_no in stored or page_no in failed:
+                        continue
+                    began = time.monotonic()
+                    try:
+                        page = await asyncio.to_thread(source.extract, page_no)
+                    except Exception as error:  # one bad page must not fail the document
+                        logger.warning("document.page_failed", extra={
+                            "event": "document.page_failed", "page_no": page_no,
+                            "error_type": type(error).__name__})
+                        failed.add(page_no)
+                        async with user_transaction(session_factory, acting_user_id) as session:
+                            await repo.record_page_done(session, document_id, len(stored) + len(failed),
+                                                        sorted(failed))
+                        continue
+                    async with user_transaction(session_factory, acting_user_id) as session:
+                        await repo.insert_page(session, {
+                            "document_id": document_id, "case_id": case_id, "organization_id": organization_id,
+                            "page_no": page.page_no, "version": 1, "text": page.text,
+                            "source_method": page.source_method, "ocr_engine": page.ocr_engine,
+                            "ocr_confidence": page.ocr_confidence, "quality_flag": page.quality_flag,
+                            "language": page.language, "edited_by": None, "supersedes_id": None,
+                        })
+                        stored.add(page_no)
+                        await repo.record_page_done(session, document_id, len(stored) + len(failed),
+                                                    sorted(failed), time.monotonic() - began)
+            finally:
+                await asyncio.to_thread(source.__exit__, None, None, None)
+                work_dir.cleanup()
     except Exception as error:
         logger.warning("document.processing_failed", extra={"event": "document.processing_failed",
                                                             "error_type": type(error).__name__})
@@ -92,29 +146,34 @@ async def process_document(
                                             processing_error="extraction_error")
         return ProcessResult(document_id, "failed", error="extraction_error")
 
-    if document["scan_status"] == "not_configured":
-        warnings.insert(0, "malware_scan_not_configured: file was not scanned (development only)")
-    needs_review = any(p.quality_flag != "ok" for p in pages)
-    status = "needs_review" if needs_review else "ready"
+    return await _finish(session_factory, acting_user_id, case_id, document, total, sorted(failed))
 
+
+async def _finish(session_factory, acting_user_id, case_id, document, total, failed: list[int]) -> ProcessResult:
+    document_id = document["id"]
     async with user_transaction(session_factory, acting_user_id) as session:
-        for page in pages:
-            await repo.insert_page(session, {
-                "document_id": document_id, "case_id": case_id, "organization_id": organization_id,
-                "page_no": page.page_no, "version": 1, "text": page.text,
-                "source_method": page.source_method, "ocr_engine": page.ocr_engine,
-                "ocr_confidence": page.ocr_confidence, "quality_flag": page.quality_flag,
-                "language": page.language, "edited_by": None, "supersedes_id": None,
-            })
+        stats = await repo.page_stats(session, document_id)
+        if stats["pages"] == 0:
+            await repo.set_processing_state(session, document_id, processing_status="failed",
+                                            processing_error="extraction_error")
+            return ProcessResult(document_id, "failed", error="extraction_error")
+        needs_review = bool(failed) or stats["needs_review"] > 0
+        status = "needs_review" if needs_review else "ready"
         await repo.set_processing_state(
-            session, document_id, processing_status=status, page_count=len(pages),
-            language=document_language(pages), processed_at=datetime.now(UTC),
+            session, document_id, processing_status=status, page_count=total, pages_total=total,
+            processing_error="pages_failed" if failed else None, language=stats["language"],
+            processed_at=datetime.now(UTC),
         )
         await write_audit_event(
             session, action="document.processed", actor_user_id=acting_user_id, actor_role="lawyer",
             object_type="document", object_id=document_id, case_id=case_id, ip_address=None,
             user_agent=None, request_id=None,
-            details={"pages": len(pages), "status": status,
-                     "ocr_pages": sum(p.source_method == "ocr" for p in pages)},
+            details={"pages": stats["pages"], "status": status, "ocr_pages": stats["ocr_pages"],
+                     "failed_pages": len(failed)},
         )
-    return ProcessResult(document_id, status, len(pages), warnings)
+    warnings = []
+    if document["scan_status"] == "not_configured":
+        warnings.append("malware_scan_not_configured: file was not scanned (development only)")
+    if stats["ocr_unavailable"]:
+        warnings.append("ocr_not_configured: scanned pages have no text until Tesseract ben+eng is installed")
+    return ProcessResult(document_id, status, stats["pages"], warnings)

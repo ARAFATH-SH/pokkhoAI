@@ -25,6 +25,7 @@ import type {
   ClientDetail,
   CreateClientError,
   ClientSummary,
+  DocumentProgress,
   DocumentStatus,
   EditFactInput,
   EditMatterInput,
@@ -400,6 +401,10 @@ function toDocument(row: Api["DocumentResponse"], hearings: Hearing[]): CaseDocu
     size: row.size_bytes,
     mimeType: row.mime_type,
     status: DOCUMENT_STATUS[row.processing_status],
+    pagesDone: row.pages_done,
+    pagesTotal: row.pages_total ?? null,
+    etaSeconds: row.eta_seconds ?? null,
+    failedPages: row.failed_pages ?? [],
   };
 }
 
@@ -464,15 +469,50 @@ export async function getDocumentStatus(
   caseId: string,
   documentId: string,
   demoStatus: DocumentStatus,
-): Promise<DocumentStatus | null> {
+): Promise<DocumentProgress | null> {
   return withDemoFallback(
     async () => {
       const row = await backendOrNull<Api["DocumentResponse"]>(
         caseUrl(caseId, `/documents/${encodeURIComponent(documentId)}`),
       );
-      return row ? DOCUMENT_STATUS[row.processing_status] : null;
+      return row ? toProgress(row) : null;
     },
-    () => (demo.setDocumentStatus(caseId, documentId, demoStatus) ? demoStatus : null),
+    () =>
+      demo.setDocumentStatus(caseId, documentId, demoStatus)
+        ? { status: demoStatus, pagesDone: 0, pagesTotal: null, etaSeconds: null, failedPages: [] }
+        : null,
+  );
+}
+
+function toProgress(row: Api["DocumentResponse"]): DocumentProgress {
+  return {
+    status: DOCUMENT_STATUS[row.processing_status],
+    pagesDone: row.pages_done,
+    pagesTotal: row.pages_total ?? null,
+    etaSeconds: row.eta_seconds ?? null,
+    failedPages: row.failed_pages ?? [],
+  };
+}
+
+/** Queue the pages that failed for another read; the rest of the document is not read again. */
+export async function retryDocumentPages(
+  caseId: string,
+  documentId: string,
+): Promise<DocumentProgress | null> {
+  return withDemoFallback(
+    async () => {
+      try {
+        const row = await backend<Api["DocumentResponse"]>(
+          caseUrl(caseId, `/documents/${encodeURIComponent(documentId)}/retry-pages`),
+          { method: "POST", json: {} },
+        );
+        return toProgress(row);
+      } catch (error) {
+        if (error instanceof BackendError) return null;
+        throw error;
+      }
+    },
+    () => null,
   );
 }
 
@@ -513,6 +553,11 @@ function toFactGroups(row: Api["FactsByDocument"]): FactsByDocument {
       },
       extraction: {
         state: group.extraction.state,
+        pagesDone: group.extraction.pages_done ?? 0,
+        pagesTotal: group.extraction.pages_total ?? 0,
+        chunksDone: group.extraction.chunks_done ?? 0,
+        chunksTotal: group.extraction.chunks_total ?? 0,
+        failedChunks: (group.extraction.failed_chunks ?? []).length,
         extractedAt: group.extraction.extracted_at,
         model: group.extraction.model,
         provider: group.extraction.provider,
@@ -751,7 +796,10 @@ export async function extractFacts(caseId: string, options: ExtractOptions = {})
           method: "POST",
           json: body,
         });
-        return { status: "ok", detail: `${run.facts_created}:${run.facts_skipped_duplicates}` };
+        return {
+          status: "ok",
+          detail: run.status === "running" ? "running" : `${run.facts_created}:${run.facts_skipped_duplicates}`,
+        };
       } catch (error) {
         if (error instanceof BackendError) {
           return error.status === 503

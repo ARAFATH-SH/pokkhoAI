@@ -401,12 +401,12 @@ def test_upload_abuse_rejects_encrypted_pdf() -> None:
 
 
 def test_upload_abuse_rejects_oversized_file() -> None:
-    """Files over the 20 MB limit are rejected."""
+    """Files over the 100 MB limit are rejected."""
     with _fresh_app_client() as lawyer:
         _register_login(lawyer, "oversize-lawyer")
         case_id = _create_case(lawyer, "SAMPLE-OVERSIZE")
 
-        large_content = b"0" * (21 * 1024 * 1024)  # 21 MB
+        large_content = b"0" * (101 * 1024 * 1024)  # 101 MB
         files = {
             "file": ("large.pdf", BytesIO(large_content), "application/pdf"),
         }

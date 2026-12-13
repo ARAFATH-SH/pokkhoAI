@@ -9,7 +9,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 DOCUMENT_FIELDS = """
     d.id, d.case_id, d.title, d.original_filename, d.mime_type, d.size_bytes, d.storage_key,
     d.doc_type, d.language, d.page_count, d.scan_status, d.processing_status, d.processing_error,
-    d.uploaded_by, d.uploaded_at, d.processing_started_at, d.processed_at
+    d.uploaded_by, d.uploaded_at, d.processing_started_at, d.processed_at,
+    d.pages_total, d.pages_done, d.failed_pages, d.page_seconds
 """
 
 
@@ -65,7 +66,8 @@ async def list_documents(session: AsyncSession, case_id: UUID) -> list[dict]:
 
 async def set_processing_state(session: AsyncSession, document_id: UUID, **fields: Any) -> None:
     allowed = {"processing_status", "processing_error", "page_count", "language", "processed_at",
-               "processing_started_at"}
+               "processing_started_at", "pages_total", "pages_done", "failed_pages",
+               "processing_heartbeat_at"}
     assert set(fields) <= allowed, fields
     assignments = ", ".join(f"{k} = :{k}" for k in fields)
     await session.execute(
@@ -138,3 +140,83 @@ async def current_pages(session: AsyncSession, case_id: UUID, document_ids: list
         {"c": case_id, "ids": document_ids},
     )
     return [dict(r) for r in rows.mappings()]
+
+
+async def stored_page_numbers(session: AsyncSession, document_id: UUID) -> set[int]:
+    rows = await session.execute(
+        text("SELECT DISTINCT page_no FROM public.extracted_pages WHERE document_id = :d"), {"d": document_id}
+    )
+    return {r[0] for r in rows.all()}
+
+
+async def record_page_done(session: AsyncSession, document_id: UUID, pages_done: int,
+                           failed_pages: list[int], page_seconds: float | None = None) -> None:
+    """Progress and lease renewal, written in the same transaction as the page itself.
+
+    page_seconds feeds a moving average (weight 0.8 on history) that the API turns into an ETA.
+    """
+    await session.execute(
+        text("UPDATE public.documents SET pages_done = :n, failed_pages = :f, processing_heartbeat_at = now(), "
+             "page_seconds = CASE WHEN CAST(:s AS real) IS NULL THEN page_seconds "
+             "WHEN page_seconds IS NULL THEN CAST(:s AS real) "
+             "ELSE 0.8 * page_seconds + 0.2 * CAST(:s AS real) END WHERE id = :id"),
+        {"n": pages_done, "f": failed_pages, "id": document_id, "s": page_seconds},
+    )
+
+
+async def case_usage(session: AsyncSession, case_id: UUID) -> tuple[int, int]:
+    """(documents, pages) the case already holds; deleted documents do not count."""
+    row = (await session.execute(
+        text("SELECT count(*), coalesce(sum(coalesce(pages_total, page_count, 1)), 0) FROM public.documents "
+             "WHERE case_id = :c AND processing_status <> 'deleted'"), {"c": case_id})).one()
+    return int(row[0]), int(row[1])
+
+
+async def lock_case_uploads(session: AsyncSession, case_id: UUID) -> None:
+    """Serialises uploads to one case until the transaction ends (limits are checked under this lock)."""
+    await session.execute(text("SELECT pg_advisory_xact_lock(hashtextextended(CAST(:c AS text), 0))"),
+                          {"c": str(case_id)})
+
+
+async def queue_for_retry(session: AsyncSession, document_id: UUID, failed_pages: list[int]) -> None:
+    """Back to the queue with the given pages forgotten, so the worker reads only those again."""
+    await session.execute(
+        text("UPDATE public.documents SET processing_status = 'queued', processing_error = NULL, "
+             "failed_pages = :f, processing_heartbeat_at = NULL WHERE id = :id"),
+        {"f": failed_pages, "id": document_id},
+    )
+
+
+async def claim_next_document(session: AsyncSession, lease_seconds: int) -> dict | None:
+    row = (await session.execute(
+        text("SELECT id, case_id, uploaded_by FROM app.claim_next_document(make_interval(secs => :s))"),
+        {"s": lease_seconds},
+    )).mappings().first()
+    return dict(row) if row else None
+
+
+async def claim_next_extraction(session: AsyncSession, lease_seconds: int) -> dict | None:
+    row = (await session.execute(
+        text("SELECT id, case_id, requested_by FROM app.claim_next_extraction(make_interval(secs => :s))"),
+        {"s": lease_seconds},
+    )).mappings().first()
+    return dict(row) if row else None
+
+
+async def page_stats(session: AsyncSession, document_id: UUID) -> dict:
+    row = (await session.execute(
+        text(
+            """
+            SELECT count(*) AS pages,
+                   count(*) FILTER (WHERE quality_flag <> 'ok') AS needs_review,
+                   count(*) FILTER (WHERE source_method = 'ocr') AS ocr_pages,
+                   count(*) FILTER (WHERE ocr_engine = 'not_configured') AS ocr_unavailable,
+                   array_agg(DISTINCT language) FILTER (WHERE language <> 'unknown') AS languages
+            FROM public.extracted_pages WHERE document_id = :d AND is_current
+            """
+        ),
+        {"d": document_id},
+    )).mappings().one()
+    languages = set(row["languages"] or [])
+    language = "unknown" if not languages else (next(iter(languages)) if len(languages) == 1 else "mixed")
+    return {**dict(row), "language": language}

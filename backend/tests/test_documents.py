@@ -58,7 +58,7 @@ def test_upload_rejections(api_client):
 
     _, case_id = lawyer_with_case(api_client, "doc-reject")
     assert upload(api_client, case_id, b"plain text, not a document", "a.txt").status_code == 415
-    assert upload(api_client, case_id, b"%PDF-" + b"0" * (20 * 1024 * 1024)).status_code == 413
+    assert upload(api_client, case_id, b"%PDF-" + b"0" * (101 * 1024 * 1024)).status_code == 413
 
     document = pymupdf.open()
     document.new_page().insert_text((40, 60), SAMPLE)
@@ -168,12 +168,12 @@ def test_oversized_bodies_are_refused_before_authentication(api_client):
     url = "/api/v1/lawyer/cases/00000000-0000-0000-0000-000000000000/documents"
     with anonymous:
         declared = anonymous.post(url, headers={**ORIGIN, "Content-Type": "application/octet-stream"},
-                                  content=b"0" * (22 * 1024 * 1024))
+                                  content=b"0" * (53 * 1024 * 1024))
         assert declared.status_code == 413  # not 401: the body is refused before auth runs
         assert declared.headers["content-type"] == "application/problem+json"
 
         def chunks():  # no Content-Length: counted while streaming
-            for _ in range(30):
+            for _ in range(60):
                 yield b"0" * (1024 * 1024)
 
         # Multipart is what FastAPI actually reads and spools before auth; non-multipart

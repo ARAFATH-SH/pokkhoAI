@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import { confirmVerifiedFactsAction, extractFactsAction } from "@/app/lawyer/actions";
 import { FactItem } from "@/components/lawyer/FactItem";
 import { inputClass, type AiCopy } from "@/components/lawyer/aiParts";
@@ -65,6 +66,8 @@ function DocumentActions({
   const t = copy.byDocument;
   const done = extraction.state === "done";
   const running = extraction.state === "running";
+  const paused = extraction.state === "paused_quota";
+  const partial = extraction.state === "partial";
   const verifiedDrafts = group.facts.filter(
     (fact) =>
       fact.review === "draft" &&
@@ -74,8 +77,22 @@ function DocumentActions({
   ).length;
   const label = done
     ? format(t.extractedOn, { date: dateLabel(extraction.extractedAt ?? "", language) })
+    : paused
+      ? format(t.extractPaused, {
+          done: numberFor(language, extraction.pagesDone),
+          total: numberFor(language, extraction.pagesTotal),
+        })
     : running
-      ? t.extractRunning
+      ? extraction.pagesTotal > 0
+        ? format(t.extractPages, {
+            done: numberFor(language, extraction.pagesDone),
+            total: numberFor(language, extraction.pagesTotal),
+          })
+        : t.extractRunning
+      : partial
+        ? format(t.extractPartial, {
+            failed: numberFor(language, extraction.failedChunks),
+          })
       : !document.ready
         ? t.notReady
         : extraction.state === "outdated"
@@ -90,12 +107,12 @@ function DocumentActions({
         <button
           className="outline-button small"
           type="submit"
-          disabled={locked || done || running || !document.ready}
+          disabled={locked || done || partial || running || paused || !document.ready}
         >
           {label}
         </button>
       </form>
-      {done && !locked ? (
+      {(done || partial) && !locked ? (
         <form
           action={extractFactsAction}
           onSubmit={(event) => {
@@ -141,6 +158,15 @@ export function FactsByDocumentView({
   quoteErrorFactId: string | null;
 }) {
   const t = copy.byDocument;
+  const router = useRouter();
+  const anyRunning = groups.documents.some(
+    (group) => group.extraction.state === "running" || group.extraction.state === "paused_quota",
+  );
+  useEffect(() => {
+    if (!anyRunning) return;
+    const timer = setInterval(() => router.refresh(), 4000); // the worker commits every part as it goes
+    return () => clearInterval(timer);
+  }, [anyRunning, router]);
   const [documentFilter, setDocumentFilter] = useState<string>("all");
   const [status, setStatus] = useState<StatusFilter>("active");
   const [category, setCategory] = useState<FactCategory | "all">("all");

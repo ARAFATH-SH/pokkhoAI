@@ -22,6 +22,10 @@ class ObjectStore(Protocol):
 
     def get(self, key: str) -> bytes: ...
 
+    def put_file(self, key: str, path: str, content_type: str) -> None: ...
+
+    def get_file(self, key: str, path: str) -> None: ...
+
     def delete(self, key: str) -> None: ...
 
 
@@ -63,6 +67,14 @@ class MinioStore:
     def put(self, key: str, data: bytes, content_type: str) -> None:
         self._ensure_bucket()
         self.client.put_object(self.bucket, key, io.BytesIO(data), len(data), content_type=content_type)
+
+    def put_file(self, key: str, path: str, content_type: str) -> None:
+        """Streams the file from disk in parts; the whole file is never held in memory."""
+        self._ensure_bucket()
+        self.client.fput_object(self.bucket, key, path, content_type=content_type)
+
+    def get_file(self, key: str, path: str) -> None:
+        self.client.fget_object(self.bucket, key, path)
 
     def get(self, key: str) -> bytes:
         response = self.client.get_object(self.bucket, key)

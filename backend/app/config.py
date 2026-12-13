@@ -51,7 +51,30 @@ class Settings(BaseSettings):
     # Documents extracted (rendered + OCR'd) at once per process; others wait their turn.
     # 1 keeps a 512 MB server safe: two scans at once measured 501 MiB with e5-small loaded.
     extraction_max_concurrent: int = Field(default=1, ge=1, le=16)
-    max_pdf_pages: int = Field(default=200, gt=0)
+    # Per-document limits (env MAX_PDF_PAGES, MAX_UPLOAD_MB). The database allows up to 100 MB.
+    max_pdf_pages: int = Field(default=1000, gt=0, le=2000)
+    max_upload_mb: int = Field(default=100, gt=0, le=100)
+    # Per-case limits, enforced inside the upload transaction so parallel uploads cannot exceed them.
+    max_documents_per_case: int = Field(default=100, gt=0)
+    max_case_pages: int = Field(default=10_000, gt=0)
+    # An extraction that hits the AI quota pauses and the worker resumes it after this many minutes.
+    quota_pause_minutes: int = Field(default=30, ge=1)
+    # Storage guard: Neon free is 512 MB. A warning is logged past this share of the limit.
+    db_size_limit_mb: int = Field(default=512, gt=0)
+    db_size_warn_ratio: float = Field(default=0.8, gt=0, le=1)
+    storage_check_minutes: int = Field(default=30, ge=1)
+    # Background jobs (OCR and fact extraction) run in one in-process asyncio worker; their state
+    # lives in the database, so a restart resumes at the last finished page or chunk. True runs a
+    # job inside the request that created it (tests, scripts); False is for servers.
+    process_documents_inline: bool = False
+    worker_enabled: bool = True
+    # A job whose heartbeat is older than this is taken over by the worker (it crashed or restarted).
+    job_lease_seconds: int = Field(default=300, ge=5)
+    worker_poll_seconds: float = Field(default=3.0, gt=0)
+    # Fact extraction chunks: at most this many pages (and the extractor's character budget).
+    extraction_chunk_pages: int = Field(default=10, ge=1, le=50)
+    # Pause between LLM calls of one extraction, to stay inside free-tier rate limits.
+    extraction_chunk_delay_seconds: float = Field(default=2.0, ge=0)
     # Documents stuck in 'processing' longer than this are marked failed (retryable)
     # by a sweep at startup and by `python -m app.documents.recovery`.
     stuck_processing_minutes: int = Field(default=30, ge=5)
@@ -122,6 +145,10 @@ class Settings(BaseSettings):
         if self.analysis_min_similarity is not None:
             return self.analysis_min_similarity
         return DEFAULT_MIN_SIMILARITY[self.embedding_provider]
+
+    @property
+    def max_upload_bytes(self) -> int:
+        return self.max_upload_mb * 1024 * 1024
 
     @property
     def secure_session_cookie(self) -> bool:

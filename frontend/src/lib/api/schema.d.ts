@@ -44,6 +44,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/storage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Database size and text size per case
+         * @description Admin only. Shows the database size against the configured limit and the extracted text held per case, so a runaway case is visible before the Neon quota is. Sizes only; no document text is returned. The worker also logs `storage.database_near_limit` when usage passes the warning ratio.
+         */
+        get: operations["storage_api_v1_admin_storage_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/register": {
         parameters: {
             query?: never;
@@ -1095,7 +1115,7 @@ export interface paths {
         put?: never;
         /**
          * Upload and process a case document
-         * @description Accepts a PDF, PNG, JPEG, or TIFF of at most 20 MB. The type is checked by magic bytes; password-protected PDFs and oversized images are refused. The original is stored in object storage under cases/{case_id}/documents/{document_id}, then processed synchronously: the PDF text layer is used where present and scanned pages are OCRed with Tesseract (ben+eng), with per-page confidence. Without a malware scanner, development processes the file with scan_status 'not_configured' and a warning; production refuses with NOT_CONFIGURED. Duplicate files in the same case are refused. Requires an active lawyer membership in an open case.
+         * @description Accepts a PDF, PNG, JPEG, or TIFF of at most MAX_UPLOAD_MB (default 100 MB) and MAX_PDF_PAGES (default 1,000) pages; larger files are refused with a clear message. The file is streamed to disk while it is hashed (never held in memory), checked in this order: declared size, running byte count, page count from the PDF header. A case may hold MAX_DOCUMENTS_PER_CASE (100) documents and MAX_CASE_PAGES (10,000) pages in total; both limits are checked under a per-case lock so parallel uploads cannot exceed them (409). The type is checked by magic bytes; password-protected PDFs and oversized images are refused. The original is stored in object storage under cases/{case_id}/documents/{document_id} and the call returns 201 at once with processing_status `queued`: a background worker then reads the pages one at a time (the PDF text layer where present, Tesseract ben+eng for scanned pages) and commits each page with progress (`pages_done` / `pages_total`). A restart resumes at the last finished page; pages that cannot be read are listed in `failed_pages` and can be retried. Without a malware scanner, development processes the file with scan_status 'not_configured' and a warning; production refuses with NOT_CONFIGURED. Duplicate files in the same case are refused. Requires an active lawyer membership in an open case.
          */
         post: operations["upload_document_api_v1_lawyer_cases__case_id__documents_post"];
         delete?: never;
@@ -1118,6 +1138,26 @@ export interface paths {
         get: operations["get_case_document_api_v1_lawyer_cases__case_id__documents__document_id__get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lawyer/cases/{case_id}/documents/{document_id}/retry-pages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Retry the pages that failed
+         * @description Queues the document again so the worker reads only the pages listed in `failed_pages` (or the given subset); pages already stored are not read again. 409 when nothing failed or the document is still being processed.
+         */
+        post: operations["retry_failed_pages_api_v1_lawyer_cases__case_id__documents__document_id__retry_pages_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2139,6 +2179,23 @@ export interface components {
              */
             readonly progress: components["schemas"]["CaseProgressStage"][];
         };
+        /** CaseStorage */
+        CaseStorage: {
+            /**
+             * Case Id
+             * Format: uuid
+             */
+            case_id: string;
+            /**
+             * Text Bytes
+             * @description Size of the extracted page text stored for the case
+             */
+            text_bytes: number;
+            /** Pages */
+            pages: number;
+            /** Documents */
+            documents: number;
+        };
         /** CitationOut */
         CitationOut: {
             /**
@@ -2506,10 +2563,39 @@ export interface components {
         DocumentExtractionInfo: {
             /**
              * State
-             * @description done: extracted for the current page versions; outdated: the document has a newer version (OCR correction) since the last extraction
+             * @description running: in progress (see chunks_done/chunks_total); done: extracted for the current page versions; paused_quota: the AI limit was reached, progress is kept and the extraction resumes by itself at resume_at; partial: some chunks failed (re-extract to retry); outdated: the document has a newer version (OCR correction) since the last extraction
              * @enum {string}
              */
-            state: "none" | "running" | "done" | "outdated";
+            state: "none" | "running" | "paused_quota" | "done" | "partial" | "outdated";
+            /**
+             * Chunks Done
+             * @default 0
+             */
+            chunks_done: number;
+            /**
+             * Chunks Total
+             * @default 0
+             */
+            chunks_total: number;
+            /** Failed Chunks */
+            failed_chunks?: number[];
+            /**
+             * Pages Done
+             * @description Pages already read by the extraction
+             * @default 0
+             */
+            pages_done: number;
+            /**
+             * Pages Total
+             * @description Pages the extraction will read
+             * @default 0
+             */
+            pages_total: number;
+            /**
+             * Resume At
+             * @description When a paused extraction is retried
+             */
+            resume_at?: string | null;
             /** Extracted At */
             extracted_at: string | null;
             /** Provider */
@@ -2587,6 +2673,27 @@ export interface components {
             processing_started_at: string | null;
             /** Processed At */
             processed_at: string | null;
+            /**
+             * Pages Total
+             * @description Pages to process (progress denominator)
+             */
+            pages_total?: number | null;
+            /**
+             * Pages Done
+             * @description Pages finished or failed so far (progress numerator)
+             * @default 0
+             */
+            pages_done: number;
+            /**
+             * Failed Pages
+             * @description Pages that could not be read; retry them without redoing the rest
+             */
+            failed_pages?: number[];
+            /**
+             * Eta Seconds
+             * @description Estimated seconds until the document is read, from this document's measured speed; null until the first page is done
+             */
+            eta_seconds?: number | null;
         };
         /** ElementOut */
         ElementOut: {
@@ -2633,9 +2740,10 @@ export interface components {
             run_id: string;
             /**
              * Status
+             * @description running: the worker is still reading the document (poll GET /facts/by-document); partial: some chunks failed, the rest were stored
              * @enum {string}
              */
-            status: "succeeded" | "extraction_failed";
+            status: "running" | "paused_quota" | "succeeded" | "partial" | "extraction_failed";
             /** Provider */
             provider: string;
             /** Model */
@@ -3773,6 +3881,14 @@ export interface components {
             /** From Fact Ids */
             from_fact_ids: string[];
         };
+        /** RetryPagesRequest */
+        RetryPagesRequest: {
+            /**
+             * Pages
+             * @description Failed pages to retry; omit to retry all failed pages
+             */
+            pages?: number[] | null;
+        };
         /** SharedDocumentCreate */
         SharedDocumentCreate: {
             /**
@@ -3805,6 +3921,38 @@ export interface components {
              * @description Set when sharing was turned off; the client no longer sees it
              */
             revoked_at: string | null;
+        };
+        /** StorageResponse */
+        StorageResponse: {
+            /**
+             * Database Bytes
+             * @description Total database size now
+             */
+            database_bytes: number;
+            /**
+             * Limit Bytes
+             * @description Configured limit (DB_SIZE_LIMIT_MB; Neon free plan is 512 MB)
+             */
+            limit_bytes: number;
+            /**
+             * Usage Ratio
+             * @description database_bytes / limit_bytes
+             */
+            usage_ratio: number;
+            /**
+             * Warning
+             * @description True when usage passed DB_SIZE_WARN_RATIO (default 0.8)
+             */
+            warning: boolean;
+            /** Total Text Bytes */
+            total_text_bytes: number;
+            /** Total Pages */
+            total_pages: number;
+            /**
+             * Cases
+             * @description The cases holding the most text, largest first (`limit`, default 50)
+             */
+            cases: components["schemas"]["CaseStorage"][];
         };
         /** StrategyComparison */
         StrategyComparison: {
@@ -4306,6 +4454,88 @@ export interface operations {
                 content: {
                     "application/problem+json": unknown;
                     "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    storage_api_v1_admin_storage_get: {
+        parameters: {
+            query?: {
+                /** @description How many cases to list */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StorageResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -13368,6 +13598,160 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    retry_failed_pages_api_v1_lawyer_cases__case_id__documents__document_id__retry_pages_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Document ID */
+                document_id: string;
+                /** @description Case ID */
+                case_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["RetryPagesRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                    };
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                    };
                 };
             };
         };

@@ -107,9 +107,39 @@ export function DocumentList({
             <small className="text-[8px] text-[color:var(--color-muted)]">
               {fileSize(document.size, language, copy)} ·{" "}
               <span className={statusTone[document.status]}>
-                {copy.documentStatus[document.status]}
+                {document.status === "processing" && document.pagesTotal
+                  ? [
+                      format(copy.processingPages, {
+                        done: numberFor(language, document.pagesDone ?? 0),
+                        total: numberFor(language, document.pagesTotal),
+                      }),
+                      document.etaSeconds == null
+                        ? null
+                        : document.etaSeconds < 60
+                          ? copy.processingEtaSeconds
+                          : format(copy.processingEta, {
+                              minutes: numberFor(language, Math.ceil(document.etaSeconds / 60)),
+                            }),
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")
+                  : copy.documentStatus[document.status]}
               </span>
             </small>
+            {document.failedPages && document.failedPages.length > 0 ? (
+              <small className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[8px] text-[#a33a2a]">
+                {format(copy.failedPagesLabel, {
+                  pages: document.failedPages.map((page) => numberFor(language, page)).join(", "),
+                })}
+                <button
+                  type="button"
+                  className="font-bold underline"
+                  onClick={() => onRetry(document)}
+                >
+                  {copy.retryPages}
+                </button>
+              </small>
+            ) : null}
           </div>
           {document.status === "failed" ? (
             <button

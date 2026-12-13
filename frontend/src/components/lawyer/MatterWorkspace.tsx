@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { refreshDocumentStatusAction } from "@/app/lawyer/actions";
+import { refreshDocumentStatusAction, retryDocumentPagesAction } from "@/app/lawyer/actions";
 import { AnalysisPanel } from "@/components/lawyer/AnalysisPanel";
 import { FactsPanel } from "@/components/lawyer/FactsPanel";
 import { HearingsTimeline } from "@/components/lawyer/HearingsTimeline";
@@ -76,16 +76,34 @@ export function MatterWorkspace({
 
   useEffect(() => {
     const pending = timers.current;
+    // Documents still being read when the page loads: poll them for progress.
+    initialDocuments
+      .filter((document) => document.status === "processing")
+      .forEach((document) => {
+        pending.push(setTimeout(() => void refreshStatus(document.id), 1500));
+      });
     return () => pending.forEach(clearTimeout);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   async function refreshStatus(documentId: string) {
-    const status = await refreshDocumentStatusAction(caseId, documentId, "ready");
-    if (!status) return;
+    const progress = await refreshDocumentStatusAction(caseId, documentId, "ready");
+    if (!progress) return;
     setCaseDocuments((items) =>
-      items.map((item) => (item.id === documentId ? { ...item, status } : item)),
+      items.map((item) =>
+        item.id === documentId
+          ? {
+              ...item,
+              status: progress.status,
+              pagesDone: progress.pagesDone,
+              pagesTotal: progress.pagesTotal,
+              etaSeconds: progress.etaSeconds,
+              failedPages: progress.failedPages,
+            }
+          : item,
+      ),
     );
-    if (status === "processing") {
+    if (progress.status === "processing") {
       timers.current.push(setTimeout(() => void refreshStatus(documentId), 3000));
     }
   }
@@ -156,7 +174,21 @@ export function MatterWorkspace({
     );
   }
 
-  function handleRetry(document: CaseDocument) {
+  async function handleRetry(document: CaseDocument) {
+    if (document.failedPages && document.failedPages.length > 0) {
+      const progress = await retryDocumentPagesAction(caseId, document.id);
+      if (progress) {
+        setCaseDocuments((items) =>
+          items.map((item) =>
+            item.id === document.id
+              ? { ...item, status: progress.status, pagesDone: progress.pagesDone, failedPages: progress.failedPages }
+              : item,
+          ),
+        );
+        timers.current.push(setTimeout(() => void refreshStatus(document.id), 1500));
+        return;
+      }
+    }
     setCaseDocuments((items) =>
       items.map((item) =>
         item.id === document.id ? { ...item, status: "processing" } : item,

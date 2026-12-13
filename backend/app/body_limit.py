@@ -11,7 +11,8 @@ import json
 import re
 
 UPLOAD_PATH = re.compile(r"^/api/v1/lawyer/cases/[^/]+/documents/?$")
-UPLOAD_LIMIT = 21 * 1024 * 1024  # 20 MB file plus multipart overhead
+UPLOAD_LIMIT = 101 * 1024 * 1024  # default 100 MB file plus multipart overhead; main.py passes the setting
+SESSION_COOKIE = b"lc_session"
 PHOTO_PATH = re.compile(r"^/api/v1/lawyer/profile/photo/?$")
 PHOTO_LIMIT = 6 * 1024 * 1024  # 5 MB photo plus multipart overhead
 DEFAULT_LIMIT = 2 * 1024 * 1024
@@ -31,13 +32,20 @@ class BodySizeLimitMiddleware:
         self.default_limit = default_limit
         self.upload_limit = upload_limit
 
+    @staticmethod
+    def _has_session_cookie(scope) -> bool:
+        for name, value in scope.get("headers") or []:
+            if name == b"cookie":
+                return any(part.strip().startswith(SESSION_COOKIE + b"=") for part in value.split(b";"))
+        return False
+
     async def __call__(self, scope, receive, send):
         if scope["type"] != "http":
             await self.app(scope, receive, send)
             return
         path = scope.get("path", "")
-        if UPLOAD_PATH.match(path):
-            limit = self.upload_limit
+        if UPLOAD_PATH.match(path) and self._has_session_cookie(scope):
+            limit = self.upload_limit  # only a request that carries a session may send a large file
         elif PHOTO_PATH.match(path):
             limit = PHOTO_LIMIT
         else:
