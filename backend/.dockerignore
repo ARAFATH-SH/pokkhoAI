@@ -10,7 +10,6 @@ tests
 eval
 scripts
 !scripts/export_e5_small_onnx.py
-!scripts/render_start.sh
 src
 deploy
 *.dump

@@ -1,9 +1,8 @@
 import asyncio
-import logging
 from contextlib import asynccontextmanager
 from uuid import UUID, uuid4
 
-from fastapi import FastAPI, Request, Response
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
@@ -55,9 +54,6 @@ async def _preload_query_embedder(logger) -> None:
     except Exception as error:  # missing model files, not the pinned build, out of memory
         logger.warning("query_embedder.preload_failed",
                        extra={"event": "query_embedder.preload_failed", "error_type": type(error).__name__})
-
-
-QUIET_PATHS = frozenset({"/", "/favicon.ico", "/health"})
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -112,10 +108,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
         route = request.scope.get("route")
         path = getattr(route, "path", "unmatched")
-        # Probes and browser housekeeping would drown the logs; errors are always logged.
-        quiet = request.url.path in QUIET_PATHS and response.status_code < 400
-        logger.log(
-            logging.DEBUG if quiet else logging.INFO,
+        logger.info(
             "request.completed",
             extra={
                 "event": "request.completed",
@@ -132,15 +125,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # routing, authentication, and multipart parsing.
     app.add_middleware(BodySizeLimitMiddleware)
     app.include_router(health_router)
-
-    @app.get("/", include_in_schema=False)
-    def root() -> dict[str, str]:
-        return {"service": "PokkhoAI API", "status": "ok", "docs": "/docs"}
-
-    @app.get("/favicon.ico", include_in_schema=False)
-    def favicon() -> Response:
-        return Response(status_code=204)
-
     app.include_router(auth_router)
     app.include_router(identity_router)
     app.include_router(clients_router)

@@ -12,6 +12,8 @@ import {
 } from "@/lib/api/backendClient";
 import * as demo from "@/lib/api/lawyerDemo";
 import type {
+  FactCounts,
+  FactsByDocument,
   ActionResult,
   Activity,
   CaseAnalysis,
@@ -494,6 +496,36 @@ function toFact(row: Api["FactOut"]): CaseFact {
   };
 }
 
+function toFactCounts(row: Api["FactCounts"]): FactCounts {
+  return { total: row.total, draft: row.draft, confirmed: row.confirmed, rejected: row.rejected, verified: row.verified };
+}
+
+function toFactGroups(row: Api["FactsByDocument"]): FactsByDocument {
+  return {
+    documents: row.documents.map((group) => ({
+      document: {
+        id: group.document.id,
+        title: group.document.title,
+        filename: group.document.filename,
+        uploadedAt: group.document.uploaded_at,
+        pageCount: group.document.page_count,
+        ready: group.document.ready,
+      },
+      extraction: {
+        state: group.extraction.state,
+        extractedAt: group.extraction.extracted_at,
+        model: group.extraction.model,
+        provider: group.extraction.provider,
+        factsCreated: group.extraction.facts_created,
+        factsSkipped: group.extraction.facts_skipped,
+      },
+      counts: toFactCounts(group.counts),
+      facts: group.facts.map(toFact),
+    })),
+    manual: { counts: toFactCounts(row.lawyer_entered.counts), facts: row.lawyer_entered.facts.map(toFact) },
+  };
+}
+
 function toCitation(row: Api["CitationOut"]): Citation {
   return {
     act: row.act_title ?? "",
@@ -594,8 +626,11 @@ async function listReassessments(caseId: string): Promise<Reassessment[]> {
   return (await backend<ReassessmentRow[]>(caseUrl(caseId, "/reassessments"))).map(toReassessment);
 }
 
+const NO_COUNTS = { total: 0, draft: 0, confirmed: 0, rejected: 0, verified: 0 };
+
 const EMPTY_INTELLIGENCE: CaseIntelligence = {
   facts: [],
+  factGroups: { documents: [], manual: { counts: NO_COUNTS, facts: [] } },
   analysis: null,
   strategy: null,
   reassessments: [],
@@ -605,14 +640,16 @@ const EMPTY_INTELLIGENCE: CaseIntelligence = {
 export async function getCaseIntelligence(caseId: string): Promise<CaseIntelligence> {
   return withDemoFallback(
     async () => {
-      const [facts, analysis, strategy, reassessments] = await Promise.all([
+      const [facts, factGroups, analysis, strategy, reassessments] = await Promise.all([
         backend<Api["FactOut"][]>(caseUrl(caseId, "/facts")),
+        backend<Api["FactsByDocument"]>(caseUrl(caseId, "/facts/by-document")),
         backendOrNull<Api["AnalysisOut"]>(caseUrl(caseId, "/analysis")),
         backendOrNull<Api["StrategyOut"]>(caseUrl(caseId, "/strategy")),
         listReassessments(caseId),
       ]);
       return {
         facts: facts.map(toFact),
+        factGroups: toFactGroups(factGroups),
         analysis: analysis ? toAnalysis(analysis) : null,
         strategy: strategy ? toStrategy(strategy) : null,
         reassessments,
@@ -699,12 +736,51 @@ export async function rejectFact(caseId: string, factId: string, note: string): 
   );
 }
 
-export async function extractFacts(caseId: string): Promise<ActionResult> {
-  return mutate(() =>
-    backend(caseUrl(caseId, "/facts/extractions"), {
-      method: "POST",
-      json: {} satisfies Api["ExtractionRequest"],
-    }),
+export type ExtractOptions = { documentId?: string; replaceDrafts?: boolean };
+
+/** Extract facts once per document version; `replaceDrafts` is the explicit re-extract. */
+export async function extractFacts(caseId: string, options: ExtractOptions = {}): Promise<ActionResult> {
+  return withDemoFallback<ActionResult>(
+    async () => {
+      try {
+        const body = {
+          document_ids: options.documentId ? [options.documentId] : null,
+          replace_drafts: options.replaceDrafts ?? false,
+        } satisfies Api["ExtractionRequest"];
+        const run = await backend<Api["ExtractionResponse"]>(caseUrl(caseId, "/facts/extractions"), {
+          method: "POST",
+          json: body,
+        });
+        return { status: "ok", detail: `${run.facts_created}:${run.facts_skipped_duplicates}` };
+      } catch (error) {
+        if (error instanceof BackendError) {
+          return error.status === 503
+            ? { status: "NOT_CONFIGURED" }
+            : { status: "error", message: error.detail };
+        }
+        throw error;
+      }
+    },
+    () => ({ status: "NOT_CONFIGURED" }),
+  );
+}
+
+/** Confirm every draft of one document whose quotes were verified in code. */
+export async function confirmVerifiedFacts(caseId: string, documentId: string): Promise<ActionResult> {
+  return withDemoFallback<ActionResult>(
+    async () => {
+      try {
+        const result = await backend<Api["BulkConfirmResponse"]>(
+          caseUrl(caseId, `/facts/documents/${encodeURIComponent(documentId)}/confirm-verified`),
+          { method: "POST", json: {} },
+        );
+        return { status: "ok", detail: String(result.confirmed) };
+      } catch (error) {
+        if (error instanceof BackendError) return { status: "error", message: error.detail };
+        throw error;
+      }
+    },
+    () => ({ status: "NOT_CONFIGURED" }),
   );
 }
 

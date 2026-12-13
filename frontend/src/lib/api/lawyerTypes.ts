@@ -297,6 +297,42 @@ export type CaseFact = {
   sources: FactSource[];
 };
 
+export type FactCounts = {
+  total: number;
+  draft: number;
+  confirmed: number;
+  rejected: number;
+  verified: number;
+};
+
+export type DocumentExtraction = {
+  state: "none" | "running" | "done" | "outdated";
+  extractedAt: string | null;
+  model: string | null;
+  provider: string | null;
+  factsCreated: number;
+  factsSkipped: number;
+};
+
+export type FactGroup = {
+  document: {
+    id: string;
+    title: string;
+    filename: string;
+    uploadedAt: string;
+    pageCount: number | null;
+    ready: boolean;
+  };
+  extraction: DocumentExtraction;
+  counts: FactCounts;
+  facts: CaseFact[];
+};
+
+export type FactsByDocument = {
+  documents: FactGroup[];
+  manual: { counts: FactCounts; facts: CaseFact[] };
+};
+
 export type EditFactInput = {
   statement: string;
   documentId: string;
@@ -412,12 +448,13 @@ export type HearingUpdateInput = {
 
 export type CaseIntelligence = {
   facts: CaseFact[];
+  factGroups: FactsByDocument;
   analysis: CaseAnalysis | null;
   strategy: StrategyTree | null;
   reassessments: Reassessment[];
 };
 
 export type ActionResult =
-  | { status: "ok" }
+  | { status: "ok"; detail?: string }
   | { status: "error"; message: string }
   | { status: "NOT_CONFIGURED" };

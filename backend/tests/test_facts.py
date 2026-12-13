@@ -32,8 +32,8 @@ def case_with_document(client, label, en=(EN_DATE,), bn=(BN_DATE,)):
     return user_id, case_id, response.json()["document"]["id"]
 
 
-def extract(client, case_id):
-    response = client.post(facts_url(case_id, "/extractions"), headers=ORIGIN, json={})
+def extract(client, case_id, **payload):
+    response = client.post(facts_url(case_id, "/extractions"), headers=ORIGIN, json=payload)
     assert response.status_code == 201, response.text
     return response.json()
 
@@ -132,7 +132,7 @@ def test_invalid_output_is_retried_once_then_run_fails(api_client):
 
         always_bad = ScriptedExtractor(['{"facts": [{"category": "nonsense"}]}'])
         api_client.app.state.fact_extractor = always_bad
-        failed = extract(api_client, case_id)
+        failed = extract(api_client, case_id, replace_drafts=True)  # already extracted: explicit re-extract
     finally:
         del api_client.app.state.fact_extractor
     assert (failed["status"], failed["attempts"], failed["facts_created"]) == ("extraction_failed", 2, 0)

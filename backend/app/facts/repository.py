@@ -50,15 +50,17 @@ async def insert_fact(session: AsyncSession, values: dict[str, Any]) -> UUID:
             """
             INSERT INTO public.case_facts
               (case_id, organization_id, lineage_id, version, supersedes_id, is_current, category, statement,
-               attributes, statement_type, fact_status, origin, source_check, extraction_run_id, created_by)
+               attributes, statement_type, fact_status, origin, source_check, extraction_run_id, created_by,
+               normalized_hash)
             VALUES
               (:case_id, :organization_id, :lineage_id, :version, :supersedes_id, true, :category, :statement,
                CAST(:attributes AS jsonb), :statement_type, :fact_status, :origin, :source_check,
-               :extraction_run_id, :created_by)
+               :extraction_run_id, :created_by, :normalized_hash)
             RETURNING id
             """
         ),
-        {**values, "attributes": json.dumps(values["attributes"], ensure_ascii=False)},
+        {"normalized_hash": None, **values,
+         "attributes": json.dumps(values["attributes"], ensure_ascii=False)},
     )
 
 
@@ -180,3 +182,165 @@ async def facts_for_analysis(session: AsyncSession, case_id: UUID) -> list[dict]
         {"c": case_id},
     )
     return await _with_sources(session, [dict(r) for r in rows.mappings()])
+
+
+# ------------------------------------------------------------- per-document extractions
+STALE_RUNNING_MINUTES = 30
+
+
+async def expire_stale_extractions(session: AsyncSession, case_id: UUID) -> None:
+    """A crashed worker must not lock a document forever."""
+    await session.execute(
+        text(
+            "UPDATE public.fact_extractions SET status = 'failed', finished_at = now() "
+            "WHERE case_id = :c AND status = 'running' "
+            "AND created_at < now() - make_interval(mins => :m)"
+        ),
+        {"c": case_id, "m": STALE_RUNNING_MINUTES},
+    )
+
+
+async def active_extractions(session: AsyncSession, case_id: UUID, document_ids: list[UUID]) -> list[dict]:
+    """Running or succeeded extractions for these documents (any content hash)."""
+    rows = await session.execute(
+        text(
+            """
+            SELECT id, document_id, content_hash, status, created_at, finished_at, provider, model,
+                   facts_created, facts_skipped
+            FROM public.fact_extractions
+            WHERE case_id = :c AND document_id = ANY(CAST(:ids AS uuid[])) AND status IN ('running','succeeded')
+            ORDER BY created_at DESC
+            """
+        ),
+        {"c": case_id, "ids": document_ids},
+    )
+    return [dict(r) for r in rows.mappings()]
+
+
+async def supersede_extractions(session: AsyncSession, document_id: UUID) -> None:
+    await session.execute(
+        text("UPDATE public.fact_extractions SET status = 'superseded' WHERE document_id = :d AND status = 'succeeded'"),
+        {"d": document_id},
+    )
+
+
+async def claim_extraction(session: AsyncSession, values: dict[str, Any]) -> UUID | None:
+    """Insert the running row; None when another request holds (or finished) this document version."""
+    return await session.scalar(
+        text(
+            """
+            INSERT INTO public.fact_extractions
+              (case_id, organization_id, document_id, content_hash, status, pages_read, requested_by)
+            VALUES (:case_id, :organization_id, :document_id, :content_hash, 'running', :pages_read, :requested_by)
+            ON CONFLICT (document_id, content_hash) WHERE status IN ('running','succeeded') DO NOTHING
+            RETURNING id
+            """
+        ),
+        values,
+    )
+
+
+async def finish_extraction(session: AsyncSession, extraction_id: UUID, *, status: str, run_id: UUID,
+                            provider: str, model: str | None, created: int, skipped: int) -> None:
+    await session.execute(
+        text(
+            "UPDATE public.fact_extractions SET status = :s, run_id = :r, provider = :p, model = :m, "
+            "facts_created = :n, facts_skipped = :k, finished_at = now() WHERE id = :id"
+        ),
+        {"s": status, "r": run_id, "p": provider, "m": model, "n": created, "k": skipped, "id": extraction_id},
+    )
+
+
+async def latest_extractions(session: AsyncSession, case_id: UUID) -> dict[UUID, dict]:
+    """The newest running/succeeded extraction per document, for the grouped view."""
+    rows = await session.execute(
+        text(
+            """
+            SELECT DISTINCT ON (document_id) document_id, content_hash, status, provider, model, pages_read,
+                   facts_created, facts_skipped, created_at, finished_at
+            FROM public.fact_extractions
+            WHERE case_id = :c AND status IN ('running','succeeded')
+            ORDER BY document_id, created_at DESC
+            """
+        ),
+        {"c": case_id},
+    )
+    return {r["document_id"]: dict(r) for r in rows.mappings()}
+
+
+async def case_documents(session: AsyncSession, case_id: UUID) -> list[dict]:
+    rows = await session.execute(
+        text(
+            """
+            SELECT id, title, original_filename, uploaded_at, page_count, processing_status, processed_at
+            FROM public.documents
+            WHERE case_id = :c AND processing_status <> 'deleted'
+            ORDER BY uploaded_at, id
+            """
+        ),
+        {"c": case_id},
+    )
+    return [dict(r) for r in rows.mappings()]
+
+
+async def reject_document_drafts(session: AsyncSession, case_id: UUID, document_id: UUID, reviewer: UUID,
+                                 note: str) -> list[UUID]:
+    """Reject the AI drafts that cite only this document. Confirmed, edited and lawyer facts stay."""
+    rows = await session.execute(
+        text(
+            """
+            UPDATE public.case_facts AS f
+            SET review_status = 'lawyer_rejected', reviewed_by = :r, reviewed_at = now(), review_note = :n
+            WHERE f.case_id = :c AND f.is_current AND f.review_status = 'draft' AND f.origin IN ('ai','ai_mock')
+              AND EXISTS (SELECT 1 FROM public.case_fact_sources s
+                          WHERE s.fact_id = f.id AND s.document_id = :d)
+              AND NOT EXISTS (SELECT 1 FROM public.case_fact_sources s
+                              WHERE s.fact_id = f.id AND s.document_id IS DISTINCT FROM :d)
+            RETURNING f.id
+            """
+        ),
+        {"c": case_id, "d": document_id, "r": reviewer, "n": note},
+    )
+    return [r[0] for r in rows.all()]
+
+
+async def draft_ids_for_document(session: AsyncSession, case_id: UUID, document_id: UUID) -> list[UUID]:
+    rows = await session.execute(
+        text(
+            """
+            SELECT f.id FROM public.case_facts f
+            WHERE f.case_id = :c AND f.is_current AND f.review_status = 'draft' AND f.origin IN ('ai','ai_mock')
+              AND EXISTS (SELECT 1 FROM public.case_fact_sources s WHERE s.fact_id = f.id AND s.document_id = :d)
+              AND NOT EXISTS (SELECT 1 FROM public.case_fact_sources s
+                              WHERE s.fact_id = f.id AND s.document_id IS DISTINCT FROM :d)
+            """
+        ),
+        {"c": case_id, "d": document_id},
+    )
+    return [r[0] for r in rows.all()]
+
+
+async def confirm_verified_for_document(session: AsyncSession, case_id: UUID, document_id: UUID,
+                                        reviewer: UUID) -> list[UUID]:
+    """Confirm current drafts of this document whose quotes were all verified in code."""
+    rows = await session.execute(
+        text(
+            """
+            UPDATE public.case_facts AS f
+            SET review_status = 'lawyer_reviewed', reviewed_by = :r, reviewed_at = now()
+            WHERE f.case_id = :c AND f.is_current AND f.review_status = 'draft'
+              AND f.statement_type = 'document_says' AND f.source_check = 'passed'
+              AND EXISTS (SELECT 1 FROM public.case_fact_sources s
+                          WHERE s.fact_id = f.id AND s.document_id = :d)
+              AND NOT EXISTS (SELECT 1 FROM public.case_fact_sources s
+                              WHERE s.fact_id = f.id AND s.document_id IS NOT NULL
+                                AND s.document_id <> :d)
+              AND NOT EXISTS (SELECT 1 FROM public.case_fact_sources s
+                              WHERE s.fact_id = f.id AND s.source_kind = 'document_page'
+                                AND s.quote_check <> 'passed')
+            RETURNING f.id
+            """
+        ),
+        {"c": case_id, "d": document_id, "r": reviewer},
+    )
+    return [r[0] for r in rows.all()]
