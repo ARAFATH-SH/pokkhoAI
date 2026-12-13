@@ -68,3 +68,20 @@ def test_revision_ids_fit_alembic_version_column() -> None:
     ]
     assert ids
     assert [i for i in ids if len(i) > 32] == []
+
+
+def test_alembic_has_a_single_head() -> None:
+    """Two branches that each add a migration from the same parent leave two heads, and
+    `alembic upgrade head` then fails with "Multiple head revisions are present" (as it did on Neon).
+    Fix with `alembic merge -m "merge heads" <head1> <head2>`."""
+    from pathlib import Path
+
+    from alembic.config import Config
+    from alembic.script import ScriptDirectory
+
+    backend = Path(__file__).resolve().parents[1]
+    config = Config(str(backend / "alembic.ini"))
+    config.set_main_option("script_location", str(backend / "alembic"))
+    heads = ScriptDirectory.from_config(config).get_heads()
+    assert len(heads) == 1, (
+        f"Multiple Alembic heads: {sorted(heads)}. Run: alembic merge -m 'merge heads' {' '.join(sorted(heads))}")

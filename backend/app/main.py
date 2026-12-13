@@ -25,7 +25,9 @@ from app.cases.shared_documents import router as shared_documents_router
 from app.rag.search.router import router as research_router
 from app.admin.router import router as admin_router
 from app.documents.direct_upload import router as direct_upload_router
+from app.documents.delete_router import router as document_delete_router
 from app.documents.router import router as documents_router
+from app.facts.cancel_router import router as extraction_cancel_router
 from app.facts.router import router as facts_router
 from app.case_analysis.router import router as analysis_router
 from app.strategy_tree.router import router as strategy_tree_router
@@ -153,7 +155,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(research_router)
     app.include_router(direct_upload_router)
     app.include_router(documents_router)
+    app.include_router(document_delete_router)
     app.include_router(facts_router)
+    app.include_router(extraction_cancel_router)
     app.include_router(analysis_router)
     app.include_router(strategy_tree_router)
     app.include_router(hearing_updates_router)

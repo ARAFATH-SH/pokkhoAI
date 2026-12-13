@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 DOCUMENT_FIELDS = """
     d.id, d.case_id, d.title, d.original_filename, d.mime_type, d.size_bytes, d.storage_key,
     d.doc_type, d.language, d.page_count, d.scan_status, d.processing_status, d.processing_error,
+    d.processing_error_detail,
     d.uploaded_by, d.uploaded_at, d.processing_started_at, d.processed_at,
     d.pages_total, d.pages_done, d.failed_pages, d.page_seconds
 """
@@ -25,7 +26,7 @@ async def case_status(session: AsyncSession, case_id: UUID) -> tuple[str, UUID] 
 
 async def find_by_sha(session: AsyncSession, case_id: UUID, sha256: bytes) -> UUID | None:
     return await session.scalar(
-        text("SELECT id FROM public.documents WHERE case_id = :c AND sha256 = :s"),
+        text("SELECT id FROM public.documents WHERE case_id = :c AND sha256 = :s AND deleted_at IS NULL"),
         {"c": case_id, "s": sha256},
     )
 
@@ -34,7 +35,8 @@ async def find_duplicate(session: AsyncSession, case_id: UUID, sha256: bytes) ->
     """The document with this content in this case (never another case), with what is needed to decide."""
     row = (await session.execute(
         text("SELECT id, title, original_filename, processing_status, storage_key FROM public.documents "
-             "WHERE case_id = :c AND sha256 = :s"), {"c": case_id, "s": sha256})).mappings().first()
+             "WHERE case_id = :c AND sha256 = :s AND deleted_at IS NULL"),  # soft-deleted: the file may return
+        {"c": case_id, "s": sha256})).mappings().first()
     return dict(row) if row else None
 
 
@@ -148,8 +150,8 @@ async def get_document(session: AsyncSession, case_id: UUID, document_id: UUID) 
 
 async def list_documents(session: AsyncSession, case_id: UUID) -> list[dict]:
     rows = await session.execute(
-        text(f"SELECT {DOCUMENT_FIELDS} FROM public.documents d WHERE d.case_id = :c "
-             "AND d.processing_status NOT IN ('pending_upload','rejected') ORDER BY d.uploaded_at, d.id"),
+        text(f"SELECT {DOCUMENT_FIELDS} FROM public.documents d WHERE d.case_id = :c AND d.deleted_at IS NULL "
+             "AND d.processing_status NOT IN ('pending_upload','rejected','deleted') ORDER BY d.uploaded_at, d.id"),
         {"c": case_id},
     )
     return [dict(r) for r in rows.mappings()]
@@ -158,12 +160,70 @@ async def list_documents(session: AsyncSession, case_id: UUID) -> list[dict]:
 async def set_processing_state(session: AsyncSession, document_id: UUID, **fields: Any) -> None:
     allowed = {"processing_status", "processing_error", "page_count", "language", "processed_at",
                "processing_started_at", "pages_total", "pages_done", "failed_pages",
-               "processing_heartbeat_at"}
+               "processing_heartbeat_at", "processing_error_detail"}
     assert set(fields) <= allowed, fields
     assignments = ", ".join(f"{k} = :{k}" for k in fields)
     await session.execute(
         text(f"UPDATE public.documents SET {assignments} WHERE id = :id"), {"id": document_id, **fields}
     )
+
+
+async def soft_delete_document(session: AsyncSession, document_id: UUID, user_id: UUID) -> None:
+    await session.execute(
+        text("UPDATE public.documents SET processing_status = 'deleted', deleted_at = now(), deleted_by = :u "
+             "WHERE id = :id AND deleted_at IS NULL"), {"u": user_id, "id": document_id})
+
+
+async def revoke_client_shares(session: AsyncSession, case_id: UUID, document_id: UUID) -> int:
+    result = await session.execute(
+        text("UPDATE public.client_shared_documents SET revoked_at = now() "
+             "WHERE case_id = :c AND document_id = :d AND revoked_at IS NULL"), {"c": case_id, "d": document_id})
+    return result.rowcount
+
+
+async def mark_storage_deleted(session: AsyncSession, document_id: UUID) -> None:
+    await session.execute(text("SELECT app.mark_storage_deleted(:id)"), {"id": document_id})
+
+
+async def pending_storage_deletions(session: AsyncSession, limit: int) -> list[dict]:
+    rows = await session.execute(text("SELECT id, storage_key FROM app.pending_storage_deletions(:n)"), {"n": limit})
+    return [dict(r) for r in rows.mappings()]
+
+
+async def lock_document(session: AsyncSession, case_id: UUID, document_id: UUID) -> dict | None:
+    row = (await session.execute(
+        text("SELECT id, title, processing_status, uploaded_by FROM public.documents "
+             "WHERE id = :d AND case_id = :c AND processing_status <> 'deleted' FOR UPDATE"),
+        {"d": document_id, "c": case_id})).mappings().first()
+    return dict(row) if row else None
+
+
+async def set_cancel_state(session: AsyncSession, document_id: UUID, status: str, user_id: UUID | None) -> None:
+    """queued -> cancelled at once; processing -> cancelling (the worker stops after the current page)."""
+    await session.execute(
+        text("UPDATE public.documents SET processing_status = :s, cancel_requested_at = now(), "
+             "cancel_requested_by = :u, processing_heartbeat_at = now() WHERE id = :id"),
+        {"s": status, "u": user_id, "id": document_id})
+
+
+async def reopen_cancelled_document(session: AsyncSession, document_id: UUID) -> None:
+    """Resume OCR: stored pages are kept; the worker continues with the missing ones."""
+    await session.execute(
+        text("UPDATE public.documents SET processing_status = 'queued', processing_error = NULL, "
+             "processing_error_detail = NULL, processing_heartbeat_at = NULL, cancel_requested_at = NULL, "
+             "cancel_requested_by = NULL WHERE id = :id AND processing_status = 'cancelled'"),
+        {"id": document_id})
+
+
+async def document_status(session: AsyncSession, document_id: UUID) -> str | None:
+    return await session.scalar(text("SELECT processing_status FROM public.documents WHERE id = :id"),
+                                {"id": document_id})
+
+
+async def settle_cancelling(session: AsyncSession, lease_seconds: int) -> int:
+    """Cancels that no live worker is finishing (restart, crash) become 'cancelled'."""
+    return await session.scalar(text("SELECT app.settle_cancelling(make_interval(secs => :s))"),
+                                {"s": lease_seconds})
 
 
 async def count_pages(session: AsyncSession, document_id: UUID) -> int:

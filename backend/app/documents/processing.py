@@ -28,6 +28,13 @@ from app.documents import repository as repo
 from app.documents.extraction import PageSource
 from app.documents.storage import ObjectStore
 
+def describe_error(error: BaseException) -> str:
+    """Exception class and message for debugging. Messages of S3, OS, PDF and OCR errors name keys, paths
+    and codes, not page text; the length is capped so nothing large is ever stored."""
+    message = " ".join(str(error).split())[:400]
+    return f"{type(error).__name__}: {message}" if message else type(error).__name__
+
+
 def _fetch_to_file(store: ObjectStore, key: str, path: str) -> None:
     if hasattr(store, "get_file"):
         store.get_file(key, path)
@@ -83,6 +90,10 @@ async def process_document(
         document = await repo.get_document(session, case_id, document_id)
         if document is None:
             raise LookupError("document not found")
+        if document["processing_status"] == "cancelling":  # cancelled before the first page began
+            await repo.set_processing_state(session, document_id, processing_status="cancelled")
+            await _audit_cancelled(session, acting_user_id, case_id, document_id, document["pages_done"])
+            return ProcessResult(document_id, "cancelled", document["page_count"] or 0)
         if document["processing_status"] not in ("queued", "processing", "failed"):
             return ProcessResult(document_id, document["processing_status"], document["page_count"] or 0)
         if settings.app_env == "production" and document["scan_status"] != "clean":
@@ -91,6 +102,7 @@ async def process_document(
             raise ScannerNotConfigured("Unscanned documents are not processed in production")
         await repo.set_processing_state(
             session, document_id, processing_status="processing", processing_error=None,
+            processing_error_detail=None,
             processing_started_at=document["processing_started_at"] or datetime.now(UTC),
             processing_heartbeat_at=datetime.now(UTC))
         organization_id = (await repo.case_status(session, case_id))[1]
@@ -112,6 +124,18 @@ async def process_document(
                 for page_no in range(1, total + 1):
                     if page_no in stored or page_no in failed:
                         continue
+                    async with user_transaction(session_factory, acting_user_id) as session:
+                        current = await repo.document_status(session, document_id)
+                        if current == "deleted":  # deleted while reading: stop, leave it deleted
+                            return ProcessResult(document_id, "deleted", total)
+                        stop = current == "cancelling"
+                        if stop:  # asked to stop: the page that began was stored whole, this one never starts
+                            await repo.set_processing_state(session, document_id, processing_status="cancelled",
+                                                            processing_heartbeat_at=datetime.now(UTC))
+                            await _audit_cancelled(session, acting_user_id, case_id, document_id,
+                                                   len(stored) + len(failed))
+                    if stop:
+                        return ProcessResult(document_id, "cancelled", total)
                     began = time.monotonic()
                     try:
                         page = await asyncio.to_thread(source.extract, page_no)
@@ -139,18 +163,31 @@ async def process_document(
                 await asyncio.to_thread(source.__exit__, None, None, None)
                 work_dir.cleanup()
     except Exception as error:
-        logger.warning("document.processing_failed", extra={"event": "document.processing_failed",
-                                                            "error_type": type(error).__name__})
+        detail = describe_error(error)
+        logger.warning("document.processing_failed", extra={
+            "event": "document.processing_failed", "document_id": str(document_id),
+            "error_type": type(error).__name__, "error_detail": detail}, exc_info=error)
         async with user_transaction(session_factory, acting_user_id) as session:
             await repo.set_processing_state(session, document_id, processing_status="failed",
-                                            processing_error="extraction_error")
+                                            processing_error="extraction_error",
+                                            processing_error_detail=detail)
         return ProcessResult(document_id, "failed", error="extraction_error")
 
     return await _finish(session_factory, acting_user_id, case_id, document, total, sorted(failed))
 
 
+async def _audit_cancelled(session, user_id: UUID, case_id: UUID, document_id: UUID, pages_done: int | None) -> None:
+    await write_audit_event(
+        session, action="document.processing_cancelled", actor_user_id=user_id, actor_role="lawyer",
+        object_type="document", object_id=document_id, case_id=case_id, ip_address=None, user_agent=None,
+        request_id=None, details={"pages_done": pages_done})
+
+
 async def _finish(session_factory, acting_user_id, case_id, document, total, failed: list[int]) -> ProcessResult:
     document_id = document["id"]
+    async with user_transaction(session_factory, acting_user_id) as session:
+        if await repo.document_status(session, document_id) == "deleted":  # never revive a deleted document
+            return ProcessResult(document_id, "deleted", total)
     async with user_transaction(session_factory, acting_user_id) as session:
         stats = await repo.page_stats(session, document_id)
         if stats["pages"] == 0:

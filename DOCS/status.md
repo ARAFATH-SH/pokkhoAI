@@ -634,3 +634,23 @@ Migrations `0034_documents_unique_per_case` and `0035_upload_intents` (run after
 - Bucket CORS (set once in Backblaze, rule in `deploy/b2-cors.json`): `b2 bucket update --cors-rules "$(cat deploy/b2-cors.json)" <bucket> allPrivate`, or in the dashboard: Buckets > the bucket > CORS Rules > custom rule with origins `https://pokkhoai.vercel.app` and `http://localhost:3000`, operations `s3_put`, allowed headers `content-type`, max age 3600.
 - Needs `MINIO_ENDPOINT` to be reachable from the browser (the B2 S3 endpoint is).
 - Tests: `tests/test_direct_upload.py` (real MinIO), `frontend/tests/uploadFlow.test.mjs`.
+
+## Cancel extraction / processing (branch `feat/cancel-extraction`)
+
+Migration `0035_cancel_extraction` (after `0034_processing_error_detail`).
+
+- `POST /api/v1/lawyer/cases/{id}/documents/{doc}/extraction/cancel` (`can_run_ai`, same-origin, audited): a running extraction or OCR becomes `cancelling`; the worker checks the flag between chunks / before each page, stores what it began, then marks it `cancelled` (lock released). Paused (AI limit) and queued jobs are cancelled at once. Idempotent; 409 `NOTHING_TO_CANCEL` once finished. `app.settle_cancelling` settles a cancel that no worker finished (restart) after the job lease.
+- `POST .../extraction/resume`: continues from the last finished chunk (or next OCR page). Restart = `POST /facts/extractions` with `replace_drafts` (replaces only that document's unconfirmed drafts; confirmed facts kept; duplicates skipped). A plain extraction of a cancelled document answers 409 `EXTRACTION_CANCELLED`.
+- Facts from a cancelled extraction stay drafts, flagged `from_cancelled_extraction`.
+- UI: Cancel (with confirm, bn/en) beside the progress bar, status labels, Resume / Restart; OCR cancel and Resume in the documents list. There is no document delete endpoint yet.
+- Tests: `backend/tests/test_cancel_extraction.py`.
+
+## Document delete (branch `feat/cancel-extraction`)
+
+Migration `0036_document_delete` (after `0035_cancel_extraction`).
+
+- `DELETE /api/v1/lawyer/cases/{id}/documents/{doc}` (`can_upload` or lead lawyer, same-origin, audited `document.deleted`): soft delete for any status (`deleted_at`, `deleted_by`, status `deleted`); a running extraction/OCR is cancelled first; hidden from lists; the stored file is removed (the worker retries failed removals via `app.pending_storage_deletions`); client shares are revoked, so the client portal and downloads stop at once.
+- Unconfirmed AI drafts that cite only that document are rejected with the note "source document deleted". Confirmed facts stay, returned with `source_document_deleted: true`; page versions and analyses are untouched. `(case_id, sha256)` is now a partial unique index over live documents, so the same file can be uploaded again.
+- Also fixes `POST /cases/{id}/members` (500 "permission denied for table case_members": the upsert updates `role` and `granted_by`, which `app_user` could not update); the same migration grants them.
+- UI: Delete with confirm dialog (bn/en) in the documents list; facts of a deleted document show "Source document deleted".
+- Tests: `backend/tests/test_document_delete_and_team.py` (real second lawyer, delete, client portal, storage retry).

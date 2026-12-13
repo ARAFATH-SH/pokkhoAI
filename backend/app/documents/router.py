@@ -208,7 +208,7 @@ async def get_case_document(
     document_id: Annotated[UUID, Path(description="Document ID")],
 ) -> DocumentResponse:
     document = await repo.get_document(session, access.case_id, document_id)
-    if document is None:
+    if document is None or document["processing_status"] == "deleted":
         raise HTTPException(status_code=404, detail="Document was not found.")
     return DocumentResponse(**document)
 

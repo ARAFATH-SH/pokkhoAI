@@ -107,7 +107,8 @@ def ocr_check(client: httpx.Client, case: str, poll_timeout: float) -> bool:
     return step("OCR upload to B2", status in {"ready", "needs_review"},
                 f"{how} upload, {status}, {doc.get('pages_done')}/{doc.get('pages_total')} pages, "
                 f"{time.monotonic() - t:.1f}s" + (f" (gave up after {poll_timeout:.0f}s)" if status == "timeout" else "")
-                + (f", error {doc.get('processing_error')}" if doc.get("processing_error") else ""))
+                + (f", error {doc.get('processing_error')}" if doc.get("processing_error") else "")
+                + (f", detail: {doc.get('processing_error_detail')}" if doc.get("processing_error_detail") else ""))
 
 
 def main() -> int:

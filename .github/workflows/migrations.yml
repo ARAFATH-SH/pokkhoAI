@@ -1,0 +1,22 @@
+name: migrations
+
+# Fails when two branches left Alembic with more than one head (it breaks `alembic upgrade head` on deploy).
+on:
+  pull_request:
+    paths: ["backend/alembic/**", "backend/tests/test_migrations.py"]
+  push:
+    branches: [main, deploy/render]
+    paths: ["backend/alembic/**"]
+
+jobs:
+  single-head:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv sync
+      - run: uv run alembic heads | tee heads.txt && test "$(grep -c '(head)' heads.txt)" = "1"
+      - run: uv run pytest tests/test_migrations.py -k "single_head or fit_alembic" -p no:cacheprovider
