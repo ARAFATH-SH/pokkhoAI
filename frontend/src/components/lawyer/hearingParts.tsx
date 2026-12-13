@@ -123,7 +123,9 @@ export function DocumentList({
                     ]
                       .filter(Boolean)
                       .join(" · ")
-                  : copy.documentStatus[document.status]}
+                  : document.status === "uploading" && document.uploadProgress
+                    ? format(copy.uploadingPercent, { percent: numberFor(language, document.uploadProgress) })
+                    : copy.documentStatus[document.status]}
               </span>
             </small>
             {document.failedPages && document.failedPages.length > 0 ? (

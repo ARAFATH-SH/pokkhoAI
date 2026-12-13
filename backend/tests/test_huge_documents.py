@@ -82,7 +82,7 @@ def test_the_101st_document_in_a_case_is_rejected(api_client):
     user_id, case_id = lawyer_with_case(api_client, "huge-101docs")
     insert_filler(case_id, user_id, 100, 1)
     response = upload(api_client, case_id, sample_pdf(["SAMPLE_DATA_NOT_REAL_LAW one more"]))
-    assert response.status_code == 409 and response.json()["detail"].startswith("case_document_limit")
+    assert response.status_code == 409 and response.json()["detail"].startswith("CASE_DOCUMENT_LIMIT")
     assert len(api_client.get(f"/api/v1/lawyer/cases/{case_id}/documents").json()) == 100
 
 
@@ -90,7 +90,7 @@ def test_case_total_past_10000_pages_is_rejected(api_client):
     user_id, case_id = lawyer_with_case(api_client, "huge-10kpages")
     insert_filler(case_id, user_id, 10, 999)  # 9,990 pages used
     over = upload(api_client, case_id, build_pdf(11))
-    assert over.status_code == 409 and over.json()["detail"].startswith("case_page_limit")
+    assert over.status_code == 409 and over.json()["detail"].startswith("CASE_PAGE_LIMIT")
     fits = upload(api_client, case_id, build_pdf(10))  # 10,000 exactly is allowed
     assert fits.status_code == 201
 

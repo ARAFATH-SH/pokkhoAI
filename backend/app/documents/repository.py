@@ -30,6 +30,96 @@ async def find_by_sha(session: AsyncSession, case_id: UUID, sha256: bytes) -> UU
     )
 
 
+async def find_duplicate(session: AsyncSession, case_id: UUID, sha256: bytes) -> dict | None:
+    """The document with this content in this case (never another case), with what is needed to decide."""
+    row = (await session.execute(
+        text("SELECT id, title, original_filename, processing_status, storage_key FROM public.documents "
+             "WHERE case_id = :c AND sha256 = :s"), {"c": case_id, "s": sha256})).mappings().first()
+    return dict(row) if row else None
+
+
+async def insert_pending_document(session: AsyncSession, values: dict[str, Any]) -> None:
+    """An upload-intent: the row exists so the case limits and the object key are reserved; sha256 and the
+    page count are filled in at finalize."""
+    await session.execute(
+        text(
+            """
+            INSERT INTO public.documents
+              (id, case_id, organization_id, title, original_filename, mime_type, size_bytes,
+               storage_key, scan_status, processing_status, uploaded_by, upload_expires_at)
+            VALUES
+              (:id, :case_id, :organization_id, :title, :original_filename, :mime_type, :size_bytes,
+               :storage_key, :scan_status, 'pending_upload', :uploaded_by,
+               now() + make_interval(secs => :ttl))
+            """
+        ),
+        values,
+    )
+
+
+async def get_document_for_update(session: AsyncSession, case_id: UUID, document_id: UUID) -> dict | None:
+    row = (await session.execute(
+        text("SELECT id, title, original_filename, mime_type, size_bytes, storage_key, processing_status, "
+             "uploaded_by, upload_expires_at, (upload_expires_at < now()) AS expired, scan_status "
+             "FROM public.documents WHERE id = :d AND case_id = :c FOR UPDATE"),
+        {"d": document_id, "c": case_id})).mappings().first()
+    return dict(row) if row else None
+
+
+async def pending_expiry(session: AsyncSession, document_id: UUID):
+    return await session.scalar(text("SELECT upload_expires_at FROM public.documents WHERE id = :id"),
+                                {"id": document_id})
+
+
+async def mark_rejected(session: AsyncSession, document_id: UUID, code: str) -> None:
+    await session.execute(
+        text("UPDATE public.documents SET processing_status = 'rejected', rejection_code = :code, "
+             "upload_expires_at = NULL WHERE id = :id"),
+        {"code": code, "id": document_id},
+    )
+
+
+async def finalize_pending(session: AsyncSession, document_id: UUID, *, sha256: bytes, size_bytes: int,
+                           mime_type: str, page_count: int) -> None:
+    await session.execute(
+        text("UPDATE public.documents SET sha256 = :sha, size_bytes = :size, mime_type = :mime, "
+             "page_count = :pages, processing_status = 'queued', upload_expires_at = NULL, "
+             "processing_error = NULL WHERE id = :id"),
+        {"sha": sha256, "size": size_bytes, "mime": mime_type, "pages": page_count, "id": document_id},
+    )
+
+
+async def point_failed_document_at(session: AsyncSession, document_id: UUID, storage_key: str,
+                                   release_document_id: UUID) -> None:
+    """A failed document replaced by a newly uploaded copy keeps its id; it now reads the new object.
+
+    storage_key is unique, so the pending row that held the key lets go of it first.
+    """
+    await session.execute(
+        text("UPDATE public.documents SET storage_key = 'released/' || CAST(id AS text) WHERE id = :r"),
+        {"r": release_document_id})
+    await session.execute(
+        text("UPDATE public.documents SET storage_key = :k WHERE id = :id"), {"k": storage_key, "id": document_id})
+
+
+async def expire_pending_uploads(session: AsyncSession, older_than_minutes: int) -> list[dict]:
+    rows = await session.execute(
+        text("SELECT id, case_id, storage_key FROM app.expire_pending_uploads(make_interval(mins => :m))"),
+        {"m": older_than_minutes})
+    return [dict(r) for r in rows.mappings()]
+
+
+async def reset_for_reupload(session: AsyncSession, document_id: UUID) -> None:
+    """A failed document is replaced by the same file again: back to the queue, pages already read are kept."""
+    await session.execute(
+        text("UPDATE public.documents SET processing_status = 'queued', processing_error = NULL, "
+             "failed_pages = '{}', processing_heartbeat_at = NULL, "
+             "pages_done = (SELECT count(DISTINCT page_no) FROM public.extracted_pages WHERE document_id = :id) "
+             "WHERE id = :id"),
+        {"id": document_id},
+    )
+
+
 async def insert_document(session: AsyncSession, values: dict[str, Any]) -> None:
     await session.execute(
         text(
@@ -58,7 +148,8 @@ async def get_document(session: AsyncSession, case_id: UUID, document_id: UUID) 
 
 async def list_documents(session: AsyncSession, case_id: UUID) -> list[dict]:
     rows = await session.execute(
-        text(f"SELECT {DOCUMENT_FIELDS} FROM public.documents d WHERE d.case_id = :c ORDER BY d.uploaded_at, d.id"),
+        text(f"SELECT {DOCUMENT_FIELDS} FROM public.documents d WHERE d.case_id = :c "
+             "AND d.processing_status NOT IN ('pending_upload','rejected') ORDER BY d.uploaded_at, d.id"),
         {"c": case_id},
     )
     return [dict(r) for r in rows.mappings()]
@@ -164,11 +255,16 @@ async def record_page_done(session: AsyncSession, document_id: UUID, pages_done:
     )
 
 
-async def case_usage(session: AsyncSession, case_id: UUID) -> tuple[int, int]:
-    """(documents, pages) the case already holds; deleted documents do not count."""
+async def case_usage(session: AsyncSession, case_id: UUID, exclude_id: UUID | None = None) -> tuple[int, int]:
+    """(documents, pages) the case already holds; deleted and rejected documents do not count.
+
+    A pending upload counts as one document and one page until it is finalized.
+    """
     row = (await session.execute(
         text("SELECT count(*), coalesce(sum(coalesce(pages_total, page_count, 1)), 0) FROM public.documents "
-             "WHERE case_id = :c AND processing_status <> 'deleted'"), {"c": case_id})).one()
+             "WHERE case_id = :c AND processing_status NOT IN ('deleted','rejected') "
+             "AND (CAST(:x AS uuid) IS NULL OR id <> CAST(:x AS uuid))"),
+        {"c": case_id, "x": exclude_id})).one()
     return int(row[0]), int(row[1])
 
 

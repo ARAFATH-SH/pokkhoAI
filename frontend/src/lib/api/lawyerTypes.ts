@@ -175,6 +175,8 @@ export type CaseDocument = {
   mimeType: string;
   status: DocumentStatus;
   /** Page-by-page progress while the backend reads the document. */
+  /** 0-100 while the browser is sending the file to storage. */
+  uploadProgress?: number;
   pagesDone?: number;
   pagesTotal?: number | null;
   /** Seconds left, from this document's measured speed; null until the first page is done. */

@@ -11,6 +11,8 @@ MAX_UPLOAD_BYTES = 100 * 1024 * 1024  # default; Settings.max_upload_mb (env MAX
 MAX_IMAGE_PIXELS = 40_000_000
 MAX_PDF_PAGE_POINTS = 5_000  # ~69 inches per side; A0 is ~3,370 pt
 
+ALLOWED_MIME_TYPES = frozenset({"application/pdf", "image/png", "image/jpeg", "image/tiff"})
+
 _SIGNATURES = (
     (b"%PDF-", "application/pdf"),
     (b"\x89PNG\r\n\x1a\n", "image/png"),

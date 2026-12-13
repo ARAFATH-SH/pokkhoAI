@@ -622,3 +622,15 @@ Migrations `0032_large_documents` and `0033_huge_documents` (run `0030`, `0031`,
 - **Memory** (`scripts/measure_ocr_memory.py`): 1,000 scanned pages, 200 dpi: Python process peak 150 MB + Tesseract child 55 MB = about 205 MB; growth from quarter to end 1.5 MB. 100 dense scanned pages: 172 + 62 MB. Excludes the rest of the app and the embedding model.
 - Not done / caveats: the Next.js upload proxy still buffers the file in the frontend server; a request with an invalid `lc_session` cookie can still send up to 100 MB before authentication refuses it; the admin endpoint has no rate limit yet.
 - Tests: `tests/test_large_documents.py`, `tests/test_huge_documents.py`.
+
+## Direct-to-storage uploads (2026-12-14, branch `fix/upload-409`)
+
+Migrations `0034_documents_unique_per_case` and `0035_upload_intents` (run after 0033).
+
+- `POST /api/v1/lawyer/cases/{id}/documents/upload-intent` reserves a `pending_upload` document and returns a presigned PUT URL (10 minutes, exact key `cases/{case_id}/documents/{document_id}`; object stores cannot bind length or type into a presigned URL, so both are re-checked at finalize).
+- The browser PUTs the file to the bucket (progress bar, network errors retried 3 times), then `POST .../documents/{id}/finalize` HEADs the object for its real size, streams it to a temp file, checks sha256, magic bytes, page count, case page limit and same-case duplicates, then queues background processing. Any failure deletes the object and marks the document `rejected` with a code (`file_too_large`, `size_mismatch`, `unsupported_type`, `too_many_pages`, `DUPLICATE_DOCUMENT`, `CASE_PAGE_LIMIT`, `UPLOAD_EXPIRED`, ...).
+- The worker rejects and deletes pending uploads older than `PENDING_UPLOAD_TTL_MINUTES` (60). Presigned URL lifetime: `UPLOAD_URL_TTL_SECONDS` (600).
+- The Vercel route no longer buffers large files: only the small JSON intent/finalize routes exist for large files; the old multipart route is a fallback for files up to 4 MB.
+- Bucket CORS (set once in Backblaze, rule in `deploy/b2-cors.json`): `b2 bucket update --cors-rules "$(cat deploy/b2-cors.json)" <bucket> allPrivate`, or in the dashboard: Buckets > the bucket > CORS Rules > custom rule with origins `https://pokkhoai.vercel.app` and `http://localhost:3000`, operations `s3_put`, allowed headers `content-type`, max age 3600.
+- Needs `MINIO_ENDPOINT` to be reachable from the browser (the B2 S3 endpoint is).
+- Tests: `tests/test_direct_upload.py` (real MinIO), `frontend/tests/uploadFlow.test.mjs`.

@@ -1100,6 +1100,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/lawyer/cases/{case_id}/documents/upload-intent": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start a direct-to-storage upload
+         * @description Step 1 of 3. Checks case access, `can_upload`, the declared size (at most MAX_UPLOAD_MB), the content type and the case document limit, reserves a `pending_upload` document and returns a presigned PUT URL for exactly `cases/{case_id}/documents/{document_id}` that expires after 10 minutes. The browser PUTs the file there, then calls `finalize`. Object stores do not bind length or type into a presigned URL, so both are checked again at finalize.
+         */
+        post: operations["upload_intent_api_v1_lawyer_cases__case_id__documents_upload_intent_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lawyer/cases/{case_id}/documents/{document_id}/finalize": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Finish a direct-to-storage upload
+         * @description Step 3 of 3. Reads the stored object (HEAD for its real size, then streams it to a temp file) and verifies size, sha256, magic bytes, page count (at most MAX_PDF_PAGES), the per-case page limit and duplicates in this case only, then queues background processing. On any failure the object is deleted and the document is `rejected`; the error carries a code (`file_too_large`, `unsupported_type`, `too_many_pages`, `DUPLICATE_DOCUMENT`, `UPLOAD_NOT_FOUND`, `UPLOAD_EXPIRED`, ...). Calling it again for an already finalized document returns that document.
+         */
+        post: operations["finalize_upload_api_v1_lawyer_cases__case_id__documents__document_id__finalize_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/lawyer/cases/{case_id}/documents": {
         parameters: {
             query?: never;
@@ -2653,7 +2693,7 @@ export interface components {
              * Processing Status
              * @enum {string}
              */
-            processing_status: "queued" | "processing" | "ready" | "needs_review" | "failed" | "deleted";
+            processing_status: "pending_upload" | "queued" | "processing" | "ready" | "needs_review" | "failed" | "deleted" | "rejected";
             /**
              * Processing Error
              * @description Error code only; never document text
@@ -3663,6 +3703,12 @@ export interface components {
             instance: string;
             /** Request Id */
             request_id: string;
+            /** Code */
+            code?: string | null;
+            /** Params */
+            params?: {
+                [key: string]: string;
+            } | null;
         };
         /** ReadyResponse */
         ReadyResponse: {
@@ -4250,6 +4296,63 @@ export interface components {
              */
             created_at: string;
         };
+        /** UploadIntentRequest */
+        UploadIntentRequest: {
+            /**
+             * Filename
+             * @description Original file name
+             */
+            filename: string;
+            /**
+             * Size Bytes
+             * @description Size of the file the browser is about to upload
+             */
+            size_bytes: number;
+            /**
+             * Content Type
+             * @description MIME type: PDF, PNG, JPEG or TIFF
+             */
+            content_type: string;
+            /**
+             * Title
+             * @description Display title; defaults to the filename
+             */
+            title?: string | null;
+        };
+        /** UploadIntentResponse */
+        UploadIntentResponse: {
+            /**
+             * Document Id
+             * Format: uuid
+             */
+            document_id: string;
+            /**
+             * Upload Url
+             * @description Presigned URL; PUT the file body to it (no credentials needed)
+             */
+            upload_url: string;
+            /**
+             * Method
+             * @default PUT
+             * @constant
+             */
+            method: "PUT";
+            /**
+             * Headers
+             * @description Headers to send with the PUT
+             */
+            headers: {
+                [key: string]: string;
+            };
+            /**
+             * Expires At
+             * Format: date-time
+             * @description The URL stops working at this time (10 minutes after issue)
+             */
+            expires_at: string;
+            /** Max Bytes */
+            max_bytes: number;
+        };
         /** UploadResponse */
         UploadResponse: {
             document: components["schemas"]["DocumentResponse"];
@@ -4501,6 +4604,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -4526,6 +4635,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -4584,6 +4699,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -4609,6 +4730,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -4634,6 +4761,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -4659,6 +4792,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -4684,6 +4823,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -4733,6 +4878,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -4758,6 +4909,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -4783,6 +4940,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -4808,6 +4971,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -4833,6 +5002,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -4858,6 +5033,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -4907,6 +5088,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -4932,6 +5119,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -4957,6 +5150,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -4982,6 +5181,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -5007,6 +5212,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -5032,6 +5243,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -5081,6 +5298,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -5106,6 +5329,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -5131,6 +5360,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -5180,6 +5415,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -5205,6 +5446,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -5230,6 +5477,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -5255,6 +5508,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -5300,6 +5559,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -5325,6 +5590,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -5350,6 +5621,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -5399,6 +5676,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -5424,6 +5707,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -5449,6 +5738,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -5474,6 +5769,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -5499,6 +5800,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -5548,6 +5855,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -5573,6 +5886,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -5598,6 +5917,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -5623,6 +5948,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -5648,6 +5979,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -5693,6 +6030,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -5718,6 +6061,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -5743,6 +6092,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -5768,6 +6123,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -5813,6 +6174,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -5838,6 +6205,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -5863,6 +6236,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -5888,6 +6267,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -5933,6 +6318,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -5958,6 +6349,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -6003,6 +6400,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -6028,6 +6431,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -6053,6 +6462,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -6102,6 +6517,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -6127,6 +6548,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -6152,6 +6579,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -6177,6 +6610,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -6202,6 +6641,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -6227,6 +6672,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -6275,6 +6726,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -6300,6 +6757,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -6325,6 +6788,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -6350,6 +6819,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -6375,6 +6850,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -6400,6 +6881,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -6425,6 +6912,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -6477,6 +6970,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -6502,6 +7001,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -6527,6 +7032,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -6552,6 +7063,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -6577,6 +7094,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -6602,6 +7125,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -6650,6 +7179,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -6675,6 +7210,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -6700,6 +7241,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -6725,6 +7272,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -6750,6 +7303,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -6802,6 +7361,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -6827,6 +7392,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -6852,6 +7423,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -6877,6 +7454,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -6902,6 +7485,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -6927,6 +7516,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -6975,6 +7570,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -7000,6 +7601,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -7025,6 +7632,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -7050,6 +7663,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -7099,6 +7718,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -7124,6 +7749,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -7149,6 +7780,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -7174,6 +7811,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -7199,6 +7842,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -7224,6 +7873,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -7272,6 +7927,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -7297,6 +7958,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -7322,6 +7989,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -7347,6 +8020,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -7372,6 +8051,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -7424,6 +8109,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -7449,6 +8140,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -7474,6 +8171,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -7499,6 +8202,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -7524,6 +8233,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -7549,6 +8264,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -7597,6 +8318,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -7622,6 +8349,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -7647,6 +8380,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -7672,6 +8411,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -7697,6 +8442,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -7722,6 +8473,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -7770,6 +8527,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -7795,6 +8558,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -7820,6 +8589,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -7845,6 +8620,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -7870,6 +8651,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -7895,6 +8682,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -7943,6 +8736,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -7968,6 +8767,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -7993,6 +8798,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -8018,6 +8829,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -8043,6 +8860,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -8095,6 +8918,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -8120,6 +8949,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -8145,6 +8980,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -8170,6 +9011,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -8195,6 +9042,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -8220,6 +9073,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -8245,6 +9104,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -8295,6 +9160,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -8320,6 +9191,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -8345,6 +9222,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -8370,6 +9253,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -8395,6 +9284,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -8443,6 +9338,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -8468,6 +9369,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -8493,6 +9400,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -8518,6 +9431,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -8543,6 +9462,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -8595,6 +9520,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -8620,6 +9551,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -8645,6 +9582,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -8670,6 +9613,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -8695,6 +9644,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -8720,6 +9675,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -8745,6 +9706,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -8797,6 +9764,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -8822,6 +9795,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -8847,6 +9826,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -8872,6 +9857,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -8897,6 +9888,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -8922,6 +9919,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -8970,6 +9973,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -8995,6 +10004,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -9020,6 +10035,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -9045,6 +10066,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -9070,6 +10097,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -9095,6 +10128,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -9145,6 +10184,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -9170,6 +10215,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -9195,6 +10246,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -9220,6 +10277,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -9245,6 +10308,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -9290,6 +10359,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -9315,6 +10390,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -9340,6 +10421,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -9385,6 +10472,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -9410,6 +10503,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -9435,6 +10534,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -9480,6 +10585,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -9505,6 +10616,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -9530,6 +10647,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -9575,6 +10698,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -9600,6 +10729,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -9625,6 +10760,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -9650,6 +10791,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -9675,6 +10822,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -9724,6 +10877,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -9749,6 +10908,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -9774,6 +10939,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -9799,6 +10970,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -9824,6 +11001,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -9849,6 +11032,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -9897,6 +11086,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -9922,6 +11117,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -9947,6 +11148,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -9972,6 +11179,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -9997,6 +11210,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -10022,6 +11241,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -10071,6 +11296,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -10096,6 +11327,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -10121,6 +11358,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -10146,6 +11389,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -10171,6 +11420,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -10196,6 +11451,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -10221,6 +11482,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -10266,6 +11533,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -10291,6 +11564,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -10316,6 +11595,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -10341,6 +11626,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -10386,6 +11677,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -10411,6 +11708,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -10436,6 +11739,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -10484,6 +11793,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -10509,6 +11824,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -10534,6 +11855,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -10559,6 +11886,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -10584,6 +11917,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -10632,6 +11971,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -10657,6 +12002,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -10682,6 +12033,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -10707,6 +12064,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -10732,6 +12095,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -10780,6 +12149,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -10805,6 +12180,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -10830,6 +12211,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -10855,6 +12242,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -10880,6 +12273,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -10928,6 +12327,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -10953,6 +12358,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -10978,6 +12389,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -11003,6 +12420,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -11028,6 +12451,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -11080,6 +12509,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -11105,6 +12540,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -11130,6 +12571,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -11155,6 +12602,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -11180,6 +12633,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -11225,6 +12684,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -11250,6 +12715,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -11275,6 +12746,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -11323,6 +12800,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -11348,6 +12831,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -11373,6 +12862,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -11398,6 +12893,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -11449,6 +12950,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -11474,6 +12981,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -11499,6 +13012,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -11524,6 +13043,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -11549,6 +13074,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -11574,6 +13105,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -11622,6 +13159,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -11647,6 +13190,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -11672,6 +13221,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -11697,6 +13252,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -11722,6 +13283,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -11773,6 +13340,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -11798,6 +13371,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -11823,6 +13402,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -11848,6 +13433,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -11900,6 +13491,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -11925,6 +13522,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -11950,6 +13553,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -11975,6 +13584,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -12000,6 +13615,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -12048,6 +13669,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -12073,6 +13700,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -12098,6 +13731,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -12123,6 +13762,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -12148,6 +13793,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -12202,6 +13853,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -12227,6 +13884,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -12252,6 +13915,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -12277,6 +13946,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -12302,6 +13977,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -12354,6 +14035,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -12379,6 +14066,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -12404,6 +14097,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -12429,6 +14128,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -12454,6 +14159,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -12502,6 +14213,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -12527,6 +14244,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -12552,6 +14275,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -12577,6 +14306,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -12602,6 +14337,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -12650,6 +14391,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -12675,6 +14422,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -12700,6 +14453,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -12725,6 +14484,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -12777,6 +14542,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -12802,6 +14573,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -12827,6 +14604,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -12852,6 +14635,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -12877,6 +14666,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -12927,6 +14722,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -12952,6 +14753,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -12977,6 +14784,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -13002,6 +14815,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -13054,6 +14873,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -13079,6 +14904,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -13104,6 +14935,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -13129,6 +14966,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -13154,6 +14997,560 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
+                    };
+                };
+            };
+        };
+    };
+    upload_intent_api_v1_lawyer_cases__case_id__documents_upload_intent_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Case ID */
+                case_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UploadIntentRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UploadIntentResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
+                    };
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
+                    };
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
+                    };
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
+                    };
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
+                    };
+                };
+            };
+        };
+    };
+    finalize_upload_api_v1_lawyer_cases__case_id__documents__document_id__finalize_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The document id from upload-intent */
+                document_id: string;
+                /** @description Case ID */
+                case_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UploadResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
+                    };
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
+                    };
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
+                    };
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
+                    };
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -13202,6 +15599,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -13227,6 +15630,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -13252,6 +15661,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -13313,6 +15728,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -13338,6 +15759,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -13363,6 +15790,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -13388,6 +15821,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -13413,6 +15852,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -13438,6 +15883,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -13463,6 +15914,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -13488,6 +15945,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -13538,6 +16001,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -13563,6 +16032,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -13588,6 +16063,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -13651,6 +16132,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -13676,6 +16163,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -13701,6 +16194,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -13726,6 +16225,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -13751,6 +16256,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -13803,6 +16314,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -13828,6 +16345,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -13853,6 +16376,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -13918,6 +16447,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -13943,6 +16478,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -13968,6 +16509,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -13993,6 +16540,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -14018,6 +16571,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -14070,6 +16629,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -14095,6 +16660,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -14120,6 +16691,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -14145,6 +16722,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -14170,6 +16753,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -14195,6 +16784,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -14250,6 +16845,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -14275,6 +16876,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -14300,6 +16907,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -14361,6 +16974,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -14386,6 +17005,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -14411,6 +17036,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -14436,6 +17067,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -14461,6 +17098,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -14509,6 +17152,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -14534,6 +17183,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -14559,6 +17214,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -14618,6 +17279,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -14643,6 +17310,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -14668,6 +17341,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -14693,6 +17372,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -14750,6 +17435,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -14775,6 +17466,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -14800,6 +17497,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -14863,6 +17566,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -14888,6 +17597,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -14913,6 +17628,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -14938,6 +17659,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -14963,6 +17690,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -15017,6 +17750,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -15042,6 +17781,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -15067,6 +17812,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -15092,6 +17843,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -15117,6 +17874,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -15171,6 +17934,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -15196,6 +17965,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -15221,6 +17996,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -15246,6 +18027,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -15271,6 +18058,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -15321,6 +18114,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -15346,6 +18145,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -15371,6 +18176,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -15428,6 +18239,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -15453,6 +18270,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -15478,6 +18301,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -15539,6 +18368,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -15564,6 +18399,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -15589,6 +18430,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -15614,6 +18461,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -15639,6 +18492,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -15664,6 +18523,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -15712,6 +18577,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -15737,6 +18608,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -15762,6 +18639,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -15821,6 +18704,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -15846,6 +18735,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -15871,6 +18766,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -15928,6 +18829,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -15953,6 +18860,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -15978,6 +18891,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -16039,6 +18958,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -16064,6 +18989,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -16089,6 +19020,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -16114,6 +19051,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -16139,6 +19082,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -16164,6 +19113,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -16212,6 +19167,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -16237,6 +19198,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -16262,6 +19229,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -16324,6 +19297,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -16349,6 +19328,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -16374,6 +19359,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -16399,6 +19390,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -16449,6 +19446,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -16474,6 +19477,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -16499,6 +19508,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -16556,6 +19571,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -16581,6 +19602,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -16606,6 +19633,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -16667,6 +19700,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -16692,6 +19731,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -16717,6 +19762,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -16742,6 +19793,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -16767,6 +19824,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -16815,6 +19878,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -16840,6 +19909,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -16865,6 +19940,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -16928,6 +20009,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -16953,6 +20040,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -16978,6 +20071,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -17003,6 +20102,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -17028,6 +20133,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -17053,6 +20164,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -17101,6 +20218,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -17126,6 +20249,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -17151,6 +20280,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -17210,6 +20345,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -17235,6 +20376,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -17260,6 +20407,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -17285,6 +20438,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -17339,6 +20498,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -17364,6 +20529,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -17389,6 +20560,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -17414,6 +20591,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -17439,6 +20622,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -17493,6 +20682,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -17518,6 +20713,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -17543,6 +20744,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };
@@ -17568,6 +20775,12 @@ export interface operations {
                         instance: string;
                         /** Request Id */
                         request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
                     };
                 };
             };

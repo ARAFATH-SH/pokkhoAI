@@ -18,6 +18,8 @@ import type {
   Hearing,
 } from "@/lib/api/lawyerTypes";
 import { MAX_DOCUMENT_BYTES, isAllowedDocument } from "@/lib/documents";
+import { putFile } from "@/lib/directUpload";
+import { runUpload } from "@/lib/uploadFlow";
 import { PendingLink } from "@/components/ui/PendingLink";
 import {
   format,
@@ -140,26 +142,27 @@ export function MatterWorkspace({
 
     await Promise.all(
       files.map(async (file, index) => {
-        const form = new FormData();
-        form.append("caseId", caseId);
-        form.append("hearingId", hearingId);
-        form.append("file", file, file.name);
-        const response = await fetch("/api/documents/upload", { method: "POST", body: form });
-        const saved = response.ok
-          ? await response.json() as CaseDocument
-          : null;
+        const outcome = await runUpload<CaseDocument, File>(file, caseId, hearingId, copy, {
+          fetchFn: (url, init) => fetch(url, init),
+          putFile,
+          onProgress: (percent) =>
+            setCaseDocuments((items) =>
+              items.map((item) =>
+                item.id === pending[index].id ? { ...item, uploadProgress: percent } : item,
+              ),
+            ),
+        });
+        const saved = outcome.ok ? outcome.document : null;
+        const message = outcome.ok ? "" : outcome.message;
 
         if (!saved) {
-          setCaseDocuments((items) =>
-            items.map((item) =>
-              item.id === pending[index].id
-                ? { ...item, status: "failed" }
-                : item,
-            ),
-          );
+          // Nothing was added to the case, so the placeholder row goes and the reason is shown.
+          setCaseDocuments((items) => items.filter((item) => item.id !== pending[index].id));
           setUploadErrors((previous) => ({
             ...previous,
-            [hearingId]: copy.uploadFailed,
+            [hearingId]: previous[hearingId]?.includes(message)
+              ? previous[hearingId]
+              : [previous[hearingId], message].filter(Boolean).join(" "),
           }));
           return;
         }

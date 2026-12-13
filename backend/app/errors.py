@@ -1,5 +1,6 @@
 from http import HTTPStatus
 import logging
+import re
 from uuid import uuid4
 
 from fastapi import FastAPI, Request
@@ -20,6 +21,11 @@ class Problem(BaseModel):
     detail: str
     instance: str
     request_id: str
+    code: str | None = None  # machine-readable error code, e.g. DUPLICATE_DOCUMENT (clients show their own text)
+    params: dict[str, str] | None = None  # values for the client's message, e.g. {"name": "deed.pdf"}
+
+
+_CODE_PREFIX = re.compile(r"^([A-Z][A-Z0-9_]{2,}|[a-z]+(?:_[a-z]+)+): ")
 
 
 def problem_response(
@@ -28,7 +34,11 @@ def problem_response(
     title: str,
     detail: str,
     headers: dict[str, str] | None = None,
+    code: str | None = None,
+    params: dict[str, str] | None = None,
 ) -> JSONResponse:
+    if code is None and (found := _CODE_PREFIX.match(detail)):
+        code = found.group(1)  # "CODE: message" details carry their code
     request_id = getattr(request.state, "request_id", None)
     if request_id is None:
         request_id = str(uuid4())
@@ -39,6 +49,8 @@ def problem_response(
         detail=detail,
         instance=f"urn:uuid:{request_id}",
         request_id=request_id,
+        code=code,
+        params=params,
     )
     response_headers = dict(headers or {})
     response_headers["X-Request-ID"] = request_id
@@ -77,17 +89,24 @@ def register_exception_handlers(app: FastAPI) -> None:
         request: Request, exc: StarletteHTTPException
     ) -> JSONResponse:
         title = _http_title(exc.status_code)
-        detail = (
-            exc.detail
-            if isinstance(exc.detail, str)
-            else "The request could not be completed."
-        )
+        code = params = None
+        if isinstance(exc.detail, dict) and isinstance(exc.detail.get("message"), str):
+            # {"code": ..., "message": ..., "params": {...}}: a coded error for the client to translate
+            detail, code, params = exc.detail["message"], exc.detail.get("code"), exc.detail.get("params")
+        else:
+            detail = (
+                exc.detail
+                if isinstance(exc.detail, str)
+                else "The request could not be completed."
+            )
         return problem_response(
             request,
             exc.status_code,
             title,
             detail,
             headers=exc.headers,
+            code=code,
+            params=params,
         )
 
     @app.exception_handler(RequestValidationError)
