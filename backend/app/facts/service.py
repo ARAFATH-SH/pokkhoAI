@@ -9,7 +9,7 @@ logged or stored on the run; the run keeps an input hash only.
 
 import asyncio
 import hashlib
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -21,7 +21,7 @@ from app.database import user_transaction
 from app.documents import repository as docs
 from app.facts import repository as repo
 from app.facts.dedupe import DuplicateIndex, statement_hash
-from app.facts.extractor import PROMPT_VERSION, FactExtractor, PageInput, batch_pages
+from app.facts.extractor import PROMPT_VERSION, FactExtractor, PageInput, QuotaExhausted, batch_pages, is_quota_error
 from app.facts.schemas import ExtractionOutput, FactSourceIn
 from app.rag.quote_locator import locate_normalized
 from app.rag.text import normalize_for_match
@@ -53,6 +53,7 @@ class ExtractionResult:
     documents_extracted: int = 0
     documents_already_done: int = 0
     drafts_replaced: int = 0
+    run_ids: list[UUID] = field(default_factory=list)
 
 
 def _input_hash(pages: list[PageInput]) -> bytes:
@@ -117,170 +118,246 @@ def _already_done(extraction: dict) -> FactError:
     when = (extraction["finished_at"] or extraction["created_at"]).date().isoformat()
     if extraction["status"] == "running":
         return FactError(409, "EXTRACTION_IN_PROGRESS: An extraction is already running for this document.")
+    if extraction["status"] == "paused_quota":
+        return FactError(409, "EXTRACTION_IN_PROGRESS: This document's extraction is paused because the AI limit "
+                              "was reached; it resumes automatically.")
+    if extraction["status"] == "partial":
+        return FactError(409, f"EXTRACTION_ALREADY_DONE: This document was extracted on {when} but some parts "
+                              "failed; use Re-extract to try again.")
     return FactError(409, f"EXTRACTION_ALREADY_DONE: Facts were already extracted from this document on {when}.")
 
 
-async def _plan_extraction(session, case_id, organization_id, user_id, document_ids, replace_drafts, extractor):
-    """Phase 1 (one transaction): pick documents, claim per-document locks, create the run."""
-    rows = await docs.current_pages(session, case_id, document_ids)
-    pages = [PageInput(r["id"], r["document_id"], r["page_no"], r["version"], r["text"])
-             for r in rows if r["text"].strip()]
-    if not pages:
-        raise FactError(409, "No processed page text to read in the selected documents.")
-    by_document: dict[UUID, list[PageInput]] = {}
-    for page in pages:
-        by_document.setdefault(page.document_id, []).append(page)
-    too_long = [d for d, doc_pages in by_document.items() if len(doc_pages) > MAX_PAGES_PER_DOCUMENT]
-    if too_long:
-        raise FactError(422, f"A document has more than {MAX_PAGES_PER_DOCUMENT} pages; split it before extraction.")
-
-    await repo.expire_stale_extractions(session, case_id)
-    active = {e["document_id"]: e for e in await repo.active_extractions(session, case_id, list(by_document))}
-    hashes = {d: document_content_hash(p) for d, p in by_document.items()}
-    targets: list[UUID] = []
-    blocked: list[dict] = []
-    for document_id in by_document:
-        current = active.get(document_id)
-        if current is not None and current["status"] == "running":
-            raise _already_done(current)  # in progress: never replace, never run twice
-        if current is not None and bytes(current["content_hash"]) == hashes[document_id] and not replace_drafts:
-            blocked.append(current)
-            continue
-        targets.append(document_id)
-    if not targets:
-        raise _already_done(blocked[0])
-
-    claims: dict[UUID, UUID] = {}
-    for document_id in targets:
-        if replace_drafts:
-            await repo.supersede_extractions(session, case_id, document_id)
-        claim = await repo.claim_extraction(session, {
-            "case_id": case_id, "organization_id": organization_id, "document_id": document_id,
-            "content_hash": hashes[document_id], "pages_read": len(by_document[document_id]),
-            "requested_by": user_id,
-        })
-        if claim is None:  # lost the race to a concurrent request
-            raise FactError(409, "EXTRACTION_IN_PROGRESS: An extraction is already running for this document.")
-        claims[document_id] = claim
-
-    target_pages = [p for d in targets for p in by_document[d]]
-    replaced: set[UUID] = set()
-    if replace_drafts:
-        for document_id in targets:
-            replaced.update(await repo.draft_ids_for_document(session, case_id, document_id))
-    existing = [f for f in await repo.list_facts(session, case_id, None, None, False) if f["id"] not in replaced]
-    run_id = await repo.create_run(session, {
-        "case_id": case_id, "organization_id": organization_id, "requested_by": user_id,
-        "provider": extractor.provider, "model": extractor.model, "prompt_version": PROMPT_VERSION,
-        "input_hash": _input_hash(target_pages),
-        "settings": {"document_ids": [str(d) for d in targets], "pages": len(target_pages),
-                     "origin": extractor.origin, "replace_drafts": replace_drafts},
-    })
-    return run_id, {d: by_document[d] for d in targets}, claims, existing, len(blocked)
+@dataclass
+class StartedExtraction:
+    extraction_ids: list[UUID]
+    run_ids: list[UUID]
+    pages: int
+    already_done: int
 
 
-async def _fail_extraction(session_factory, user_id, case_id, run_id, claims, extractor, attempts, pages) -> None:
-    async with user_transaction(session_factory, user_id) as session:
-        await repo.finish_run(session, run_id, "extraction_failed", attempts, "invalid_model_output")
-        for claim in claims.values():
-            await repo.finish_extraction(session, claim, status="failed", run_id=run_id,
-                                         provider=extractor.provider, model=extractor.model, created=0, skipped=0)
-        await write_audit_event(
-            session, action="facts.extraction_failed", actor_user_id=user_id, actor_role="lawyer",
-            object_type="ai_run", object_id=run_id, case_id=case_id, ip_address=None, user_agent=None,
-            request_id=None, details={"attempts": attempts, "pages": pages},
-        )
+async def start_extraction(
+    session_factory: async_sessionmaker[AsyncSession], *, case_id: UUID, organization_id: UUID, user_id: UUID,
+    document_ids: list[UUID] | None, extractor: FactExtractor, replace_drafts: bool, inline: bool,
+    chunk_pages: int,
+) -> StartedExtraction:
+    """Phase 1 (one transaction): pick documents, claim the per-document locks, create one run each.
 
-
-async def run_extraction(
-    session_factory: async_sessionmaker[AsyncSession],
-    *,
-    case_id: UUID,
-    organization_id: UUID,
-    user_id: UUID,
-    document_ids: list[UUID] | None,
-    extractor: FactExtractor,
-    replace_drafts: bool = False,
-) -> ExtractionResult:
-    """Extract every fact from each selected document, once per document version.
-
-    A document that already has a running or successful extraction for its current page
-    versions is skipped (409 when nothing is left to do). replace_drafts is the explicit
-    lawyer action: it re-reads the document and, once the new facts are ready, rejects only
-    that document's unconfirmed AI drafts; confirmed and edited facts stay and are not repeated.
+    Nothing is read yet: the worker (or the request itself, inline) executes each claimed extraction.
     """
     async with user_transaction(session_factory, user_id) as session:
-        run_id, targets, claims, existing, already_done = await _plan_extraction(
-            session, case_id, organization_id, user_id, document_ids, replace_drafts, extractor)
-    pages_total = sum(len(p) for p in targets.values())
+        rows = await docs.current_pages(session, case_id, document_ids)
+        pages = [PageInput(r["id"], r["document_id"], r["page_no"], r["version"], r["text"])
+                 for r in rows if r["text"].strip()]
+        if not pages:
+            raise FactError(409, "No processed page text to read in the selected documents.")
+        by_document: dict[UUID, list[PageInput]] = {}
+        for page in pages:
+            by_document.setdefault(page.document_id, []).append(page)
+        if any(len(p) > MAX_PAGES_PER_DOCUMENT for p in by_document.values()):
+            raise FactError(422, f"A document has more than {MAX_PAGES_PER_DOCUMENT} pages; split it before extraction.")
+
+        await repo.expire_stale_extractions(session, case_id)
+        active = {e["document_id"]: e for e in await repo.active_extractions(session, case_id, list(by_document))}
+        hashes = {d: document_content_hash(p) for d, p in by_document.items()}
+        targets: list[UUID] = []
+        blocked: list[dict] = []
+        for document_id in by_document:
+            current = active.get(document_id)
+            if current is not None and current["status"] in ("running", "paused_quota"):
+                raise _already_done(current)  # in progress: never replace, never run twice
+            if current is not None and bytes(current["content_hash"]) == hashes[document_id] and not replace_drafts:
+                blocked.append(current)
+                continue
+            targets.append(document_id)
+        if not targets:
+            raise _already_done(blocked[0])
+
+        extraction_ids: list[UUID] = []
+        run_ids: list[UUID] = []
+        for document_id in targets:
+            doc_pages = by_document[document_id]
+            if replace_drafts:
+                await repo.supersede_extractions(session, case_id, document_id)
+            run_id = await repo.create_run(session, {
+                "case_id": case_id, "organization_id": organization_id, "requested_by": user_id,
+                "provider": extractor.provider, "model": extractor.model, "prompt_version": PROMPT_VERSION,
+                "input_hash": _input_hash(doc_pages),
+                "settings": {"document_ids": [str(document_id)], "pages": len(doc_pages),
+                             "origin": extractor.origin, "replace_drafts": replace_drafts},
+            })
+            claim = await repo.claim_extraction(session, {
+                "case_id": case_id, "organization_id": organization_id, "document_id": document_id,
+                "content_hash": hashes[document_id], "run_id": run_id, "pages_read": len(doc_pages),
+                "chunks_total": len(batch_pages(doc_pages, max_pages=chunk_pages)),
+                "replace_drafts": replace_drafts, "inline": inline, "requested_by": user_id,
+                "provider": extractor.provider, "model": extractor.model,
+            })
+            if claim is None:  # lost the race to a concurrent request
+                raise FactError(409, "EXTRACTION_IN_PROGRESS: An extraction is already running for this document.")
+            extraction_ids.append(claim)
+            run_ids.append(run_id)
+    return StartedExtraction(extraction_ids, run_ids, sum(len(by_document[d]) for d in targets), len(blocked))
+
+
+async def _run_chunk(extractor: FactExtractor, chunk: list[PageInput]) -> tuple[ExtractionOutput | None, int]:
+    """One LLM call with a retry; any provider failure counts as a failed attempt, never a crash."""
+    for attempt in range(1, MAX_ATTEMPTS + 1):
+        try:
+            raw = await asyncio.to_thread(extractor.extract_batch, chunk)
+            return ExtractionOutput.model_validate_json(raw), attempt
+        except Exception as error:  # invalid output or provider error: retry once
+            if is_quota_error(error):
+                raise QuotaExhausted from error  # not a failure: the job pauses and resumes later
+            continue
+    return None, MAX_ATTEMPTS
+
+
+async def execute_extraction(
+    session_factory: async_sessionmaker[AsyncSession], *, extraction_id: UUID, user_id: UUID,
+    extractor: FactExtractor, chunk_pages: int, chunk_delay: float, quota_minutes: int = 30,
+) -> dict:
+    """Run one claimed extraction chunk by chunk; every chunk commits its facts and progress.
+
+    A restart calls this again: chunks_done says where to continue, and the duplicate index is
+    rebuilt from the facts already stored, so nothing is read or stored twice. Rate limits are
+    met by pacing the calls and by the LLM chain's fallback (a chunk whose providers all fail
+    is recorded in failed_chunks and the run ends 'partial').
+    """
+    async with user_transaction(session_factory, user_id) as session:
+        job = await repo.get_extraction(session, extraction_id)
+        if job is None or job["status"] != "running":
+            return job or {}
+        case_id, document_id, run_id = job["case_id"], job["document_id"], job["run_id"]
+        organization_id = (await docs.case_status(session, case_id))[1]
+        rows = await docs.current_pages(session, case_id, [document_id])
+        pages = [PageInput(r["id"], r["document_id"], r["page_no"], r["version"], r["text"])
+                 for r in rows if r["text"].strip()]
+        replaced = set(await repo.draft_ids_for_document(session, case_id, document_id, run_id)
+                       ) if job["replace_drafts"] else set()
+        existing = [f for f in await repo.list_facts(session, case_id, None, None, False) if f["id"] not in replaced]
+    chunks = batch_pages(pages, max_pages=chunk_pages)
 
     index = DuplicateIndex()
     for fact in existing:
         index.add(fact["category"], fact["statement"], fact["sources"])
-    by_page = {(p.document_id, p.page_no): p for doc_pages in targets.values() for p in doc_pages}
-    planned: list[dict[str, Any]] = []
-    skipped: dict[UUID, int] = {d: 0 for d in targets}
-    attempts_total = 0
-    for document_id, doc_pages in targets.items():
-        for batch in batch_pages(doc_pages):  # the whole document, in order, merged below
-            output, attempts = await _run_extractor(extractor, batch)
-            attempts_total += attempts
-            if output is None:
-                await _fail_extraction(session_factory, user_id, case_id, run_id, claims, extractor,
-                                       attempts_total, pages_total)
-                return ExtractionResult(run_id, "extraction_failed", attempts_total, pages_total, [], 0)
-            batch_origin = getattr(extractor, "last_origin", extractor.origin)
-            batch_by_page = {(p.document_id, p.page_no): p for p in batch}
+    by_page = {(p.document_id, p.page_no): p for p in pages}
+    failed = list(job["failed_chunks"] or [])
+    origin_used = extractor.origin
+    for number in range(job["chunks_done"], len(chunks)):
+        try:
+            output, attempts = await _run_chunk(extractor, chunks[number])
+        except QuotaExhausted:
+            async with user_transaction(session_factory, user_id) as session:
+                await repo.pause_extraction(session, extraction_id, quota_minutes)
+                await write_audit_event(
+                    session, action="facts.extraction_paused", actor_user_id=user_id, actor_role="lawyer",
+                    object_type="ai_run", object_id=run_id, case_id=case_id, ip_address=None, user_agent=None,
+                    request_id=None, details={"reason": "ai_quota", "chunks_done": number, "chunks_total": len(chunks),
+                                              "resume_minutes": quota_minutes})
+            return {**job, "status": "paused_quota", "chunks_done": number}
+        planned: list[dict[str, Any]] = []
+        skipped = 0
+        if output is None:
+            failed.append(number)
+        else:
+            origin_used = getattr(extractor, "last_origin", extractor.origin)
+            chunk_by_page = {(p.document_id, p.page_no): p for p in chunks[number]}
             for fact in output.facts:
                 sources = [s.model_dump() for s in fact.sources]
                 if index.is_duplicate(fact.category, fact.statement, sources):
-                    skipped[document_id] += 1
+                    skipped += 1
                     continue
                 index.add(fact.category, fact.statement, sources)
-                source_check, checked = check_sources(fact.statement_type, sources, batch_by_page)
+                source_check, checked = check_sources(fact.statement_type, sources, chunk_by_page)
                 planned.append({"fact": fact, "source_check": source_check, "sources": checked,
-                                "origin": batch_origin, "document_id": document_id})
+                                "origin": origin_used})
+        async with user_transaction(session_factory, user_id) as session:
+            for item in planned:
+                fact = item["fact"]
+                fact_id = await repo.insert_fact(session, {
+                    "case_id": case_id, "organization_id": organization_id, "lineage_id": uuid4(), "version": 1,
+                    "supersedes_id": None, "category": fact.category, "statement": fact.statement,
+                    "attributes": fact.attributes.model_dump(exclude_none=True),
+                    "statement_type": fact.statement_type, "fact_status": "undisputed", "origin": item["origin"],
+                    "source_check": item["source_check"], "extraction_run_id": run_id, "created_by": user_id,
+                    "normalized_hash": statement_hash(fact.statement, item["sources"]),
+                })
+                for source in item["sources"]:
+                    await _insert_page_source(session, fact_id, case_id, organization_id, source, by_page)
+            await repo.add_run_attempts(session, run_id, attempts)
+            await repo.record_chunk(session, extraction_id, chunks_done=number + 1, chunks_total=len(chunks),
+                                    failed_chunks=failed, created=len(planned), skipped=skipped,
+                                    pages_done=sum(len(c) for c in chunks[:number + 1]))
+        if number < len(chunks) - 1 and chunk_delay > 0:
+            await asyncio.sleep(chunk_delay)  # pace the LLM calls
 
-    fact_ids: list[UUID] = []
-    created: dict[UUID, int] = {d: 0 for d in targets}
-    replaced_total = 0
+    return await _finish_extraction(session_factory, user_id, extraction_id, len(chunks), failed, origin_used,
+                                    extractor)
+
+
+async def _finish_extraction(session_factory, user_id, extraction_id, total_chunks, failed, origin, extractor) -> dict:
     async with user_transaction(session_factory, user_id) as session:
-        if replace_drafts:
-            for document_id in targets:
-                rejected = await repo.reject_document_drafts(
-                    session, case_id, document_id, user_id, "superseded by re-extraction")
-                replaced_total += len(rejected)
-        for item in planned:
-            fact = item["fact"]
-            fact_id = await repo.insert_fact(session, {
-                "case_id": case_id, "organization_id": organization_id, "lineage_id": uuid4(), "version": 1,
-                "supersedes_id": None, "category": fact.category, "statement": fact.statement,
-                "attributes": fact.attributes.model_dump(exclude_none=True),
-                "statement_type": fact.statement_type, "fact_status": "undisputed", "origin": item["origin"],
-                "source_check": item["source_check"], "extraction_run_id": run_id, "created_by": user_id,
-                "normalized_hash": statement_hash(fact.statement, item["sources"]),
-            })
-            for source in item["sources"]:
-                await _insert_page_source(session, fact_id, case_id, organization_id, source, by_page)
-            fact_ids.append(fact_id)
-            created[item["document_id"]] += 1
-        await repo.finish_run(session, run_id, "succeeded", attempts_total, None)
-        for document_id, claim in claims.items():
-            await repo.finish_extraction(session, claim, status="succeeded", run_id=run_id,
-                                         provider=extractor.provider, model=extractor.model,
-                                         created=created[document_id], skipped=skipped[document_id])
-        failed = sum(1 for i in planned if i["source_check"] == "failed")
+        job = await repo.get_extraction(session, extraction_id)
+        case_id, document_id, run_id = job["case_id"], job["document_id"], job["run_id"]
+        if total_chunks and len(set(failed)) >= total_chunks:
+            status, run_status, error = "failed", "extraction_failed", "invalid_model_output"
+        elif failed:
+            status, run_status, error = "partial", "partial", "some_chunks_failed"
+        else:
+            status, run_status, error = "succeeded", "succeeded", None
+        replaced_total = 0
+        if job["replace_drafts"] and status != "failed":
+            replaced_total = len(await repo.reject_document_drafts(
+                session, case_id, document_id, user_id, "superseded by re-extraction", run_id))
+        await repo.finish_run_status(session, run_id, run_status, error)
+        await repo.finish_extraction(session, extraction_id, status=status)
         await write_audit_event(
-            session, action="facts.extracted", actor_user_id=user_id, actor_role="lawyer", object_type="ai_run",
-            object_id=run_id, case_id=case_id, ip_address=None, user_agent=None, request_id=None,
-            details={"facts": len(fact_ids), "source_check_failed": failed, "pages": pages_total,
-                     "attempts": attempts_total, "origin": extractor.origin,
-                     "documents": len(targets), "duplicates_skipped": sum(skipped.values()),
-                     "replace_drafts": replace_drafts, "drafts_replaced": replaced_total,
+            session, action="facts.extracted" if status != "failed" else "facts.extraction_failed",
+            actor_user_id=user_id, actor_role="lawyer", object_type="ai_run", object_id=run_id, case_id=case_id,
+            ip_address=None, user_agent=None, request_id=None,
+            details={"facts": job["facts_created"], "duplicates_skipped": job["facts_skipped"],
+                     "chunks": total_chunks, "failed_chunks": len(set(failed)), "status": status,
+                     "origin": origin, "replace_drafts": job["replace_drafts"], "drafts_replaced": replaced_total,
                      "fallback_batches": getattr(extractor, "fallbacks", 0)},
         )
-    return ExtractionResult(run_id, "succeeded", attempts_total, pages_total, fact_ids, failed,
-                            sum(skipped.values()), len(targets), already_done, replaced_total)
+        return {**job, "status": status, "drafts_replaced": replaced_total}
+
+
+async def run_extraction(
+    session_factory: async_sessionmaker[AsyncSession], *, case_id: UUID, organization_id: UUID, user_id: UUID,
+    document_ids: list[UUID] | None, extractor: FactExtractor, replace_drafts: bool = False,
+    inline: bool = True, chunk_pages: int = 10, chunk_delay: float = 0.0, wake=None, quota_minutes: int = 30,
+) -> ExtractionResult:
+    """Claim the extraction of every selected document; run it now (inline) or leave it to the worker.
+
+    One extraction per document version: an already extracted document is skipped, and 409 is
+    raised when nothing is left. replace_drafts is the explicit lawyer action: it re-reads the
+    document and, once done, rejects only that document's unconfirmed AI drafts.
+    """
+    started = await start_extraction(
+        session_factory, case_id=case_id, organization_id=organization_id, user_id=user_id,
+        document_ids=document_ids, extractor=extractor, replace_drafts=replace_drafts, inline=inline,
+        chunk_pages=chunk_pages)
+    if not inline:
+        if wake is not None:
+            wake.set()
+        return ExtractionResult(started.run_ids[0], "running", 0, started.pages, [], 0, 0, len(started.run_ids),
+                                started.already_done, 0, started.run_ids)
+    finished = [await execute_extraction(session_factory, extraction_id=e, user_id=user_id, extractor=extractor,
+                                         chunk_pages=chunk_pages, chunk_delay=chunk_delay, quota_minutes=quota_minutes)
+                for e in started.extraction_ids]
+    async with user_transaction(session_factory, user_id) as session:
+        facts = await repo.facts_for_runs(session, started.run_ids)
+        runs = [await repo.get_run_attempts(session, r) for r in started.run_ids]
+    statuses = {f["status"] for f in finished}
+    status = "paused_quota" if "paused_quota" in statuses else \
+        "extraction_failed" if statuses == {"failed"} else "partial" if statuses & {"failed", "partial"} \
+        else "succeeded"
+    return ExtractionResult(
+        started.run_ids[0], status, sum(runs), started.pages, [f["id"] for f in facts],
+        sum(1 for f in facts if f["source_check"] == "failed"), sum(f["facts_skipped"] for f in finished),
+        len(started.run_ids), started.already_done, sum(f.get("drafts_replaced", 0) for f in finished),
+        started.run_ids)
 
 
 async def _insert_page_source(session, fact_id, case_id, organization_id, source, by_page) -> None:
@@ -431,6 +508,10 @@ def _extraction_info(extraction: dict | None, current_hash: bytes | None) -> dic
         state = "none"
     elif extraction["status"] == "running":
         state = "running"
+    elif extraction["status"] == "paused_quota":
+        state = "paused_quota"
+    elif extraction["status"] == "partial":
+        state = "partial"
     else:
         state = "done" if current_hash is not None and bytes(extraction["content_hash"]) == current_hash else "outdated"
     return {
@@ -440,6 +521,12 @@ def _extraction_info(extraction: dict | None, current_hash: bytes | None) -> dic
         "model": extraction["model"] if extraction else None,
         "facts_created": extraction["facts_created"] if extraction else 0,
         "facts_skipped": extraction["facts_skipped"] if extraction else 0,
+        "chunks_done": extraction["chunks_done"] if extraction else 0,
+        "chunks_total": extraction["chunks_total"] if extraction else 0,
+        "failed_chunks": list(extraction["failed_chunks"] or []) if extraction else [],
+        "pages_done": extraction["pages_done"] if extraction else 0,
+        "pages_total": extraction["pages_read"] if extraction else 0,
+        "resume_at": extraction["resume_at"] if extraction else None,
     }
 
 

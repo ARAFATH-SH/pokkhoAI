@@ -174,8 +174,23 @@ export type CaseDocument = {
   size: number;
   mimeType: string;
   status: DocumentStatus;
+  /** Page-by-page progress while the backend reads the document. */
+  pagesDone?: number;
+  pagesTotal?: number | null;
+  /** Seconds left, from this document's measured speed; null until the first page is done. */
+  etaSeconds?: number | null;
+  /** Pages that could not be read; they can be retried without redoing the rest. */
+  failedPages?: number[];
   /** Shared with the client (lawyer's choice, default off). */
   sharedWithClient?: boolean;
+};
+
+export type DocumentProgress = {
+  status: DocumentStatus;
+  pagesDone: number;
+  pagesTotal: number | null;
+  etaSeconds: number | null;
+  failedPages: number[];
 };
 
 export type NewDocumentInput = {
@@ -306,7 +321,12 @@ export type FactCounts = {
 };
 
 export type DocumentExtraction = {
-  state: "none" | "running" | "done" | "outdated";
+  state: "none" | "running" | "paused_quota" | "done" | "partial" | "outdated";
+  pagesDone: number;
+  pagesTotal: number;
+  chunksDone: number;
+  chunksTotal: number;
+  failedChunks: number;
   extractedAt: string | null;
   model: string | null;
   provider: string | null;

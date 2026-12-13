@@ -9,6 +9,7 @@ with empty text, ocr_engine 'not_configured', and quality 'needs_review', and an
 `ocr_not_configured` warning is returned. Page text is never logged.
 """
 
+import threading
 import io
 from dataclasses import dataclass
 from functools import lru_cache
@@ -20,6 +21,10 @@ OCR_DPI = 300  # default; Settings.ocr_dpi (env OCR_DPI) overrides
 A4_AREA_IN2 = 8.27 * 11.69
 OCR_NOT_CONFIGURED = "not_configured"
 OCR_TIMEOUT_SECONDS = 60  # per call; a timeout fails processing instead of hanging
+
+
+# MuPDF (pymupdf) must not run in two threads at once; uploads validate PDFs while the worker reads pages.
+MUPDF_LOCK = threading.RLock()
 
 
 @dataclass(frozen=True)
@@ -87,12 +92,29 @@ def _ocr(image, languages: str, engine: str | None) -> tuple[str, float | None, 
         return "", None, OCR_NOT_CONFIGURED
     import pytesseract
 
+    # One Tesseract pass: words and confidences from image_to_data, text rebuilt from its layout.
     data = pytesseract.image_to_data(image, lang=languages, output_type=pytesseract.Output.DICT,
                                      timeout=OCR_TIMEOUT_SECONDS)
     confidences = [float(c) for c, w in zip(data["conf"], data["text"]) if w.strip() and float(c) >= 0]
-    text = pytesseract.image_to_string(image, lang=languages, timeout=OCR_TIMEOUT_SECONDS)
+    text = _text_from_data(data)
     confidence = round(sum(confidences) / len(confidences) / 100, 3) if confidences else 0.0
     return text, confidence, engine
+
+
+def _text_from_data(data: dict) -> str:
+    """Lines of words in reading order; blank line between paragraphs (like image_to_string)."""
+    lines: dict[tuple[int, int, int], list[str]] = {}
+    for block, par, line, word in zip(data["block_num"], data["par_num"], data["line_num"], data["text"]):
+        if word.strip():
+            lines.setdefault((block, par, line), []).append(word)
+    out: list[str] = []
+    previous: tuple[int, int] | None = None
+    for (block, par, _line), words in lines.items():
+        if previous is not None and previous != (block, par):
+            out.append("")
+        out.append(" ".join(words))
+        previous = (block, par)
+    return "\n".join(out)
 
 
 def _ocr_page(page_no: int, image, languages: str, engine: str | None) -> PageText:
@@ -110,38 +132,102 @@ def _ocr_image(frame, dpi: int):
     return frame if size == frame.size else frame.resize(size, Image.Resampling.LANCZOS)
 
 
-def extract_pages(data: bytes, mime_type: str, languages: str,
-                  dpi: int = OCR_DPI) -> tuple[list[PageText], list[str]]:
-    engine = ocr_engine_for(languages)
-    pages: list[PageText] = []
-    if mime_type == "application/pdf":
+class PageSource:
+    """Opens a document once and yields its pages one at a time (never renders the whole file).
+
+    Text-layer pages skip OCR. A scanned page is rendered to a greyscale bitmap, OCRed, and every
+    bitmap is released before the next page, so peak memory is the file bytes plus one page.
+    Use as a context manager; `extract(page_no)` returns the PageText for one 1-based page.
+    """
+
+    def __init__(self, data: "bytes | str", mime_type: str, languages: str, dpi: int = OCR_DPI):
+        """`data` is the file's bytes or, for big files, its path on disk (nothing is read up front)."""
+        self._data, self._mime, self._languages, self._dpi = data, mime_type, languages, dpi
+        self._engine = ocr_engine_for(languages)
+        self._document = None
+        self._image = None
+
+    @property
+    def ocr_engine(self) -> str | None:
+        return self._engine
+
+    def __enter__(self) -> "PageSource":
+        if self._mime == "application/pdf":
+            import pymupdf
+
+            with MUPDF_LOCK:
+                self._document = (pymupdf.open(stream=self._data, filetype="pdf")
+                                  if isinstance(self._data, bytes) else pymupdf.open(self._data))
+        else:
+            from PIL import Image
+
+            self._image = Image.open(io.BytesIO(self._data) if isinstance(self._data, bytes) else self._data)
+        return self
+
+    def __exit__(self, *exc) -> None:
+        if self._document is not None:
+            with MUPDF_LOCK:
+                self._document.close()
+        if self._image is not None:
+            self._image.close()
+        self._data = b""
+
+    @property
+    def page_count(self) -> int:
+        if self._document is not None:
+            return self._document.page_count
+        return getattr(self._image, "n_frames", 1)
+
+    def extract(self, page_no: int) -> PageText:
+        if self._document is not None:
+            return self._extract_pdf_page(page_no)
+        return self._extract_frame(page_no)
+
+    def _extract_pdf_page(self, page_no: int) -> PageText:
         import pymupdf
         from PIL import Image
 
-        with pymupdf.open(stream=data, filetype="pdf") as document:
-            for index, page in enumerate(document, start=1):
+        with MUPDF_LOCK:  # MuPDF is not thread-safe: only its own calls are serialised, not the OCR
+            page = self._document.load_page(page_no - 1)
+            try:
                 text = nfc(page.get_text("text")).strip()
                 if len("".join(text.split())) >= MIN_TEXT_LAYER_CHARS:
-                    pages.append(PageText(index, text, "text_layer", None, None, "ok", detect_language(text)))
-                    continue
-                pixmap = page.get_pixmap(dpi=render_dpi(page.rect.width, page.rect.height, dpi),
+                    return PageText(page_no, text, "text_layer", None, None, "ok", detect_language(text))
+                pixmap = page.get_pixmap(dpi=render_dpi(page.rect.width, page.rect.height, self._dpi),
                                          colorspace=pymupdf.csGRAY, alpha=False)
                 image = Image.frombytes("L", (pixmap.width, pixmap.height), pixmap.samples)
                 del pixmap
-                pages.append(_ocr_page(index, image, languages, engine))
-    else:
-        from PIL import Image, ImageSequence
+            finally:
+                page = None
+                pymupdf.TOOLS.store_shrink(100)  # drop MuPDF's cached page data
+        try:
+            return _ocr_page(page_no, image, self._languages, self._engine)
+        finally:
+            image.close()
 
-        with Image.open(io.BytesIO(data)) as image:
-            if image.format == "JPEG":  # decode straight to reduced-size greyscale
-                image.draft("L", ocr_size(image.width, image.height, dpi))
-            for index, frame in enumerate(ImageSequence.Iterator(image), start=1):
-                pages.append(_ocr_page(index, _ocr_image(frame, dpi), languages, engine))
+    def _extract_frame(self, page_no: int) -> PageText:
+        self._image.seek(page_no - 1)
+        if self._image.format == "JPEG":  # decode straight to reduced-size greyscale
+            self._image.draft("L", ocr_size(self._image.width, self._image.height, self._dpi))
+        frame = _ocr_image(self._image, self._dpi)
+        try:
+            return _ocr_page(page_no, frame, self._languages, self._engine)
+        finally:
+            frame.close()
 
-    warnings = []
+
+def extract_pages(data: bytes, mime_type: str, languages: str,
+                  dpi: int = OCR_DPI) -> tuple[list[PageText], list[str]]:
+    """All pages at once (small files, scripts). Background jobs use PageSource page by page."""
+    with PageSource(data, mime_type, languages, dpi) as source:
+        pages = [source.extract(number) for number in range(1, source.page_count + 1)]
+    return pages, ocr_warnings(pages)
+
+
+def ocr_warnings(pages: list[PageText]) -> list[str]:
     if any(p.ocr_engine == OCR_NOT_CONFIGURED for p in pages):
-        warnings.append("ocr_not_configured: scanned pages have no text until Tesseract ben+eng is installed")
-    return pages, warnings
+        return ["ocr_not_configured: scanned pages have no text until Tesseract ben+eng is installed"]
+    return []
 
 
 def document_language(pages: list[PageText]) -> str:

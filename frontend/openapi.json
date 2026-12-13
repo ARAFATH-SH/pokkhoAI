@@ -71,6 +71,144 @@
     }
    }
   },
+  "/api/v1/admin/storage": {
+   "get": {
+    "tags": [
+     "admin"
+    ],
+    "summary": "Database size and text size per case",
+    "description": "Admin only. Shows the database size against the configured limit and the extracted text held per case, so a runaway case is visible before the Neon quota is. Sizes only; no document text is returned. The worker also logs `storage.database_near_limit` when usage passes the warning ratio.",
+    "operationId": "storage_api_v1_admin_storage_get",
+    "parameters": [
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "maximum": 500,
+       "minimum": 1,
+       "description": "How many cases to list",
+       "default": 50,
+       "title": "Limit"
+      },
+      "description": "How many cases to list"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/StorageResponse"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Unauthorized",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "properties": {
+          "type": {
+           "default": "about:blank",
+           "title": "Type",
+           "type": "string"
+          },
+          "title": {
+           "title": "Title",
+           "type": "string"
+          },
+          "status": {
+           "title": "Status",
+           "type": "integer"
+          },
+          "detail": {
+           "title": "Detail",
+           "type": "string"
+          },
+          "instance": {
+           "title": "Instance",
+           "type": "string"
+          },
+          "request_id": {
+           "title": "Request Id",
+           "type": "string"
+          }
+         },
+         "required": [
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "request_id"
+         ],
+         "title": "Problem",
+         "type": "object"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Forbidden",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "properties": {
+          "type": {
+           "default": "about:blank",
+           "title": "Type",
+           "type": "string"
+          },
+          "title": {
+           "title": "Title",
+           "type": "string"
+          },
+          "status": {
+           "title": "Status",
+           "type": "integer"
+          },
+          "detail": {
+           "title": "Detail",
+           "type": "string"
+          },
+          "instance": {
+           "title": "Instance",
+           "type": "string"
+          },
+          "request_id": {
+           "title": "Request Id",
+           "type": "string"
+          }
+         },
+         "required": [
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "request_id"
+         ],
+         "title": "Problem",
+         "type": "object"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/v1/auth/register": {
    "post": {
     "tags": [
@@ -15224,7 +15362,7 @@
      "case-documents"
     ],
     "summary": "Upload and process a case document",
-    "description": "Accepts a PDF, PNG, JPEG, or TIFF of at most 20 MB. The type is checked by magic bytes; password-protected PDFs and oversized images are refused. The original is stored in object storage under cases/{case_id}/documents/{document_id}, then processed synchronously: the PDF text layer is used where present and scanned pages are OCRed with Tesseract (ben+eng), with per-page confidence. Without a malware scanner, development processes the file with scan_status 'not_configured' and a warning; production refuses with NOT_CONFIGURED. Duplicate files in the same case are refused. Requires an active lawyer membership in an open case.",
+    "description": "Accepts a PDF, PNG, JPEG, or TIFF of at most MAX_UPLOAD_MB (default 100 MB) and MAX_PDF_PAGES (default 1,000) pages; larger files are refused with a clear message. The file is streamed to disk while it is hashed (never held in memory), checked in this order: declared size, running byte count, page count from the PDF header. A case may hold MAX_DOCUMENTS_PER_CASE (100) documents and MAX_CASE_PAGES (10,000) pages in total; both limits are checked under a per-case lock so parallel uploads cannot exceed them (409). The type is checked by magic bytes; password-protected PDFs and oversized images are refused. The original is stored in object storage under cases/{case_id}/documents/{document_id} and the call returns 201 at once with processing_status `queued`: a background worker then reads the pages one at a time (the PDF text layer where present, Tesseract ben+eng for scanned pages) and commits each page with progress (`pages_done` / `pages_total`). A restart resumes at the last finished page; pages that cannot be read are listed in `failed_pages` and can be retried. Without a malware scanner, development processes the file with scan_status 'not_configured' and a warning; production refuses with NOT_CONFIGURED. Duplicate files in the same case are refused. Requires an active lawyer membership in an open case.",
     "operationId": "upload_document_api_v1_lawyer_cases__case_id__documents_post",
     "parameters": [
      {
@@ -15993,6 +16131,290 @@
        "application/json": {
         "schema": {
          "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/lawyer/cases/{case_id}/documents/{document_id}/retry-pages": {
+   "post": {
+    "tags": [
+     "case-documents"
+    ],
+    "summary": "Retry the pages that failed",
+    "description": "Queues the document again so the worker reads only the pages listed in `failed_pages` (or the given subset); pages already stored are not read again. 409 when nothing failed or the document is still being processed.",
+    "operationId": "retry_failed_pages_api_v1_lawyer_cases__case_id__documents__document_id__retry_pages_post",
+    "parameters": [
+     {
+      "name": "document_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "description": "Document ID",
+       "title": "Document Id"
+      },
+      "description": "Document ID"
+     },
+     {
+      "name": "case_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "description": "Case ID",
+       "title": "Case Id"
+      },
+      "description": "Case ID"
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/RetryPagesRequest",
+        "description": "Pages to retry",
+        "default": {}
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DocumentResponse"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Unauthorized",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "properties": {
+          "type": {
+           "default": "about:blank",
+           "title": "Type",
+           "type": "string"
+          },
+          "title": {
+           "title": "Title",
+           "type": "string"
+          },
+          "status": {
+           "title": "Status",
+           "type": "integer"
+          },
+          "detail": {
+           "title": "Detail",
+           "type": "string"
+          },
+          "instance": {
+           "title": "Instance",
+           "type": "string"
+          },
+          "request_id": {
+           "title": "Request Id",
+           "type": "string"
+          }
+         },
+         "required": [
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "request_id"
+         ],
+         "title": "Problem",
+         "type": "object"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Forbidden",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "properties": {
+          "type": {
+           "default": "about:blank",
+           "title": "Type",
+           "type": "string"
+          },
+          "title": {
+           "title": "Title",
+           "type": "string"
+          },
+          "status": {
+           "title": "Status",
+           "type": "integer"
+          },
+          "detail": {
+           "title": "Detail",
+           "type": "string"
+          },
+          "instance": {
+           "title": "Instance",
+           "type": "string"
+          },
+          "request_id": {
+           "title": "Request Id",
+           "type": "string"
+          }
+         },
+         "required": [
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "request_id"
+         ],
+         "title": "Problem",
+         "type": "object"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Not Found",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "properties": {
+          "type": {
+           "default": "about:blank",
+           "title": "Type",
+           "type": "string"
+          },
+          "title": {
+           "title": "Title",
+           "type": "string"
+          },
+          "status": {
+           "title": "Status",
+           "type": "integer"
+          },
+          "detail": {
+           "title": "Detail",
+           "type": "string"
+          },
+          "instance": {
+           "title": "Instance",
+           "type": "string"
+          },
+          "request_id": {
+           "title": "Request Id",
+           "type": "string"
+          }
+         },
+         "required": [
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "request_id"
+         ],
+         "title": "Problem",
+         "type": "object"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "Conflict",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "properties": {
+          "type": {
+           "default": "about:blank",
+           "title": "Type",
+           "type": "string"
+          },
+          "title": {
+           "title": "Title",
+           "type": "string"
+          },
+          "status": {
+           "title": "Status",
+           "type": "integer"
+          },
+          "detail": {
+           "title": "Detail",
+           "type": "string"
+          },
+          "instance": {
+           "title": "Instance",
+           "type": "string"
+          },
+          "request_id": {
+           "title": "Request Id",
+           "type": "string"
+          }
+         },
+         "required": [
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "request_id"
+         ],
+         "title": "Problem",
+         "type": "object"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Unprocessable Entity",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "properties": {
+          "type": {
+           "default": "about:blank",
+           "title": "Type",
+           "type": "string"
+          },
+          "title": {
+           "title": "Title",
+           "type": "string"
+          },
+          "status": {
+           "title": "Status",
+           "type": "integer"
+          },
+          "detail": {
+           "title": "Detail",
+           "type": "string"
+          },
+          "instance": {
+           "title": "Instance",
+           "type": "string"
+          },
+          "request_id": {
+           "title": "Request Id",
+           "type": "string"
+          }
+         },
+         "required": [
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "request_id"
+         ],
+         "title": "Problem",
+         "type": "object"
         }
        }
       }
@@ -24324,6 +24746,36 @@
     ],
     "title": "CaseResponse"
    },
+   "CaseStorage": {
+    "properties": {
+     "case_id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Case Id"
+     },
+     "text_bytes": {
+      "type": "integer",
+      "title": "Text Bytes",
+      "description": "Size of the extracted page text stored for the case"
+     },
+     "pages": {
+      "type": "integer",
+      "title": "Pages"
+     },
+     "documents": {
+      "type": "integer",
+      "title": "Documents"
+     }
+    },
+    "type": "object",
+    "required": [
+     "case_id",
+     "text_bytes",
+     "pages",
+     "documents"
+    ],
+    "title": "CaseStorage"
+   },
    "CitationOut": {
     "properties": {
      "chunk_id": {
@@ -25212,11 +25664,55 @@
       "enum": [
        "none",
        "running",
+       "paused_quota",
        "done",
+       "partial",
        "outdated"
       ],
       "title": "State",
-      "description": "done: extracted for the current page versions; outdated: the document has a newer version (OCR correction) since the last extraction"
+      "description": "running: in progress (see chunks_done/chunks_total); done: extracted for the current page versions; paused_quota: the AI limit was reached, progress is kept and the extraction resumes by itself at resume_at; partial: some chunks failed (re-extract to retry); outdated: the document has a newer version (OCR correction) since the last extraction"
+     },
+     "chunks_done": {
+      "type": "integer",
+      "title": "Chunks Done",
+      "default": 0
+     },
+     "chunks_total": {
+      "type": "integer",
+      "title": "Chunks Total",
+      "default": 0
+     },
+     "failed_chunks": {
+      "items": {
+       "type": "integer"
+      },
+      "type": "array",
+      "title": "Failed Chunks"
+     },
+     "pages_done": {
+      "type": "integer",
+      "title": "Pages Done",
+      "description": "Pages already read by the extraction",
+      "default": 0
+     },
+     "pages_total": {
+      "type": "integer",
+      "title": "Pages Total",
+      "description": "Pages the extraction will read",
+      "default": 0
+     },
+     "resume_at": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date-time"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Resume At",
+      "description": "When a paused extraction is retried"
      },
      "extracted_at": {
       "anyOf": [
@@ -25436,6 +25932,44 @@
        }
       ],
       "title": "Processed At"
+     },
+     "pages_total": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Pages Total",
+      "description": "Pages to process (progress denominator)"
+     },
+     "pages_done": {
+      "type": "integer",
+      "title": "Pages Done",
+      "description": "Pages finished or failed so far (progress numerator)",
+      "default": 0
+     },
+     "failed_pages": {
+      "items": {
+       "type": "integer"
+      },
+      "type": "array",
+      "title": "Failed Pages",
+      "description": "Pages that could not be read; retry them without redoing the rest"
+     },
+     "eta_seconds": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Eta Seconds",
+      "description": "Estimated seconds until the document is read, from this document's measured speed; null until the first page is done"
      }
     },
     "type": "object",
@@ -25554,10 +26088,14 @@
      "status": {
       "type": "string",
       "enum": [
+       "running",
+       "paused_quota",
        "succeeded",
+       "partial",
        "extraction_failed"
       ],
-      "title": "Status"
+      "title": "Status",
+      "description": "running: the worker is still reading the document (poll GET /facts/by-document); partial: some chunks failed, the rest were stored"
      },
      "provider": {
       "type": "string",
@@ -28678,6 +29216,29 @@
     ],
     "title": "RetrievedSource"
    },
+   "RetryPagesRequest": {
+    "properties": {
+     "pages": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "integer"
+        },
+        "type": "array",
+        "maxItems": 500
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Pages",
+      "description": "Failed pages to retry; omit to retry all failed pages"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "title": "RetryPagesRequest"
+   },
    "SharedDocumentCreate": {
     "properties": {
      "document_id": {
@@ -28745,6 +29306,57 @@
      "revoked_at"
     ],
     "title": "SharedDocumentOut"
+   },
+   "StorageResponse": {
+    "properties": {
+     "database_bytes": {
+      "type": "integer",
+      "title": "Database Bytes",
+      "description": "Total database size now"
+     },
+     "limit_bytes": {
+      "type": "integer",
+      "title": "Limit Bytes",
+      "description": "Configured limit (DB_SIZE_LIMIT_MB; Neon free plan is 512 MB)"
+     },
+     "usage_ratio": {
+      "type": "number",
+      "title": "Usage Ratio",
+      "description": "database_bytes / limit_bytes"
+     },
+     "warning": {
+      "type": "boolean",
+      "title": "Warning",
+      "description": "True when usage passed DB_SIZE_WARN_RATIO (default 0.8)"
+     },
+     "total_text_bytes": {
+      "type": "integer",
+      "title": "Total Text Bytes"
+     },
+     "total_pages": {
+      "type": "integer",
+      "title": "Total Pages"
+     },
+     "cases": {
+      "items": {
+       "$ref": "#/components/schemas/CaseStorage"
+      },
+      "type": "array",
+      "title": "Cases",
+      "description": "The cases holding the most text, largest first (`limit`, default 50)"
+     }
+    },
+    "type": "object",
+    "required": [
+     "database_bytes",
+     "limit_bytes",
+     "usage_ratio",
+     "warning",
+     "total_text_bytes",
+     "total_pages",
+     "cases"
+    ],
+    "title": "StorageResponse"
    },
    "StrategyComparison": {
     "properties": {

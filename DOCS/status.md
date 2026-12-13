@@ -609,3 +609,16 @@ Tests: `tests/test_photo_rate_limits.py`.
 - Added a clickable/avatar dropdown fix, URL-backed matter tabs, a searchable bilingual new-case type field, and a shared settings/profile implementation.
 - Added live matter client-count badges from the case-members API. Client-to-matter counts still need a backend field because `ClientResponse` exposes no `case_count`; `toClient` currently has no reliable client-ID-to-matter mapping in the real API response.
 - Verification: `npm test` (13 passed), `npm run lint`, `npm run build`, and `npm audit --omit=dev` (0 vulnerabilities).
+
+## Large documents (2026-12-14, branch `feat/large-documents`)
+
+Migrations `0032_large_documents` and `0033_huge_documents` (run `0030`, `0031`, `0032`, `0033` on Neon, in order, before deploying).
+
+- **Limits** (env): `MAX_UPLOAD_MB` (default 100, max 100), `MAX_PDF_PAGES` (1000), `MAX_DOCUMENTS_PER_CASE` (100), `MAX_CASE_PAGES` (10000). Upload body limit is 100 MB only for the upload route and only when a session cookie is present; everything else and anonymous requests keep 2 MB.
+- **Upload**: streamed to a temp file while hashing (sha256), validated in order (declared size, running byte count, page count from the PDF header), per-case document/page limits checked under a per-case advisory lock in the same transaction as the insert, then streamed to object storage (`fput_object`). Returns 201 with status `queued`.
+- **Processing**: in-process asyncio worker (`app/jobs.py`), state in `documents` / `fact_extractions`, claimed with SECURITY DEFINER `app.claim_next_*` (SKIP LOCKED + heartbeat lease), resumes at the last finished page or chunk. Pages are read one at a time from a temp file; text-layer pages skip OCR. Progress `pages_done/pages_total`, `failed_pages` with a retry endpoint, `eta_seconds` from a measured moving average (`documents.page_seconds`).
+- **Fact extraction**: chunks of up to 10 pages (and a character budget), page numbers kept, merged with the existing duplicate index, paced (`EXTRACTION_CHUNK_DELAY_SECONDS`). HTTP 429 from the provider chain pauses the job (`paused_quota`, `QUOTA_PAUSE_MINUTES`) and the worker resumes it by itself; never fails it. Some failed chunks give `partial`.
+- **Storage guard**: `GET /api/v1/admin/storage` (admin role only; `app.storage_stats()`), and the worker logs `storage.database_near_limit` past `DB_SIZE_WARN_RATIO` (0.8) of `DB_SIZE_LIMIT_MB` (512).
+- **Memory** (`scripts/measure_ocr_memory.py`): 1,000 scanned pages, 200 dpi: Python process peak 150 MB + Tesseract child 55 MB = about 205 MB; growth from quarter to end 1.5 MB. 100 dense scanned pages: 172 + 62 MB. Excludes the rest of the app and the embedding model.
+- Not done / caveats: the Next.js upload proxy still buffers the file in the frontend server; a request with an invalid `lc_session` cookie can still send up to 100 MB before authentication refuses it; the admin endpoint has no rate limit yet.
+- Tests: `tests/test_large_documents.py`, `tests/test_huge_documents.py`.

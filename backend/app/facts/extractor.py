@@ -66,12 +66,14 @@ def build_user_prompt(pages: list[PageInput]) -> str:
     return "Extract facts from these pages.\n\n" + "\n\n".join(blocks)
 
 
-def batch_pages(pages: list[PageInput], max_chars: int = MAX_BATCH_CHARS) -> list[list[PageInput]]:
+def batch_pages(pages: list[PageInput], max_chars: int = MAX_BATCH_CHARS,
+                max_pages: int | None = None) -> list[list[PageInput]]:
+    """Chunks of consecutive pages: at most max_chars of text and (optionally) max_pages pages."""
     batches: list[list[PageInput]] = []
     current: list[PageInput] = []
     size = 0
     for page in pages:
-        if current and size + len(page.text) > max_chars:
+        if current and (size + len(page.text) > max_chars or (max_pages and len(current) >= max_pages)):
             batches.append(current)
             current, size = [], 0
         current.append(page)
@@ -79,6 +81,17 @@ def batch_pages(pages: list[PageInput], max_chars: int = MAX_BATCH_CHARS) -> lis
     if current:
         batches.append(current)
     return batches
+
+
+class QuotaExhausted(Exception):
+    """Every provider in the chain refused with a rate/quota error (HTTP 429): wait, do not fail."""
+
+
+def is_quota_error(error: BaseException) -> bool:
+    import httpx
+
+    return isinstance(error, QuotaExhausted) or (
+        isinstance(error, httpx.HTTPStatusError) and error.response.status_code == 429)
 
 
 class LLMFactExtractor:

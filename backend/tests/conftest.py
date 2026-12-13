@@ -130,6 +130,10 @@ def api_client(local_app_user_database_url: str):
             # Tests never call external providers, whatever backend/.env says.
             llm_provider="mock",
             llm_approved_providers="mock",
+            # Jobs run inside the request so tests see finished results; background tests opt in.
+            process_documents_inline=True,
+            worker_enabled=False,
+            extraction_chunk_delay_seconds=0,
         )
     )
     client = TestClient(

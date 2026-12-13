@@ -120,7 +120,9 @@ class ExtractionRequest(BaseModel):
 
 class ExtractionResponse(BaseModel):
     run_id: UUID
-    status: Literal["succeeded", "extraction_failed"]
+    status: Literal["running", "paused_quota", "succeeded", "partial", "extraction_failed"] = Field(
+        description="running: the worker is still reading the document (poll GET /facts/by-document); "
+                    "partial: some chunks failed, the rest were stored")
     provider: str
     model: str | None
     attempts: int
@@ -191,9 +193,17 @@ class FactCounts(BaseModel):
 
 
 class DocumentExtractionInfo(BaseModel):
-    state: Literal["none", "running", "done", "outdated"] = Field(
-        description="done: extracted for the current page versions; outdated: the document has a newer "
-                    "version (OCR correction) since the last extraction")
+    state: Literal["none", "running", "paused_quota", "done", "partial", "outdated"] = Field(
+        description="running: in progress (see chunks_done/chunks_total); done: extracted for the current "
+                    "page versions; paused_quota: the AI limit was reached, progress is kept and the extraction "
+                    "resumes by itself at resume_at; partial: some chunks failed (re-extract to retry); outdated: the "
+                    "document has a newer version (OCR correction) since the last extraction")
+    chunks_done: int = 0
+    chunks_total: int = 0
+    failed_chunks: list[int] = Field(default_factory=list)
+    pages_done: int = Field(default=0, description="Pages already read by the extraction")
+    pages_total: int = Field(default=0, description="Pages the extraction will read")
+    resume_at: datetime | None = Field(default=None, description="When a paused extraction is retried")
     extracted_at: datetime | None
     provider: str | None
     model: str | None

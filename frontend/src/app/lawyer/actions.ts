@@ -17,6 +17,7 @@ import {
   editMatter,
   extractFacts,
   getDocumentStatus,
+  retryDocumentPages,
   getHearingSummary,
   getLawyerProfileDetail,
   linkClientToCase,
@@ -34,6 +35,7 @@ import {
   type CaseDocument,
   type ClaimType,
   type CreateClientState,
+  type DocumentProgress,
   type DocumentStatus,
   type FactCategory,
   type MatterStatus,
@@ -265,11 +267,22 @@ export async function refreshDocumentStatusAction(
   caseId: string,
   documentId: string,
   demoStatus: DocumentStatus,
-): Promise<DocumentStatus | null> {
+): Promise<DocumentProgress | null> {
   const session = await getSession();
   if (!session || session.role !== "lawyer") return null;
 
   return getDocumentStatus(caseId, documentId, demoStatus);
+}
+
+/** Retry only the pages that failed; the rest of the document is not read again. */
+export async function retryDocumentPagesAction(
+  caseId: string,
+  documentId: string,
+): Promise<DocumentProgress | null> {
+  const session = await getSession();
+  if (!session || session.role !== "lawyer") return null;
+
+  return retryDocumentPages(caseId, documentId);
 }
 
 // ---------- case intelligence (facts, analysis, strategy, hearing updates) ----------
@@ -364,6 +377,7 @@ export async function rejectFactAction(formData: FormData) {
 async function withSummary(result: ActionResult, key: "extractedSummary" | "confirmedSummary") {
   if (result.status !== "ok" || !result.detail) return result;
   const copy = dictionaries[await getLanguage()].caseDetail.ai.byDocument;
+  if (result.detail === "running") return { status: "ok", detail: copy.extractStarted } as const;
   const [first, second] = result.detail.split(":");
   const text =
     key === "extractedSummary"

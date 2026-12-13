@@ -74,7 +74,8 @@ def state(settings, user_id, document_id):
 
 def backdate(settings, user_id, document_id, minutes: int):
     sql_as(settings.database_url, user_id,
-           "UPDATE public.documents SET processing_started_at = now() - make_interval(mins => :m) "
+           "UPDATE public.documents SET processing_started_at = now() - make_interval(mins => :m), "
+           "processing_heartbeat_at = now() - make_interval(mins => :m) "
            "WHERE id = :d RETURNING id", m=minutes, d=document_id)
 
 

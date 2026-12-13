@@ -3,7 +3,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Body, HTTPException, Path, Query, Request, status
 
-from app.ai.llm import LLMNotConfigured, mock_allowed, resolve_chain
+from app.ai.llm import LLMNotConfigured
 from app.auth.dependencies import require_same_origin, LawyerDep, SessionFactoryDep, UserSessionDep, request_ip
 from app.auth.repository import write_audit_event
 from app.cases.dependencies import CaseAccessDep, CaseAccessShortDep, require_case_permission
@@ -12,7 +12,7 @@ from app.documents import repository as docs
 from app.errors import problem_responses
 from app.facts import repository as repo
 from app.facts import service
-from app.facts.extractor import FallbackFactExtractor, LLMFactExtractor, MockFactExtractor
+from app.facts.factory import build_extractor
 from app.facts.schemas import (
     BulkConfirmResponse,
     ConfirmedFactSet,
@@ -94,29 +94,24 @@ async def extract_facts(
 ) -> ExtractionResponse:
     require_case_permission(access, "can_run_ai")
     try:
-        llm = resolve_chain(request.app.state.settings, getattr(request.app.state, "llm_transport", None))
+        extractor = build_extractor(request.app)
     except LLMNotConfigured as error:
         raise HTTPException(status_code=503, detail=f"NOT_CONFIGURED: {error}") from error
     settings = request.app.state.settings
-    if llm is None:
-        default_extractor = MockFactExtractor()
-    elif mock_allowed(settings):
-        default_extractor = FallbackFactExtractor(LLMFactExtractor(llm), MockFactExtractor())
-    else:
-        default_extractor = LLMFactExtractor(llm)
-    extractor = getattr(request.app.state, "fact_extractor", None) or default_extractor
     async with user_transaction(session_factory, user.id) as session:
         organization_id = await _open_case(session, access.case_id)
     try:
         result = await service.run_extraction(
             session_factory, case_id=access.case_id, organization_id=organization_id, user_id=user.id,
-            document_ids=payload.document_ids, extractor=extractor,
-            replace_drafts=payload.replace_drafts,
+            document_ids=payload.document_ids, extractor=extractor, replace_drafts=payload.replace_drafts,
+            inline=settings.process_documents_inline, chunk_pages=settings.extraction_chunk_pages,
+            chunk_delay=settings.extraction_chunk_delay_seconds, quota_minutes=settings.quota_pause_minutes,
+            wake=getattr(request.app.state, "job_wakeup", None),
         )
     except service.FactError as error:
         raise HTTPException(status_code=error.status_code, detail=error.detail) from error
     async with user_transaction(session_factory, user.id) as session:
-        facts = await repo.facts_for_run(session, result.run_id)
+        facts = await repo.facts_for_runs(session, result.run_ids)
     return ExtractionResponse(
         run_id=result.run_id, status=result.status, provider=extractor.provider, model=extractor.model,
         attempts=result.attempts, pages_read=result.pages_read, facts_created=len(result.fact_ids),
