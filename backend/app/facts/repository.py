@@ -14,6 +14,8 @@ FACT_FIELDS = """
     f.review_note, f.reviewed_by, f.reviewed_at, f.extraction_run_id, f.created_by, f.created_at,
     (f.is_current AND f.review_status <> 'lawyer_rejected'
      AND (f.statement_type = 'lawyer_entered' OR f.review_status = 'lawyer_reviewed')) AS usable_in_analysis,
+    EXISTS (SELECT 1 FROM public.case_fact_sources ds JOIN public.documents dd ON dd.id = ds.document_id
+            WHERE ds.fact_id = f.id AND dd.deleted_at IS NOT NULL) AS source_document_deleted,
     (f.review_status = 'draft' AND EXISTS (
        SELECT 1 FROM public.fact_extractions fe
        WHERE fe.run_id = f.extraction_run_id AND fe.status IN ('cancelling','cancelled'))) AS from_cancelled_extraction
@@ -381,9 +383,14 @@ async def case_documents(session: AsyncSession, case_id: UUID) -> list[dict]:
     rows = await session.execute(
         text(
             """
-            SELECT id, title, original_filename, uploaded_at, page_count, processing_status, processed_at
+            SELECT id, title, original_filename, uploaded_at, page_count, processing_status, processed_at,
+                   (deleted_at IS NOT NULL OR processing_status = 'deleted') AS deleted
             FROM public.documents
-            WHERE case_id = :c AND processing_status <> 'deleted'
+            WHERE case_id = :c
+              AND (processing_status <> 'deleted' OR EXISTS (
+                     -- a deleted document stays visible only while its (confirmed) facts do
+                     SELECT 1 FROM public.case_fact_sources s JOIN public.case_facts f ON f.id = s.fact_id
+                     WHERE s.document_id = documents.id AND f.is_current AND f.review_status <> 'lawyer_rejected'))
             ORDER BY uploaded_at, id
             """
         ),

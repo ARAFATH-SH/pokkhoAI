@@ -346,6 +346,11 @@ export function FactsByDocumentView({
               <span className="text-[12px] font-bold text-[color:var(--color-ink)]">
                 {document.title || document.filename}
               </span>
+              {document.deleted ? (
+                <span className="ml-2 rounded-full bg-[#f6e7e4] px-2 py-0.5 text-[8px] font-bold text-[#a33a2a]">
+                  {copy.documentDeleted}
+                </span>
+              ) : null}
               <span className="ml-2 count-chip">{numberFor(language, group.counts.total)}</span>
               <span className="mt-1 block text-[9px] text-[color:var(--color-muted)]">
                 {[

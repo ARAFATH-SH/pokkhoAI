@@ -16,6 +16,7 @@ import {
   createMatter,
   editMatter,
   cancelDocumentWork,
+  deleteDocument,
   extractFacts,
   resumeDocumentWork,
   getDocumentStatus,
@@ -410,6 +411,15 @@ export async function resumeExtractionAction(formData: FormData) {
   await requireLawyer();
   const caseId = field(formData, "caseId");
   finish(caseId, "facts", await resumeDocumentWork(caseId, field(formData, "documentId")));
+}
+
+/** Delete a document from the documents list. */
+export async function deleteDocumentAction(caseId: string, documentId: string): Promise<ActionResult | null> {
+  const session = await getSession();
+  if (!session || session.role !== "lawyer") return null;
+  const result = await deleteDocument(caseId, documentId);
+  if (result.status === "ok") revalidatePath(`/lawyer/matters/${encodeURIComponent(caseId)}`);
+  return result;
 }
 
 /** Cancel / resume the OCR of a document from the documents list (returns the new status). */

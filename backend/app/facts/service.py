@@ -287,6 +287,8 @@ async def execute_extraction(
                 planned.append({"fact": fact, "source_check": source_check, "sources": checked,
                                 "origin": origin_used})
         async with user_transaction(session_factory, user_id) as session:
+            if planned and await docs.document_status(session, document_id) == "deleted":
+                planned, skipped = [], 0  # the document was deleted while this chunk was read: store nothing
             for item in planned:
                 fact = item["fact"]
                 fact_id = await repo.insert_fact(session, {
@@ -581,7 +583,7 @@ async def facts_by_document(session: AsyncSession, case_id: UUID) -> dict:
         doc_facts = sorted(by_doc[doc["id"]], key=lambda f: _position(f, doc["id"]))
         groups.append({
             "document": {**{k: doc[k] for k in ("id", "title", "uploaded_at", "page_count", "processing_status")},
-                         "filename": doc["original_filename"], "ready": doc["id"] in hashes},
+                         "filename": doc["original_filename"], "ready": doc["id"] in hashes, "deleted": doc["deleted"]},
             "extraction": _extraction_info(extractions.get(doc["id"]), hashes.get(doc["id"])),
             "counts": _counts(doc_facts),
             "facts": doc_facts,

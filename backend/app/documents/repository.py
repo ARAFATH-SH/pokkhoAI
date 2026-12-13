@@ -26,7 +26,7 @@ async def case_status(session: AsyncSession, case_id: UUID) -> tuple[str, UUID] 
 
 async def find_by_sha(session: AsyncSession, case_id: UUID, sha256: bytes) -> UUID | None:
     return await session.scalar(
-        text("SELECT id FROM public.documents WHERE case_id = :c AND sha256 = :s"),
+        text("SELECT id FROM public.documents WHERE case_id = :c AND sha256 = :s AND deleted_at IS NULL"),
         {"c": case_id, "s": sha256},
     )
 
@@ -59,7 +59,8 @@ async def get_document(session: AsyncSession, case_id: UUID, document_id: UUID) 
 
 async def list_documents(session: AsyncSession, case_id: UUID) -> list[dict]:
     rows = await session.execute(
-        text(f"SELECT {DOCUMENT_FIELDS} FROM public.documents d WHERE d.case_id = :c ORDER BY d.uploaded_at, d.id"),
+        text(f"SELECT {DOCUMENT_FIELDS} FROM public.documents d WHERE d.case_id = :c AND d.deleted_at IS NULL "
+             "AND d.processing_status <> 'deleted' ORDER BY d.uploaded_at, d.id"),
         {"c": case_id},
     )
     return [dict(r) for r in rows.mappings()]
@@ -74,6 +75,28 @@ async def set_processing_state(session: AsyncSession, document_id: UUID, **field
     await session.execute(
         text(f"UPDATE public.documents SET {assignments} WHERE id = :id"), {"id": document_id, **fields}
     )
+
+
+async def soft_delete_document(session: AsyncSession, document_id: UUID, user_id: UUID) -> None:
+    await session.execute(
+        text("UPDATE public.documents SET processing_status = 'deleted', deleted_at = now(), deleted_by = :u "
+             "WHERE id = :id AND deleted_at IS NULL"), {"u": user_id, "id": document_id})
+
+
+async def revoke_client_shares(session: AsyncSession, case_id: UUID, document_id: UUID) -> int:
+    result = await session.execute(
+        text("UPDATE public.client_shared_documents SET revoked_at = now() "
+             "WHERE case_id = :c AND document_id = :d AND revoked_at IS NULL"), {"c": case_id, "d": document_id})
+    return result.rowcount
+
+
+async def mark_storage_deleted(session: AsyncSession, document_id: UUID) -> None:
+    await session.execute(text("SELECT app.mark_storage_deleted(:id)"), {"id": document_id})
+
+
+async def pending_storage_deletions(session: AsyncSession, limit: int) -> list[dict]:
+    rows = await session.execute(text("SELECT id, storage_key FROM app.pending_storage_deletions(:n)"), {"n": limit})
+    return [dict(r) for r in rows.mappings()]
 
 
 async def lock_document(session: AsyncSession, case_id: UUID, document_id: UUID) -> dict | None:

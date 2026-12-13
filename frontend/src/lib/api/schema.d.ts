@@ -1138,7 +1138,11 @@ export interface paths {
         get: operations["get_case_document_api_v1_lawyer_cases__case_id__documents__document_id__get"];
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * Delete a case document
+         * @description Soft delete for any status (needs `can_upload` or the lead lawyer; audit-logged). A running extraction or OCR is cancelled first. The document disappears from lists and its stored file is removed (retried by the worker if storage is down). Unconfirmed AI drafts that cite only this document are rejected with the note "source document deleted"; confirmed facts stay and are reported with `source_document_deleted`, so earlier analyses remain explainable. Client shares are revoked at once. The same file may be uploaded again. 404 for a document of another case; 409 on a closed case.
+         */
+        delete: operations["delete_case_document_api_v1_lawyer_cases__case_id__documents__document_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -2937,6 +2941,12 @@ export interface components {
              * @description Has processed page text, so it can be extracted
              */
             ready: boolean;
+            /**
+             * Deleted
+             * @description Deleted document kept visible only for its confirmed facts
+             * @default false
+             */
+            deleted: boolean;
         };
         /**
          * FactEditRequest
@@ -3032,6 +3042,12 @@ export interface components {
              * @description lawyer_entered or lawyer-confirmed, current, not rejected
              */
             usable_in_analysis: boolean;
+            /**
+             * Source Document Deleted
+             * @description A source document was deleted; the fact is kept so past analyses stay explainable
+             * @default false
+             */
+            source_document_deleted: boolean;
             /**
              * From Cancelled Extraction
              * @description A draft found by an extraction that was cancelled; kept for review
@@ -13685,6 +13701,163 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_case_document_api_v1_lawyer_cases__case_id__documents__document_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Document ID */
+                document_id: string;
+                /** @description Case ID */
+                case_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                    };
                 };
             };
         };

@@ -125,7 +125,10 @@ async def process_document(
                     if page_no in stored or page_no in failed:
                         continue
                     async with user_transaction(session_factory, acting_user_id) as session:
-                        stop = await repo.document_status(session, document_id) == "cancelling"
+                        current = await repo.document_status(session, document_id)
+                        if current == "deleted":  # deleted while reading: stop, leave it deleted
+                            return ProcessResult(document_id, "deleted", total)
+                        stop = current == "cancelling"
                         if stop:  # asked to stop: the page that began was stored whole, this one never starts
                             await repo.set_processing_state(session, document_id, processing_status="cancelled",
                                                             processing_heartbeat_at=datetime.now(UTC))
@@ -182,6 +185,9 @@ async def _audit_cancelled(session, user_id: UUID, case_id: UUID, document_id: U
 
 async def _finish(session_factory, acting_user_id, case_id, document, total, failed: list[int]) -> ProcessResult:
     document_id = document["id"]
+    async with user_transaction(session_factory, acting_user_id) as session:
+        if await repo.document_status(session, document_id) == "deleted":  # never revive a deleted document
+            return ProcessResult(document_id, "deleted", total)
     async with user_transaction(session_factory, acting_user_id) as session:
         stats = await repo.page_stats(session, document_id)
         if stats["pages"] == 0:

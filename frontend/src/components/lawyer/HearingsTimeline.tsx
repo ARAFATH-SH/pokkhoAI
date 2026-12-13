@@ -38,6 +38,7 @@ export function HearingsTimeline({
   onRetry,
   onCancel,
   onResume,
+  onDelete,
   reassessments,
   demo,
 }: {
@@ -53,6 +54,7 @@ export function HearingsTimeline({
   onRetry: (document: CaseDocument) => void;
   onCancel?: (document: CaseDocument) => void;
   onResume?: (document: CaseDocument) => void;
+  onDelete?: (document: CaseDocument) => void;
   reassessments: Reassessment[];
   demo: boolean;
 }) {
@@ -229,6 +231,7 @@ export function HearingsTimeline({
                       onRetry={onRetry}
                       onCancel={onCancel}
                       onResume={onResume}
+                      onDelete={onDelete}
                       share={locked || demo ? undefined : { caseId, tab: "hearings" }}
                     />
                     {!locked ? (

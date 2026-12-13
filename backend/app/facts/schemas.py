@@ -99,6 +99,8 @@ class FactOut(BaseModel):
     created_by: UUID
     created_at: datetime
     usable_in_analysis: bool = Field(description="lawyer_entered or lawyer-confirmed, current, not rejected")
+    source_document_deleted: bool = Field(
+        default=False, description="A source document was deleted; the fact is kept so past analyses stay explainable")
     from_cancelled_extraction: bool = Field(
         default=False, description="A draft found by an extraction that was cancelled; kept for review")
     sources: list[FactSourceOut]
@@ -222,6 +224,7 @@ class FactDocumentInfo(BaseModel):
     page_count: int | None
     processing_status: str
     ready: bool = Field(description="Has processed page text, so it can be extracted")
+    deleted: bool = Field(default=False, description="Deleted document kept visible only for its confirmed facts")
 
 
 class DocumentFactGroup(BaseModel):

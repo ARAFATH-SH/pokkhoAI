@@ -518,6 +518,26 @@ export async function retryDocumentPages(
   );
 }
 
+/** Delete a document (soft): hides it, cancels its jobs, rejects its drafts, keeps confirmed facts. */
+export async function deleteDocument(caseId: string, documentId: string): Promise<ActionResult> {
+  return withDemoFallback<ActionResult>(
+    async () => {
+      try {
+        await backend(caseUrl(caseId, `/documents/${encodeURIComponent(documentId)}`), { method: "DELETE" });
+        return { status: "ok" };
+      } catch (error) {
+        if (error instanceof BackendError) {
+          return error.status === 503
+            ? { status: "NOT_CONFIGURED" }
+            : { status: "error", message: error.detail };
+        }
+        throw error;
+      }
+    },
+    () => ({ status: "NOT_CONFIGURED" }),
+  );
+}
+
 /** Stop a document's running extraction and/or OCR; finished chunks and pages are kept. */
 export async function cancelDocumentWork(caseId: string, documentId: string): Promise<ActionResult> {
   return documentWorkCall(caseId, documentId, "cancel");
@@ -566,6 +586,7 @@ function toFact(row: Api["FactOut"]): CaseFact {
     aiMock: row.origin === "ai_mock",
     usableInAnalysis: row.usable_in_analysis,
     fromCancelledExtraction: row.from_cancelled_extraction ?? false,
+    sourceDocumentDeleted: row.source_document_deleted ?? false,
     sources: row.sources.map((source) => ({
       documentId: source.document_id,
       page: source.page_no,
@@ -589,6 +610,7 @@ function toFactGroups(row: Api["FactsByDocument"]): FactsByDocument {
         uploadedAt: group.document.uploaded_at,
         pageCount: group.document.page_count,
         ready: group.document.ready,
+        deleted: group.document.deleted ?? false,
       },
       extraction: {
         state: group.extraction.state,

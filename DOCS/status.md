@@ -632,3 +632,13 @@ Migration `0035_cancel_extraction` (after `0034_processing_error_detail`).
 - Facts from a cancelled extraction stay drafts, flagged `from_cancelled_extraction`.
 - UI: Cancel (with confirm, bn/en) beside the progress bar, status labels, Resume / Restart; OCR cancel and Resume in the documents list. There is no document delete endpoint yet.
 - Tests: `backend/tests/test_cancel_extraction.py`.
+
+## Document delete (branch `feat/cancel-extraction`)
+
+Migration `0036_document_delete` (after `0035_cancel_extraction`).
+
+- `DELETE /api/v1/lawyer/cases/{id}/documents/{doc}` (`can_upload` or lead lawyer, same-origin, audited `document.deleted`): soft delete for any status (`deleted_at`, `deleted_by`, status `deleted`); a running extraction/OCR is cancelled first; hidden from lists; the stored file is removed (the worker retries failed removals via `app.pending_storage_deletions`); client shares are revoked, so the client portal and downloads stop at once.
+- Unconfirmed AI drafts that cite only that document are rejected with the note "source document deleted". Confirmed facts stay, returned with `source_document_deleted: true`; page versions and analyses are untouched. `(case_id, sha256)` is now a partial unique index over live documents, so the same file can be uploaded again.
+- Also fixes `POST /cases/{id}/members` (500 "permission denied for table case_members": the upsert updates `role` and `granted_by`, which `app_user` could not update); the same migration grants them.
+- UI: Delete with confirm dialog (bn/en) in the documents list; facts of a deleted document show "Source document deleted".
+- Tests: `backend/tests/test_document_delete_and_team.py` (real second lawyer, delete, client portal, storage retry).

@@ -317,6 +317,8 @@ export type CaseFact = {
   usableInAnalysis: boolean;
   /** A draft found by an extraction that was cancelled; kept for review. */
   fromCancelledExtraction: boolean;
+  /** A source document was deleted; the fact is kept so past analyses stay explainable. */
+  sourceDocumentDeleted: boolean;
   sources: FactSource[];
 };
 
@@ -358,6 +360,8 @@ export type FactGroup = {
     uploadedAt: string;
     pageCount: number | null;
     ready: boolean;
+    /** Deleted document, still listed because confirmed facts cite it. */
+    deleted: boolean;
   };
   extraction: DocumentExtraction;
   counts: FactCounts;

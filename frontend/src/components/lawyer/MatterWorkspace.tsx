@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   cancelDocumentProcessingAction,
+  deleteDocumentAction,
   refreshDocumentStatusAction,
   resumeDocumentProcessingAction,
   retryDocumentPagesAction,
@@ -179,6 +180,16 @@ export function MatterWorkspace({
     );
   }
 
+  async function handleDelete(document: CaseDocument) {
+    const result = await deleteDocumentAction(caseId, document.id);
+    if (result?.status === "ok") {
+      setCaseDocuments((items) => items.filter((item) => item.id !== document.id));
+      router.refresh(); // facts of the document are rejected or marked: reload them
+    } else {
+      setUploadErrors((previous) => ({ ...previous, [document.hearingId]: copy.deleteFailed }));
+    }
+  }
+
   async function handleCancel(document: CaseDocument) {
     setCaseDocuments((items) =>
       items.map((item) => (item.id === document.id ? { ...item, status: "cancelling" } : item)),
@@ -304,6 +315,7 @@ export function MatterWorkspace({
           onRetry={handleRetry}
           onCancel={locked || demo ? undefined : handleCancel}
           onResume={locked || demo ? undefined : handleResume}
+          onDelete={locked || demo ? undefined : handleDelete}
           reassessments={intelligence.reassessments}
           demo={demo}
         />
@@ -369,6 +381,7 @@ export function MatterWorkspace({
                     onRetry={handleRetry}
                     onCancel={locked || demo ? undefined : handleCancel}
                     onResume={locked || demo ? undefined : handleResume}
+                    onDelete={locked || demo ? undefined : handleDelete}
                     share={locked || demo ? undefined : { caseId, tab: "documents" }}
                   />
 

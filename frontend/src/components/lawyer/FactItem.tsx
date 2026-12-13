@@ -119,6 +119,9 @@ export function FactItem({
         {fact.aiMock ? (
           <Pill tone="bg-[#f5efe1] text-[#806b43]">{copy.mockOrigin}</Pill>
         ) : null}
+        {fact.sourceDocumentDeleted ? (
+          <Pill tone="bg-[#f6e7e4] text-[#a33a2a]">{copy.sourceDeleted}</Pill>
+        ) : null}
         {fact.fromCancelledExtraction ? (
           <Pill tone="bg-[#f5efe1] text-[#806b43]">{copy.fromCancelled}</Pill>
         ) : null}
