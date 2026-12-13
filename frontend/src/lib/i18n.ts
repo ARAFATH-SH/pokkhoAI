@@ -282,7 +282,6 @@ const en = {
       linked: "The client can now see this case in their portal.",
       error: "The client could not be added. Only the lead lawyer of an open case can add clients.",
       noLogin: "This client has no portal login yet. Reset their password first.",
-      loadFailed: "The client list could not be loaded. Reload the page; the rest of this case is unaffected.",
     },
     ai: {
       tabs: { facts: "Facts", analysis: "Analysis" },
@@ -1048,7 +1047,6 @@ const bn: Dictionary = {
       linked: "মক্কেল এখন তাঁর পোর্টালে এই মামলাটি দেখতে পারবেন।",
       error: "মক্কেলকে যুক্ত করা যায়নি। শুধুমাত্র চলমান মামলার প্রধান আইনজীবী মক্কেল যুক্ত করতে পারেন।",
       noLogin: "এই মক্কেলের এখনো পোর্টাল লগইন নেই। প্রথমে পাসওয়ার্ড রিসেট করুন।",
-      loadFailed: "মক্কেলের তালিকা লোড করা যায়নি। পেজটি আবার লোড করুন; মামলার বাকি অংশ অক্ষত আছে।",
     },
     ai: {
       tabs: { facts: "তথ্য", analysis: "বিশ্লেষণ" },

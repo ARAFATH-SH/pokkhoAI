@@ -25,7 +25,6 @@ import {
   listCourts,
   listHearings,
   listLinkableClients,
-  type LinkableClient,
   type LinkClientResult,
   type Matter,
 } from "@/lib/api/lawyer";
@@ -97,14 +96,10 @@ export default async function LawyerMatterPage({
   if (!matter) notFound();
 
   const stages = stagesFor(matter, copy.caseDetail);
-  const [hearings, intelligence, linkable] = await Promise.all([
+  const [hearings, intelligence, linkableClients] = await Promise.all([
     listHearings(caseId),
     getCaseIntelligence(caseId),
-    // A failure here must not take down the whole matter page.
-    listLinkableClients().then(
-      (clients) => ({ clients, failed: false }),
-      () => ({ clients: [] as LinkableClient[], failed: true }),
-    ),
+    listLinkableClients(),
   ]);
   const linkResults: LinkClientResult[] = ["ok", "no_login", "error", "NOT_CONFIGURED"];
   const clientLinkResult = linkResults.find((value) => value === clientLink) ?? null;
@@ -251,8 +246,7 @@ export default async function LawyerMatterPage({
 
         <ClientAccessPanel
           caseId={matter.id}
-          clients={linkable.clients}
-          loadFailed={linkable.failed}
+          clients={linkableClients}
           locked={locked}
           result={clientLinkResult}
           copy={copy.caseDetail.clientAccess}

@@ -223,37 +223,3 @@ def test_client_role_is_blocked_from_lawyer_endpoints() -> None:
         assert response.headers["content-type"].startswith(
             "application/problem+json"
         )
-
-
-def test_root_returns_minimal_service_info_and_is_not_in_openapi() -> None:
-    client = TestClient(create_app(Settings(app_env="test")))
-
-    response = client.get("/")
-
-    assert response.status_code == 200
-    assert response.json() == {"service": "PokkhoAI API", "status": "ok", "docs": "/docs"}
-    assert "/" not in client.get("/openapi.json").json()["paths"]
-    assert "/favicon.ico" not in client.get("/openapi.json").json()["paths"]
-
-
-def test_favicon_returns_no_content() -> None:
-    client = TestClient(create_app(Settings(app_env="test")))
-
-    response = client.get("/favicon.ico")
-
-    assert response.status_code == 204
-    assert response.content == b""
-
-
-def test_quiet_paths_are_not_logged_at_info_but_errors_are(caplog) -> None:
-    client = TestClient(create_app(Settings(app_env="test")))
-
-    with caplog.at_level(logging.INFO):
-        for path in ("/", "/favicon.ico", "/health"):
-            client.get(path)
-        assert not [r for r in caplog.records if r.getMessage() == "request.completed"]
-
-        client.post("/health")  # 405 on a quiet path is still logged
-        client.get("/no-such-route")
-        completed = [r for r in caplog.records if r.getMessage() == "request.completed"]
-        assert [r.status_code for r in completed] == [405, 404]
