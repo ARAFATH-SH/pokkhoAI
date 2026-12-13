@@ -63,14 +63,14 @@ services:
         value: "true"
       - key: RERANKER_PROVIDER
         value: mock
-      - key: LLM_PROVIDER
-        value: gemini
       - key: LLM_APPROVED_PROVIDERS
-        value: gemini,groq,openrouter,mock
-      # Analysis/strategy/hearing/fact chain: on 429/503/timeout/invalid output the next provider is
-      # tried at once; providers without a key are skipped; the labelled mock comes last.
+        value: groq,openrouter,gemini
+      # Fact extraction / analysis / strategy / hearing / query-rewrite chain: on 429/503/timeout/invalid
+      # output the next provider is tried at once; providers without a key are skipped. There is no mock:
+      # when every provider fails nothing is saved and the user sees "AI providers are busy". The app
+      # refuses to start if "mock" appears in any LLM_* setting.
       - key: LLM_FALLBACK_CHAIN
-        value: gemini,gemini_fallback,groq,openrouter,mock
+        value: groq,openrouter,gemini,gemini_fallback
       - key: GEMINI_API_KEY
         sync: false               # analysis and search query rewriting (search still works without it)
       - key: GEMINI_MODEL

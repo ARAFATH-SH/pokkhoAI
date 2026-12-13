@@ -27,8 +27,16 @@ export async function POST(request: Request) {
     return NextResponse.json({ status: "error", message: "caseId" }, { status: 400 });
   }
 
+  // Optional filter: only facts from these documents/hearings (default: all confirmed facts).
+  const rawSelection = (payload as { selection?: { documentIds?: unknown; hearingIds?: unknown } }).selection;
+  const ids = (value: unknown): string[] =>
+    Array.isArray(value) ? value.filter((id): id is string => typeof id === "string" && id.length > 0) : [];
+
   try {
-    const result = await runAnalysis(caseId);
+    const result = await runAnalysis(caseId, {
+      documentIds: ids(rawSelection?.documentIds),
+      hearingIds: ids(rawSelection?.hearingIds),
+    });
     return NextResponse.json(result);
   } catch {
     return NextResponse.json({ status: "error", message: "unavailable" }, { status: 502 });

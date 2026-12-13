@@ -2,7 +2,8 @@
 
 confirmed facts (case_facts_for_analysis) -> per-fact queries -> hybrid
 retrieval with the incident-date filter -> abstain check -> element-by-element
-findings (model or mock) -> deterministic verification -> new immutable version.
+findings (model; AllProvidersFailed saves nothing) -> deterministic verification -> new immutable
+version, with the exact inputs recorded (app.case_analysis.provenance).
 """
 
 import asyncio
@@ -17,7 +18,7 @@ from uuid import UUID
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.ai.llm import StructuredLLM
+from app.ai.llm import LLMChain
 from app.ai.structured import generate_structured
 
 # Analysis's own LLM deadline; a hearing update then leaves strategy time of its own.
@@ -30,12 +31,23 @@ from app.case_analysis.analyzer import (
     FactInput,
     ProvisionInput,
     build_user_prompt,
-    mock_analysis,
+    clean_missing,
+)
+from app.case_analysis.provenance import (
+    CurrentState,
+    FactSelection,
+    current_state,
+    document_ids_of,
+    document_names,
+    facts_hash,
+    hearing_labels,
+    latest_hearing_basis,
+    outdated_reasons,
+    select_facts,
 )
 from app.case_analysis.schemas import AnalysisDraft
 from app.database import user_transaction
 from app.facts import repository as facts_repo
-from app.facts.service import fact_set_hash
 from app.rag.search.providers import QueryEmbedder, Reranker
 from app.rag.search.query_rewrite import QueryRewriter, get_query_rewriter, resolve_rewrites
 from app.rag.search.retrieval import KEYWORD_ONLY_WARNING, hybrid_search, rewritten_search
@@ -54,6 +66,12 @@ QUERIES_PER_FACT = 2
 HITS_PER_QUERY = 5
 
 
+NO_PROVISION_MISSING = (
+    "No approved statute provision matched the confirmed facts; add facts naming the act complained of, "
+    "the parties and the dates. / নিশ্চিত তথ্যের সাথে অনুমোদিত আইনের কোনো ধারা মেলেনি; অভিযুক্ত কাজ, পক্ষ ও তারিখ "
+    "সংক্রান্ত তথ্য যোগ করুন।")
+
+
 class AnalysisError(Exception):
     def __init__(self, status_code: int, detail: str):
         super().__init__(detail)
@@ -62,7 +80,7 @@ class AnalysisError(Exception):
 
 @dataclass
 class Thresholds:
-    min_similarity: float  # mock reranker: cosine similarity of the best hit
+    min_similarity: float  # cosine-only reranker: cosine similarity of the best hit
     min_rerank_score: float  # cross-encoder score when a real reranker runs
 
 
@@ -196,24 +214,29 @@ async def run_analysis(
     language: str | None,
     embedder: QueryEmbedder,
     reranker: Reranker,
-    llm: StructuredLLM | None,
-    allow_mock: bool,
+    llm: LLMChain,
     thresholds: Thresholds,
     trigger: str = "manual",
     trigger_ref_id: UUID | None = None,
     rewriter: QueryRewriter | None = None,
+    selection: FactSelection | None = None,
 ) -> UUID:
     async with user_transaction(session_factory, user_id) as session:
         organization_id = await session.scalar(text("SELECT organization_id FROM public.cases WHERE id = :c"),
                                                {"c": case_id})
-        rows = await facts_repo.facts_for_analysis(session, case_id)
+        all_rows = await facts_repo.facts_for_analysis(session, case_id)
+        rows = select_facts(all_rows, selection)
+        basis = await latest_hearing_basis(session, case_id, trigger_ref_id if trigger == "hearing_update" else None)
         previous = (await session.execute(
             text("SELECT id, version FROM public.case_analyses WHERE case_id = :c ORDER BY version DESC LIMIT 1"),
             {"c": case_id})).first()
-    if not rows:
+    if not all_rows:
         raise AnalysisError(409, "No confirmed facts: confirm or enter facts before running an analysis.")
+    if not rows:
+        raise AnalysisError(409, "No confirmed facts come from the selected documents or hearings.")
     facts = [FactInput(r["id"], r["statement"], r["category"], r["statement_type"], r["fact_status"]) for r in rows]
-    fact_hash = fact_set_hash(rows)
+    fact_hash = facts_hash(rows)
+    used_documents = document_ids_of(rows)
 
     async with user_transaction(session_factory, user_id) as session:
         rewrite_calls = [0]
@@ -248,20 +271,19 @@ async def run_analysis(
     findings: list[dict] = []
     missing: list[str] = []
     summary: dict = {}
-    origin, provider, model, attempts = ("ai_mock", "mock", None, 0) if llm is None else ("ai", llm.provider, llm.model, 0)
+    provider, model, attempts = "none", None, 0  # no model call unless a provision is found
 
     if not provisions:
         best = round(ranked[0]["score"], 4) if ranked else None
         abstain_reason = (f"insufficient_information: no retrieved provision reached the relevance threshold "
                           f"({'rerank' if using_reranker else 'similarity'} >= {threshold}; best {best}).")
-        uncovered = [f.statement for f in facts]
-        missing = [f"No applicable provision found in approved statutes for: {s[:200]}" for s in uncovered][:10]
+        missing = [NO_PROVISION_MISSING]
     else:
         generated = await generate_structured(
             llm, AnalysisDraft, SYSTEM_PROMPT, build_user_prompt(facts, provisions),
-            lambda: mock_analysis(facts, provisions), allow_mock, budget_seconds=ANALYSIS_BUDGET_SECONDS,
+            budget_seconds=ANALYSIS_BUDGET_SECONDS,
         )
-        origin, provider, model, attempts = generated.origin, generated.provider, generated.model, generated.attempts
+        provider, model, attempts = generated.provider, generated.model, generated.attempts
         warnings.extend(generated.warnings)
         async with user_transaction(session_factory, user_id) as session:
             chunks = await load_chunks(session, [p.chunk_id for p in provisions])
@@ -269,7 +291,8 @@ async def run_analysis(
         findings, summary = await asyncio.to_thread(
             _verify, generated.value, chunks, {f.id for f in facts}, incident_date,
             {p.chunk_id for p in provisions}, precedents)
-        missing = [scrub(m, summary["scrub_flags"], precedents) for m in generated.value.missing_information]
+        missing = clean_missing([scrub(m, summary["scrub_flags"], precedents)
+                                 for m in generated.value.missing_information], [p.text for p in provisions])
         # Abstain only when no finding has a verified citation. Findings whose element
         # quotes failed are kept, labelled unverified and capped at insufficient.
         if not any(f["section_citation"]["verified"] for f in findings):
@@ -293,59 +316,114 @@ async def run_analysis(
             RETURNING id
             """), {"c": case_id, "o": organization_id, "u": user_id, "p": provider, "m": model, "pv": PROMPT_VERSION,
                    "h": input_hash, "s": json.dumps({"incident_date": str(incident_date), "language": language,
-                                                     "facts": len(facts), "origin": origin}),
+                                                     "facts": len(facts), "origin": "ai"}),
                    "st": "succeeded", "a": attempts})
         analysis_id = await session.scalar(text(
             """
             INSERT INTO public.case_analyses (case_id, organization_id, version, supersedes_id, trigger, trigger_ref_id,
-              status, fact_set_hash, fact_ids, incident_date, language, provider, origin, result, ai_run_id, created_by)
-            VALUES (:c, :o, :v, :sup, :t, :tr, :st, :fh, CAST(:fids AS uuid[]), :d, :l, :p, :origin,
-                    CAST(:r AS jsonb), :run, :u)
+              status, fact_set_hash, fact_ids, incident_date, language, provider, origin, result, ai_run_id, created_by,
+              hearing_id, hearing_update_id, document_ids, selection)
+            VALUES (:c, :o, :v, :sup, :t, :tr, :st, :fh, CAST(:fids AS uuid[]), :d, :l, :p, 'ai',
+                    CAST(:r AS jsonb), :run, :u, :hid, :huid, CAST(:docs AS uuid[]), CAST(:sel AS jsonb))
             RETURNING id
             """), {"c": case_id, "o": organization_id, "v": (previous[1] + 1) if previous else 1,
                    "sup": previous[0] if previous else None, "t": trigger, "tr": trigger_ref_id, "st": status,
                    "fh": fact_hash, "fids": [f.id for f in facts], "d": incident_date, "l": language,
-                   "p": provider, "origin": origin, "r": json.dumps(result, default=str, ensure_ascii=False),
-                   "run": run_id, "u": user_id})
+                   "p": provider, "r": json.dumps(result, default=str, ensure_ascii=False),
+                   "run": run_id, "u": user_id, "hid": basis[0] if basis else None,
+                   "huid": basis[1] if basis else None, "docs": used_documents,
+                   "sel": json.dumps(selection.model_dump(mode="json")) if selection and selection.active else None})
         await write_audit_event(
             session, action="analysis.created", actor_user_id=user_id, actor_role="lawyer",
             object_type="case_analysis", object_id=analysis_id, case_id=case_id, ip_address=None, user_agent=None,
-            request_id=None, details={"status": status, "findings": len(findings), "origin": origin,
+            request_id=None, details={"status": status, "findings": len(findings), "provider": provider,
                                       "version": (previous[1] + 1) if previous else 1,
                                       "query_rewrite_llm_calls": rewrite_calls[0]},
         )
     return analysis_id
 
 
-ANALYSIS_FIELDS = """id, case_id, version, supersedes_id, trigger, status, fact_set_hash, fact_ids, incident_date,
-    provider, origin, result, created_by, created_at"""
+ANALYSIS_FIELDS = """a.id, a.case_id, a.version, a.supersedes_id, a.trigger, a.status, a.fact_set_hash, a.fact_ids,
+    a.incident_date, a.provider, a.origin, a.result, a.created_by, a.created_at, a.document_ids, a.selection,
+    r.model AS model, COALESCE(a.hearing_id, hu.hearing_id) AS hearing_id,
+    COALESCE(a.hearing_update_id, hu.id) AS hearing_update_id"""
+# Rows made by a hearing update before provenance was stored take their hearing from trigger_ref_id.
+ANALYSIS_FROM = """public.case_analyses a LEFT JOIN public.ai_runs r ON r.id = a.ai_run_id
+    LEFT JOIN public.hearing_updates hu ON hu.id = a.trigger_ref_id AND a.trigger = 'hearing_update'"""
 
 
-def to_out(row: dict) -> dict:
+async def provenance_for(session: AsyncSession, case_id: UUID, row: dict, now: CurrentState | None = None,
+                         labels: dict | None = None) -> dict:
+    """The Provenance payload of one analysis row (also the basis a strategy version shows)."""
+    now = now or await current_state(session, case_id)
+    labels = labels if labels is not None else await hearing_labels(session, case_id)
+    reasons = outdated_reasons(row["fact_set_hash"], row["selection"], row["hearing_update_id"],
+                               row["created_at"], now)
+    hearing = labels.get(row["hearing_id"])
+    return {
+        "hearing": {"id": row["hearing_id"], **hearing} if hearing else None,
+        "fact_count": len(row["fact_ids"]), "facts_hash": row["fact_set_hash"],
+        "documents": await document_names(session, case_id, list(row["document_ids"] or [])),
+        "provider": row["provider"], "model": row.get("model"), "selection": row["selection"],
+        "outdated": bool(reasons), "outdated_reasons": reasons, "legacy_mock": row["origin"] == "ai_mock",
+    }
+
+
+def to_out(row: dict, provenance: dict | None = None) -> dict:
     result = row["result"]
-    return {**{k: row[k] for k in ("id", "case_id", "version", "supersedes_id", "trigger", "status", "fact_set_hash",
-                                   "fact_ids", "incident_date", "provider", "origin", "created_by", "created_at")},
-            "findings": result["findings"], "missing_information": result["missing_information"],
-            "retrieved_sources": result["retrieved_sources"], "abstain_reason": result["abstain_reason"],
-            "precedent_note": result["precedent_note"], "verification_summary": result["verification_summary"],
-            "warnings": result["warnings"]}
+    out = {**{k: row[k] for k in ("id", "case_id", "version", "supersedes_id", "trigger", "status", "fact_set_hash",
+                                  "fact_ids", "incident_date", "provider", "origin", "created_by", "created_at")},
+           "findings": result["findings"], "missing_information": result["missing_information"],
+           "retrieved_sources": result["retrieved_sources"], "abstain_reason": result["abstain_reason"],
+           "precedent_note": result["precedent_note"], "verification_summary": result["verification_summary"],
+           "warnings": result["warnings"]}
+    return {**out, "provenance": provenance} if provenance is not None else out
 
 
 async def get_analysis(session: AsyncSession, case_id: UUID, version: int | None = None) -> dict | None:
-    query = f"SELECT {ANALYSIS_FIELDS} FROM public.case_analyses WHERE case_id = :c" + (
-        " AND version = :v" if version is not None else "") + " ORDER BY version DESC LIMIT 1"
+    query = f"SELECT {ANALYSIS_FIELDS} FROM {ANALYSIS_FROM} WHERE a.case_id = :c" + (
+        " AND a.version = :v" if version is not None else "") + " ORDER BY a.version DESC LIMIT 1"
     row = (await session.execute(text(query), {"c": case_id, "v": version})).mappings().first()
     return dict(row) if row else None
 
 
 async def get_analysis_by_id(session: AsyncSession, case_id: UUID, analysis_id: UUID) -> dict | None:
-    row = (await session.execute(text(f"SELECT {ANALYSIS_FIELDS} FROM public.case_analyses WHERE case_id = :c AND id = :i"),
+    row = (await session.execute(text(f"SELECT {ANALYSIS_FIELDS} FROM {ANALYSIS_FROM} "
+                                      "WHERE a.case_id = :c AND a.id = :i"),
                                  {"c": case_id, "i": analysis_id})).mappings().first()
     return dict(row) if row else None
 
 
+async def get_analysis_out(session: AsyncSession, case_id: UUID, version: int | None = None,
+                           analysis_id: UUID | None = None) -> dict | None:
+    row = (await get_analysis_by_id(session, case_id, analysis_id) if analysis_id
+           else await get_analysis(session, case_id, version))
+    return to_out(row, await provenance_for(session, case_id, row)) if row else None
+
+
 async def list_versions(session: AsyncSession, case_id: UUID) -> list[dict]:
     rows = await session.execute(text(
-        "SELECT id, version, status, fact_set_hash, provider, origin, jsonb_array_length(result->'findings') AS findings, "
-        "created_at FROM public.case_analyses WHERE case_id = :c ORDER BY version DESC"), {"c": case_id})
-    return [dict(r) for r in rows.mappings()]
+        f"SELECT {ANALYSIS_FIELDS}, jsonb_array_length(a.result->'findings') AS findings "
+        f"FROM {ANALYSIS_FROM} WHERE a.case_id = :c ORDER BY a.version DESC"), {"c": case_id})
+    now, labels = await current_state(session, case_id), await hearing_labels(session, case_id)
+    out = []
+    for r in rows.mappings():
+        reasons = outdated_reasons(r["fact_set_hash"], r["selection"], r["hearing_update_id"], r["created_at"], now)
+        out.append({"id": r["id"], "version": r["version"], "status": r["status"], "fact_set_hash": r["fact_set_hash"],
+                    "provider": r["provider"], "model": r["model"], "origin": r["origin"], "findings": r["findings"],
+                    "hearing_number": (labels.get(r["hearing_id"]) or {}).get("number"),
+                    "outdated": bool(reasons), "created_at": r["created_at"]})
+    return out
+
+
+def compare_analyses(base: dict, target: dict) -> dict:
+    """Findings added/removed/changed (strength) and missing-information items between two versions."""
+    old = {f["offence_or_claim"]: f["strength"] for f in base["result"]["findings"]}
+    new = {f["offence_or_claim"]: f["strength"] for f in target["result"]["findings"]}
+    old_missing, new_missing = base["result"]["missing_information"], target["result"]["missing_information"]
+    return {"base_version": base["version"], "target_version": target["version"],
+            "added": sorted(new.keys() - old.keys()), "removed": sorted(old.keys() - new.keys()),
+            "changed": [{"offence_or_claim": k, "before": old[k], "after": new[k]}
+                        for k in sorted(old.keys() & new.keys()) if old[k] != new[k]],
+            "missing_added": [m for m in new_missing if m not in old_missing],
+            "missing_removed": [m for m in old_missing if m not in new_missing]}

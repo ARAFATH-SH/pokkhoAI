@@ -11,6 +11,8 @@ from app.main import create_app
 from tests.fake_s3 import FakeS3
 from tests.large_pdf import build_pdf
 from tests.step_c_helpers import ORIGIN, lawyer_with_case, upload
+from tests.support.fake_llm import FakeLLM
+from tests.support.mock_extractor import MockFactExtractor
 from tests.test_large_documents import doc_url, wait_for
 from app.config import Settings
 
@@ -28,11 +30,13 @@ def worker_client(local_app_user_database_url, s3):
     """A server like Render: background worker on, storage = the fake S3."""
     settings = Settings(
         app_env="test", database_url=local_app_user_database_url, app_origin="http://localhost:3000",
-        session_cookie_secure=True, llm_provider="mock", llm_approved_providers="mock",
+        session_cookie_secure=True, llm_provider="ollama", llm_approved_providers="ollama", llm_fallback_chain="ollama",
         extraction_chunk_delay_seconds=0, worker_poll_seconds=0.2, process_documents_inline=False,
         worker_enabled=True, minio_endpoint=s3.endpoint, minio_access_key="k", minio_secret_key="s",
         minio_bucket=s3.bucket, minio_secure=False, minio_region="us-east-1")
-    with TestClient(create_app(settings), base_url="https://testserver") as client:
+    app = create_app(settings)
+    app.state.llm_override, app.state.fact_extractor = FakeLLM(), MockFactExtractor()
+    with TestClient(app, base_url="https://testserver") as client:
         yield client
 
 

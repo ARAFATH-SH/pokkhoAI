@@ -1,6 +1,6 @@
 from typing import Literal
 
-from pydantic import AnyHttpUrl, Field, SecretStr
+from pydantic import AnyHttpUrl, Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -11,6 +11,12 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 # e5_small_onnx (2026-11-22, 19-Act set, rewrite + k=30/dense 1.5, eval/retrieval.py): relevant best
 # cosine >= 0.83, off-topic <= 0.81, midpoint 0.82. PROVISIONAL: recalibrate on the full corpus.
 DEFAULT_MIN_SIMILARITY = {"e5_small_onnx": 0.82, "local": 0.79, "hf_api": 0.79, "gemini": 0.624}
+
+
+MOCK_REFUSED = ("The mock AI provider is not available: remove 'mock' from LLM_PROVIDER, "
+                "LLM_APPROVED_PROVIDERS and LLM_FALLBACK_CHAIN (use LLM_FALLBACK_CHAIN="
+                "groq,openrouter,gemini,gemini_fallback).")
+CHAIN_NAMES = frozenset({"gemini", "gemini_fallback", "groq", "openrouter", "ollama"})
 
 
 class Settings(BaseSettings):
@@ -85,8 +91,9 @@ class Settings(BaseSettings):
     sweep_stuck_documents_on_startup: bool = True
 
     # Fact extraction LLM. Only providers listed in DOCS/providers.md may be approved.
-    llm_provider: Literal["mock", "ollama", "gemini"] = "mock"
-    llm_approved_providers: str = "mock"
+    # There is no mock provider (rejected at startup, see reject_mock_ai). Set LLM_FALLBACK_CHAIN.
+    llm_provider: Literal["ollama", "gemini", "groq", "openrouter"] | None = None
+    llm_approved_providers: str = "groq,openrouter,gemini"
     llm_base_url: str | None = None
     llm_model: str | None = None
     llm_timeout_seconds: float = Field(default=120, gt=0)
@@ -94,12 +101,13 @@ class Settings(BaseSettings):
     gemini_api_key: SecretStr | None = None
     gemini_model: str | None = None
     # Second Gemini model, tried after GEMINI_MODEL keeps answering 429/503 (or fails);
-    # e.g. gemini-2.5-flash. Unset = straight to the labelled mock.
+    # e.g. gemini-2.5-flash. Unset = the chain skips gemini_fallback.
     gemini_fallback_model: str | None = Field(default=None, min_length=1)
-    # Ordered LLM chain, e.g. "gemini,gemini_fallback,groq,openrouter,mock". Providers
-    # without a key, or not in LLM_APPROVED_PROVIDERS, are skipped. Unset: LLM_PROVIDER (then
-    # gemini_fallback for gemini), then mock. 429/503/timeouts/invalid output move to the next
-    # provider at once, within the request deadline (app.ai.structured).
+    # Ordered LLM chain, e.g. "groq,openrouter,gemini,gemini_fallback". Providers without a key,
+    # or not in LLM_APPROVED_PROVIDERS, are skipped. Unset: LLM_PROVIDER alone. The same chain
+    # serves fact extraction, analysis, strategy, hearing reassessment and query rewriting.
+    # 429/503/timeouts/invalid output move to the next provider at once, within the request
+    # deadline (app.ai.structured); when every provider fails nothing is saved.
     llm_fallback_chain: str | None = None
     # Free-tier OpenAI-compatible providers: SYNTHETIC/PUBLIC DATA ONLY (DOCS/providers.md);
     # refused in production, like Gemini.
@@ -128,9 +136,9 @@ class Settings(BaseSettings):
     gemini_embedding_model: str = Field(default="gemini-embedding-001", min_length=1)
     gemini_embedding_timeout_seconds: float = Field(default=30, gt=0)
 
-    # Legal search and analysis rewrite each new query once with the LLM (LLM_PROVIDER) into
+    # Legal search and analysis rewrite each new query once with the LLM chain into
     # Bangla + English + keywords and fuse the results (app.rag.search.query_rewrite). With
-    # the mock LLM, or if the call fails, the query is searched as typed.
+    # no LLM configured, or if the call fails, the query is searched as typed.
     search_query_rewrite: bool = True
     search_rewrite_timeout_seconds: float = Field(default=8, gt=0, le=60)
     # An analysis rewrites all its fact statements in ONE call (a JSON list): longer output.
@@ -143,6 +151,28 @@ class Settings(BaseSettings):
     # cosine scales differ between models; see DEFAULT_MIN_SIMILARITY.
     analysis_min_similarity: float | None = Field(default=None, ge=0, le=1)
     analysis_min_rerank_score: float = Field(default=0.1, ge=0, le=1)
+
+    @field_validator("llm_provider", mode="before")
+    @classmethod
+    def reject_mock_provider(cls, value: object) -> object:
+        if isinstance(value, str) and value.strip().lower() == "mock":
+            raise ValueError(MOCK_REFUSED)
+        return value or None
+
+    @model_validator(mode="after")
+    def reject_mock_ai(self) -> "Settings":
+        """The mock AI is gone from every runtime path: refuse it (and unknown names) at startup."""
+        names = {n.strip().lower() for n in (self.llm_fallback_chain or "").split(",") if n.strip()}
+        names |= {n.strip().lower() for n in self.llm_approved_providers.split(",") if n.strip()}
+        if self.llm_provider:
+            names.add(self.llm_provider)
+        if "mock" in names:
+            raise ValueError(MOCK_REFUSED)
+        chain = {n.strip().lower() for n in (self.llm_fallback_chain or "").split(",") if n.strip()}
+        unknown = chain - CHAIN_NAMES
+        if unknown:
+            raise ValueError(f"Unknown provider(s) in LLM_FALLBACK_CHAIN: {', '.join(sorted(unknown))}")
+        return self
 
     @property
     def analysis_similarity_threshold(self) -> float:

@@ -8,9 +8,9 @@ Last updated: 2026-11-23
 
 | Provider | Purpose | Data allowed | Status |
 |---|---|---|---|
-| mock | Tests and local development | Synthetic only | Approved for all non-production use |
+| ~~mock~~ | Removed from every runtime path (2026-12-14). `LLM_*` settings containing `mock` stop startup. A fake LLM exists only in test fixtures (`backend/tests/support/`), injected in-process, never through env | n/a | Retired |
 | Ollama (local, OpenAI-compatible API at `LLM_BASE_URL=http://localhost:11434/v1`) | LLM for fact extraction | Client case data, **development only**; runs on this machine, no data leaves it | Approved by Arafath 2026-11-20 for development; see review record. Production use needs a full review |
-| Google Gemini API (free tier), model from `GEMINI_MODEL`, then `GEMINI_FALLBACK_MODEL` | LLM for fact extraction, case analysis, strategy (`app/ai/llm.py`), and search query rewriting (`app/rag/search/query_rewrite.py`, `SEARCH_QUERY_REWRITE`: the text of legal searches and of analysed case facts) | **SYNTHETIC SAMPLE DATA ONLY** (`SAMPLE_DATA_NOT_REAL_LAW`). Never client documents. Refused in production by code | Enabled by Arafath 2026-11-20 for the demo. Free-tier terms allow Google to use submitted data to improve its products, which is why only synthetic data is allowed. Chain position `gemini` then `gemini_fallback` (see "LLM fallback chain" below); mock output is labelled `ai_mock`; the answering provider and model are logged (`llm.answered`) and stored with the analysis/strategy |
+| Google Gemini API (free tier), model from `GEMINI_MODEL`, then `GEMINI_FALLBACK_MODEL` | LLM for fact extraction, case analysis, strategy (`app/ai/llm.py`), and search query rewriting (`app/rag/search/query_rewrite.py`, `SEARCH_QUERY_REWRITE`: the text of legal searches and of analysed case facts) | **SYNTHETIC SAMPLE DATA ONLY** (`SAMPLE_DATA_NOT_REAL_LAW`). Never client documents. Refused in production by code | Enabled by Arafath 2026-11-20 for the demo. Free-tier terms allow Google to use submitted data to improve its products, which is why only synthetic data is allowed. Chain position `gemini` then `gemini_fallback` (see "LLM fallback chain" below); old rows labelled `ai_mock` are kept as history and shown as "Old mock output — re-run"; the answering provider and model are logged (`llm.answered`) and stored with the analysis/strategy |
 | Groq API (free tier, OpenAI-compatible, `https://api.groq.com/openai/v1`), model `GROQ_MODEL` (e.g. `openai/gpt-oss-120b`) | LLM fallback for case analysis, strategy, hearing reassessment and fact extraction (`LLM_FALLBACK_CHAIN` entry `groq`) | **SYNTHETIC / PUBLIC DATA ONLY** (`SAMPLE_DATA_NOT_REAL_LAW`, public statute text). Never client documents. Refused when `APP_ENV=production` by code | Requested by the project owner 2026-11-23 for the free demo; review checklist not completed. JSON mode (`json_object`) with the schema in the prompt, Pydantic validation, one repair |
 | OpenRouter (free models, OpenAI-compatible, `https://openrouter.ai/api/v1`), model `OPENROUTER_MODEL` = `nvidia/nemotron-3.5-super-vl:free` (chosen 2026-11-23 from the live model list: free, JSON mode and structured outputs, 131k output tokens; free models change, re-check before relying on it) | Same as Groq (`LLM_FALLBACK_CHAIN` entry `openrouter`) | **SYNTHETIC / PUBLIC DATA ONLY**. Free models may be served by third-party hosts that log or train on prompts. Refused in production by code | Requested by the project owner 2026-11-23; review checklist not completed |
 | (none yet) | External LLM for client data | None | No external provider has been reviewed or approved for client case data |
@@ -27,17 +27,20 @@ Last updated: 2026-11-23
 
 ### LLM fallback chain
 
-`LLM_FALLBACK_CHAIN` (e.g. `gemini,gemini_fallback,groq,openrouter,mock`) orders the providers for
-analysis, strategy, hearing reassessment and fact extraction (`app/ai/llm.py`, `app/ai/structured.py`). A
+`LLM_FALLBACK_CHAIN` (e.g. `groq,openrouter,gemini,gemini_fallback`; `mock` is refused at startup) orders the providers for
+fact extraction, analysis, strategy, hearing reassessment and query rewriting (`app/ai/llm.py`, `app/ai/structured.py`). A
 provider is skipped when it has no key/model or is not in `LLM_APPROVED_PROVIDERS`; the free-tier providers
 are refused in production. On 429, 503, a timeout, a transport error, or output that is still invalid after
 one repair attempt (the validation errors, by field path, are sent back once), the next provider is tried at
 once, without backoff, within the call's own budget (analysis 60 s, strategy 90 s) and the request deadline
-(105 s, below the frontend's 120 s). The mock comes last and is labelled `ai_mock`. Logged without prompt
-text: `llm.provider_failed` (provider, model, reason), `llm.answered` (provider, model, attempts, schema),
-`llm.fallback_to_mock` (reasons). The UI shows the answering provider, e.g. "ai (groq)".
+(105 s, below the frontend's 120 s). If every provider fails, nothing is saved: the API answers 503
+`AI_PROVIDERS_UNAVAILABLE` ("AI providers are busy or the daily limit is reached. Try again later.", bn + en,
+`Retry-After`), and a long fact-extraction job pauses (`paused_quota`) and resumes later when every failure was
+transient (429/5xx/timeout). Logged without prompt text: `llm.provider_failed` (provider, model, reason),
+`llm.answered` (provider, model, attempts, schema), `llm.all_providers_failed` and `ai.providers_unavailable`
+(every provider and reason). The UI shows the answering provider and model of each version.
 
-Until a provider passes the review below, the platform runs with the mock provider or with synthetic data only. Real client documents must not be uploaded to any environment that can reach an unapproved provider.
+Until a provider passes the review below, the platform runs on synthetic data only; with no usable provider the AI endpoints answer `NOT_CONFIGURED`. Real client documents must not be uploaded to any environment that can reach an unapproved provider.
 
 ## Data allowed per provider
 
@@ -154,11 +157,11 @@ Next review due: before any non-synthetic use.
 ## Environment settings
 
 ```
-LLM_PROVIDER=mock
-LLM_APPROVED_PROVIDERS=mock
+LLM_APPROVED_PROVIDERS=groq,openrouter,gemini
+LLM_FALLBACK_CHAIN=groq,openrouter,gemini,gemini_fallback
 # Development with the approved local Ollama server:
-# LLM_PROVIDER=ollama
-# LLM_APPROVED_PROVIDERS=mock,ollama
+# LLM_FALLBACK_CHAIN=ollama
+# LLM_APPROVED_PROVIDERS=ollama
 # LLM_BASE_URL=http://localhost:11434/v1
 # LLM_MODEL=<local model name>
 ```

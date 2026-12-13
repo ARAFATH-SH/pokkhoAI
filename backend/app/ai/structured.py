@@ -1,4 +1,4 @@
-"""Structured generation: provider chain, one repair, then the labelled mock.
+"""Structured generation: provider chain, one repair, then AllProvidersFailed (never a fake answer).
 
 Used by case analysis, strategy, and hearing reassessment. Candidates are the
 providers of the chain in order (app.ai.llm.resolve_chain: e.g. gemini,
@@ -8,8 +8,8 @@ GEMINI_FALLBACK_MODEL. For each candidate:
   provider at once (no backoff; free tiers recover slower than a request waits);
 - invalid JSON or a schema mismatch: ask the same provider once more with the
   validation errors (field paths and messages, never input values), then move on.
-If no provider answers, the deterministic mock builder runs when mock is allowed;
-that output is labelled origin 'ai_mock' and carries warnings saying why.
+If no provider answers, AllProvidersFailed is raised with every provider's reason; callers save
+nothing and the API answers 503 AI_PROVIDERS_UNAVAILABLE (bn + en).
 
 Time budget: each call has its own budget (budget_seconds; strategy and analysis
 pass their own) capped by the HTTP request's deadline (REQUEST_BUDGET_SECONDS,
@@ -18,7 +18,7 @@ started by the request middleware), so the API answers before the frontend's
 an attempt that cannot fit is skipped.
 
 Logged (never prompts or outputs): llm.provider_failed (provider, model, reason),
-llm.answered (provider, model, attempts, schema), llm.fallback_to_mock (reasons).
+llm.answered (provider, model, attempts, schema), llm.all_providers_failed (reasons).
 """
 
 import asyncio
@@ -32,7 +32,7 @@ from typing import Generic, TypeVar
 import httpx
 from pydantic import BaseModel, ValidationError
 
-from app.ai.llm import LLMChain, StructuredLLM, strict_json_schema
+from app.ai.llm import AllProvidersFailed, LLMChain, StructuredLLM, failure_reason, strict_json_schema
 
 T = TypeVar("T", bound=BaseModel)
 
@@ -52,14 +52,10 @@ def start_request_budget(seconds: float = REQUEST_BUDGET_SECONDS) -> None:
     _request_deadline.set(_clock() + seconds)
 
 
-class GenerationFailed(RuntimeError):
-    pass
-
-
 @dataclass
 class Generated(Generic[T]):
     value: T
-    origin: str  # ai | ai_mock
+    origin: str  # always "ai": a model answered
     provider: str
     model: str | None
     attempts: int
@@ -84,13 +80,8 @@ def _bounded(llm: StructuredLLM, remaining: float) -> StructuredLLM:
 
 
 def _error_reason(error: Exception) -> str:
-    if isinstance(error, httpx.TimeoutException):
-        return "timeout"
-    status = getattr(getattr(error, "response", None), "status_code", None)
-    if status is not None:
-        return f"http_{status}"
     if isinstance(error, httpx.HTTPError):
-        return f"transport_{type(error).__name__}"
+        return failure_reason(error)
     if isinstance(error, ValidationError) and any(e["type"] != "json_invalid" for e in error.errors()):
         return "schema_validation"
     return "invalid_json"
@@ -155,38 +146,31 @@ async def _try(llm: StructuredLLM, model_cls: type[T], system: str, user: str, s
 
 
 async def generate_structured(
-    llm: StructuredLLM | LLMChain | None,
+    llm: StructuredLLM | LLMChain,
     model_cls: type[T],
     system: str,
     user: str,
-    mock_builder: Callable[[], T],
-    allow_mock: bool,
     budget_seconds: float = DEFAULT_CALL_BUDGET_SECONDS,
 ) -> Generated[T]:
+    """The first provider whose answer validates; AllProvidersFailed when none does."""
     state = _Run()
     if isinstance(llm, LLMChain):
         state.warnings.extend(f"provider_skipped:{s}" for s in llm.skipped)
-    if llm is not None:
-        schema = strict_json_schema(model_cls.model_json_schema())
-        own = _clock() + budget_seconds
-        request = _request_deadline.get()
-        deadline = min(own, request) if request is not None else own
-        for candidate in candidates(llm):
-            value = await _try(candidate, model_cls, system, user, schema, deadline, state)
-            if value is not None:
-                logger.info("llm.answered", extra={"event": "llm.answered", "provider": candidate.provider,
-                                                    "model": candidate.model, "attempts": state.attempts,
-                                                    "schema": model_cls.__name__})
-                return Generated(value, "ai", candidate.provider, candidate.model, state.attempts, state.warnings)
-            if deadline - _clock() < MIN_ATTEMPT_SECONDS:
-                state.warnings.append("llm_time_budget_exhausted")
-                break
-    if not allow_mock:
-        raise GenerationFailed("Model output unavailable or invalid and the mock is not allowed here")
-    state.warnings.append("fallback_to_mock")
-    logger.warning("llm.fallback_to_mock", extra={
-        "event": "llm.fallback_to_mock", "schema": model_cls.__name__, "attempts": state.attempts,
-        "reason": ",".join(state.reasons) or ("no_provider_configured" if llm is None else "deadline")})
-    return Generated(model_cls.model_validate(mock_builder().model_dump()), "ai_mock", "mock", None,
-                     state.attempts, state.warnings)
-
+    schema = strict_json_schema(model_cls.model_json_schema())
+    own = _clock() + budget_seconds
+    request = _request_deadline.get()
+    deadline = min(own, request) if request is not None else own
+    for candidate in candidates(llm):
+        value = await _try(candidate, model_cls, system, user, schema, deadline, state)
+        if value is not None:
+            logger.info("llm.answered", extra={"event": "llm.answered", "provider": candidate.provider,
+                                                "model": candidate.model, "attempts": state.attempts,
+                                                "schema": model_cls.__name__})
+            return Generated(value, "ai", candidate.provider, candidate.model, state.attempts, state.warnings)
+        if deadline - _clock() < MIN_ATTEMPT_SECONDS:
+            state.warnings.append("llm_time_budget_exhausted")
+            break
+    logger.error("llm.all_providers_failed", extra={
+        "event": "llm.all_providers_failed", "schema": model_cls.__name__, "attempts": state.attempts,
+        "reasons": ",".join(state.reasons) or "no_attempt"})
+    raise AllProvidersFailed(state.reasons)

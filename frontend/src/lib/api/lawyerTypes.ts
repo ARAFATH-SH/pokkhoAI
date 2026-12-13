@@ -412,9 +412,58 @@ export type Finding = {
   reasons: string[];
 };
 
+export type OutdatedReason = "facts_changed" | "hearing_changed" | "analysis_newer";
+
+/** What an analysis or strategy version was built from, and whether the case has moved on since. */
+export type Provenance = {
+  hearing: { id: string; number: number; date: string | null } | null;
+  factCount: number;
+  factsHash: string;
+  documents: { id: string; name: string }[];
+  provider: string;
+  model: string | null;
+  selection: { documentIds: string[] | null; hearingIds: string[] | null } | null;
+  outdated: boolean;
+  outdatedReasons: OutdatedReason[];
+  /** Old mock output (origin ai_mock): kept as history, re-run to replace it. */
+  legacyMock: boolean;
+};
+
+export type VersionSummary = {
+  id: string;
+  version: number;
+  createdAt: string;
+  provider: string;
+  model: string | null;
+  outdated: boolean;
+  legacyMock: boolean;
+  /** Analysis: the hearing number it was based on. Strategy: the analysis version it was built from. */
+  hearingNumber: number | null;
+  analysisVersion: number | null;
+};
+
+export type AnalysisComparison = {
+  baseVersion: number;
+  targetVersion: number;
+  added: string[];
+  removed: string[];
+  changed: FindingChange[];
+  missingAdded: string[];
+  missingRemoved: string[];
+};
+
+export type StrategyComparison = {
+  baseVersion: number;
+  targetVersion: number;
+  added: string[];
+  removed: string[];
+  changed: string[];
+};
+
 export type CaseAnalysis = {
   id: string;
   version: number;
+  provenance: Provenance;
   status: "succeeded" | "insufficient_information" | "failed";
   aiMock: boolean;
   /** The provider that answered (gemini, groq, ...); "mock" for ai_mock output. */
@@ -446,6 +495,7 @@ export type StrategyMove = {
 export type StrategyTree = {
   id: string;
   version: number;
+  provenance: Provenance;
   analysisVersion: number;
   status: "succeeded" | "insufficient_information";
   aiMock: boolean;
@@ -473,6 +523,9 @@ export type Reassessment = {
   newOptions: string[];
   treeVersion: number | null;
   analysisVersion: number;
+  /** The versions this reassessment created (links into the analysis tab). */
+  analysisId: string;
+  treeId: string | null;
   tasks: string[];
   suggestedNextDate: string | null;
   nextHearingId: string | null;
@@ -491,12 +544,22 @@ export type HearingUpdateInput = {
 export type CaseIntelligence = {
   facts: CaseFact[];
   factGroups: FactsByDocument;
+  /** The analysis shown: the latest, or an older version picked with ?av= (read-only). */
   analysis: CaseAnalysis | null;
   strategy: StrategyTree | null;
+  latestAnalysisVersion: number | null;
+  latestStrategyVersion: number | null;
+  analysisVersions: VersionSummary[];
+  strategyVersions: VersionSummary[];
+  /** Latest analysis against the one before it. */
+  analysisComparison: AnalysisComparison | null;
+  strategyComparison: StrategyComparison | null;
   reassessments: Reassessment[];
 };
 
+export type AnalysisSelection = { documentIds: string[]; hearingIds: string[] };
+
 export type ActionResult =
   | { status: "ok"; detail?: string }
-  | { status: "error"; message: string }
+  | { status: "error"; message: string; code?: string }
   | { status: "NOT_CONFIGURED" };

@@ -9,9 +9,15 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from app.ai.llm import AllProvidersFailed
 from app.rag.search.errors import EmbeddingModelMismatch, ProviderNotConfigured
 
 PROBLEM_MEDIA_TYPE = "application/problem+json"
+AI_PROVIDERS_UNAVAILABLE = "AI_PROVIDERS_UNAVAILABLE"
+AI_PROVIDERS_UNAVAILABLE_DETAIL = (
+    "AI providers are busy or the daily limit is reached. Try again later. / "
+    "এআই প্রোভাইডার ব্যস্ত বা দৈনিক সীমা শেষ হয়েছে। কিছুক্ষণ পরে আবার চেষ্টা করুন।"
+)
 
 
 class Problem(BaseModel):
@@ -119,6 +125,14 @@ def register_exception_handlers(app: FastAPI) -> None:
             "Unprocessable Entity",
             "Request validation failed.",
         )
+
+    @app.exception_handler(AllProvidersFailed)
+    async def handle_all_providers_failed(request: Request, exc: AllProvidersFailed) -> JSONResponse:
+        # Which providers failed and why is logged (provider names and reasons only, never content).
+        logger.error("ai.providers_unavailable", extra={"event": "ai.providers_unavailable",
+                                                         "failures": ",".join(exc.failures)})
+        return problem_response(request, 503, "AI providers unavailable", AI_PROVIDERS_UNAVAILABLE_DETAIL,
+                                headers={"Retry-After": "300"}, code=AI_PROVIDERS_UNAVAILABLE)
 
     @app.exception_handler(EmbeddingModelMismatch)
     async def handle_embedding_mismatch(request: Request, exc: EmbeddingModelMismatch) -> JSONResponse:

@@ -1,3 +1,7 @@
+import { AnalysisRunControls, type SourceOption } from "@/components/lawyer/AnalysisRunControls";
+import { ProvenanceBlock } from "@/components/lawyer/ProvenanceBlock";
+import { VersionComparison } from "@/components/lawyer/VersionComparison";
+import { VersionHistory } from "@/components/lawyer/VersionHistory";
 import { LongActionButton } from "@/components/ui/LongActionButton";
 import {
   CitationLine,
@@ -9,12 +13,12 @@ import {
   type AiCopy,
 } from "@/components/lawyer/aiParts";
 import type {
-  CaseAnalysis,
+  CaseIntelligence,
   Finding,
   StrategyMove,
-  StrategyTree,
 } from "@/lib/api/lawyerTypes";
 import { format, numberFor, type Language } from "@/lib/i18n";
+import { versionHref } from "@/lib/versionLinks";
 
 const elementTone = {
   met: "bg-[#eaf6ef] text-[var(--color-deep)]",
@@ -95,22 +99,29 @@ function MoveNode({ move, copy }: { move: StrategyMove; copy: AiCopy }) {
 
 export function AnalysisPanel({
   caseId,
-  analysis,
-  strategy,
+  intelligence,
+  documents,
+  hearings,
   language,
   copy,
   locked,
   demo,
 }: {
   caseId: string;
-  analysis: CaseAnalysis | null;
-  strategy: StrategyTree | null;
+  intelligence: CaseIntelligence;
+  documents: SourceOption[];
+  hearings: SourceOption[];
   language: Language;
   copy: AiCopy;
   locked: boolean;
   demo: boolean;
 }) {
   const disabled = locked || demo;
+  const { analysis, strategy } = intelligence;
+  const latest = { analysis: intelligence.latestAnalysisVersion, strategy: intelligence.latestStrategyVersion };
+  // Links keep the other panel's chosen version, so picking an analysis version does not reset the strategy.
+  const analysisHref = (version: number) => versionHref(version, strategy?.version ?? null, latest);
+  const strategyHref = (version: number) => versionHref(analysis?.version ?? null, version, latest);
   return (
     <>
       <div className="panel col-span-full">
@@ -131,6 +142,29 @@ export function AnalysisPanel({
 
         {analysis ? (
           <>
+            <ProvenanceBlock
+              version={analysis.version}
+              createdAt={analysis.createdAt}
+              provenance={analysis.provenance}
+              language={language}
+              copy={copy}
+            />
+            <VersionHistory
+              versions={intelligence.analysisVersions}
+              viewing={analysis.version}
+              latest={intelligence.latestAnalysisVersion ?? analysis.version}
+              hrefFor={analysisHref}
+              language={language}
+              copy={copy}
+            />
+            {intelligence.analysisComparison ? (
+              <VersionComparison
+                kind="analysis"
+                comparison={intelligence.analysisComparison}
+                language={language}
+                copy={copy}
+              />
+            ) : null}
             <DraftNotice copy={copy} aiMock={analysis.aiMock} provider={analysis.provider} />
             {analysis.keywordOnly ? (
               <p role="status" className="mt-3 text-[10px] font-semibold text-[#806b43]">
@@ -155,19 +189,13 @@ export function AnalysisPanel({
           <p className="mt-4 text-[10px] text-[color:var(--color-muted)]">{copy.noAnalysis}</p>
         )}
 
-        <div className="mt-4 flex justify-end">
-          <LongActionButton
-            label={copy.runAnalysis}
-            runningLabel={copy.runningLabel}
-            note={copy.note}
-            stillWorkingNote={copy.stillWorkingNote}
-            errorLabel={copy.errorLabel}
-            retryLabel={copy.retryLabel}
-            endpoint="/api/analysis/run"
-            body={{ caseId }}
-            className="fit"
-          />
-        </div>
+        <AnalysisRunControls
+          caseId={caseId}
+          documents={documents}
+          hearings={hearings}
+          copy={copy}
+          disabled={disabled}
+        />
       </div>
 
       <div className="panel col-span-full">
@@ -185,6 +213,33 @@ export function AnalysisPanel({
 
         {strategy ? (
           <>
+            <ProvenanceBlock
+              version={strategy.version}
+              createdAt={strategy.createdAt}
+              provenance={strategy.provenance}
+              builtFrom={{
+                version: strategy.analysisVersion,
+                href: versionHref(strategy.analysisVersion, strategy.version, latest),
+              }}
+              language={language}
+              copy={copy}
+            />
+            <VersionHistory
+              versions={intelligence.strategyVersions}
+              viewing={strategy.version}
+              latest={intelligence.latestStrategyVersion ?? strategy.version}
+              hrefFor={strategyHref}
+              language={language}
+              copy={copy}
+            />
+            {intelligence.strategyComparison ? (
+              <VersionComparison
+                kind="strategy"
+                comparison={intelligence.strategyComparison}
+                language={language}
+                copy={copy}
+              />
+            ) : null}
             <DraftNotice copy={copy} aiMock={strategy.aiMock} provider={strategy.provider} />
             {strategy.status !== "succeeded" ? (
               <p className="mt-3 text-[10px] font-semibold text-[#806b43]">{copy.insufficient}</p>
@@ -201,18 +256,20 @@ export function AnalysisPanel({
           <p className="mt-4 text-[10px] text-[color:var(--color-muted)]">{copy.noStrategy}</p>
         )}
 
-        <div className="mt-4 flex justify-end">
+        <div className="mt-4">
           <LongActionButton
             label={copy.runStrategy}
             runningLabel={copy.runningStrategy}
             note={copy.strategyNote}
             stillWorkingNote={copy.stillWorkingNote}
             errorLabel={copy.strategyError}
+            errorMessages={{ AI_PROVIDERS_UNAVAILABLE: copy.providersBusy }}
             retryLabel={copy.retryLabel}
             endpoint="/api/strategy/run"
             body={{ caseId }}
             className="fit"
-            disabled={disabled || !analysis}
+            layout="row"
+            disabled={disabled || !intelligence.analysis}
           />
         </div>
       </div>

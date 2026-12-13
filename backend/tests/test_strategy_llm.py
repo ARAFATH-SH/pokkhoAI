@@ -1,4 +1,4 @@
-"""Strategy with an LLM: flat node list -> 3-ply tree, repair, verifier on every node, labelled mock.
+"""Strategy with an LLM: flat node list -> 3-ply tree, repair, verifier on every node, no mock.
 
 The API test drives the real GeminiLLM code path over a mocked HTTP transport. The live test
 (LIVE_LLM_TEST=1 with GEMINI_API_KEY/GEMINI_MODEL and a knowledge base with the Negotiable
@@ -20,8 +20,9 @@ from psycopg2 import connect
 
 from app.main import create_app
 from app.strategy_tree.schemas import FlatLegalBasis, FlatNode, StrategyFlatDraft
-from app.strategy_tree.service import flatten, mock_strategy, nest_nodes
+from app.strategy_tree.service import nest_nodes
 from tests.step_c_helpers import ORIGIN, lawyer_with_case
+from tests.support.mock_strategy import flatten, mock_strategy
 from tests.test_analysis import NEGLECT, WITHDRAW, add_fact, analyse
 from tests.test_strategy_tree import walk
 
@@ -84,7 +85,7 @@ def test_strategy_uses_gemini_with_repair_and_verifies_every_node(api_client, ca
     _, case_id = lawyer_with_case(api_client, "strategy-llm")
     add_fact(api_client, case_id, NEGLECT)
     add_fact(api_client, case_id, WITHDRAW)
-    analyse(api_client, case_id, incident_date="2024-01-15")  # mock analysis with verified findings
+    analyse(api_client, case_id, incident_date="2024-01-15")  # FakeLLM analysis with verified findings
     calls = []
 
     def gemini(request: httpx.Request) -> httpx.Response:
@@ -99,7 +100,7 @@ def test_strategy_uses_gemini_with_repair_and_verifies_every_node(api_client, ca
         return httpx.Response(200, json={"candidates": [{"content": {"parts": [{"text": json.dumps(tree)}]}}]})
 
     settings = api_client.app.state.settings.model_copy(update={
-        "llm_provider": "gemini", "llm_approved_providers": "gemini,mock", "llm_fallback_chain": "gemini,mock",
+        "llm_provider": "gemini", "llm_approved_providers": "gemini", "llm_fallback_chain": "gemini",
         "gemini_api_key": SecretStr("test-key"), "gemini_model": "gemini-sample"})
     app = create_app(settings)
     app.state.llm_transport = httpx.MockTransport(gemini)
@@ -138,7 +139,7 @@ def _unverify_elements(case_id: str) -> None:
 
 def test_root_cause_unverified_elements_no_longer_skip_the_llm(api_client, caplog):
     """Live bug: a real-model analysis had verified citations but unlocatable element quotes, so every
-    finding was 'unverified'; strategy then never called the LLM and stored a one-node ai_mock tree."""
+    finding was 'unverified'; strategy then never called the LLM and stored a one-node mock tree."""
     _, case_id = lawyer_with_case(api_client, "strategy-root-cause")
     add_fact(api_client, case_id, NEGLECT)
     add_fact(api_client, case_id, WITHDRAW)
@@ -153,7 +154,7 @@ def test_root_cause_unverified_elements_no_longer_skip_the_llm(api_client, caplo
             {"text": json.dumps(_flat_tree(prompt))}]}}]})
 
     settings = api_client.app.state.settings.model_copy(update={
-        "llm_approved_providers": "gemini,mock", "llm_fallback_chain": "gemini,mock",
+        "llm_approved_providers": "gemini", "llm_fallback_chain": "gemini",
         "gemini_api_key": SecretStr("test-key"), "gemini_model": "gemini-sample"})
     app = create_app(settings)
     app.state.llm_transport = httpx.MockTransport(gemini)
@@ -174,8 +175,9 @@ def test_strategy_without_verified_citation_logs_why_the_llm_was_not_called(api_
                     "WHERE case_id = %s", (case_id,))
     with caplog.at_level("INFO", logger="pokkhoai"):
         tree = api_client.post(f"/api/v1/lawyer/cases/{case_id}/strategy", headers=ORIGIN, json={}).json()
-    assert tree["origin"] == "ai_mock" and "llm_not_called:no_finding_with_verified_citation" in tree["warnings"]
-    assert any(getattr(r, "reason", "") == "strategy:no_finding_with_verified_citation" for r in caplog.records)
+    assert (tree["origin"], tree["provider"]) == ("ai", "none")  # no model call, and nothing fake saved
+    assert "llm_not_called:no_finding_with_verified_citation" in tree["warnings"]
+    assert any(getattr(r, "event", "") == "strategy.llm_not_called" and r.reason == "no_finding_with_verified_citation" for r in caplog.records)
 
 
 CHEQUE_FACTS = [
@@ -198,7 +200,7 @@ def test_live_gemini_strategy_for_the_cheque_case(api_client):
     if not key or not model:
         pytest.skip("GEMINI_API_KEY and GEMINI_MODEL are required")
     settings = api_client.app.state.settings.model_copy(update={
-        "llm_provider": "gemini", "llm_approved_providers": "gemini,mock", "llm_fallback_chain": "gemini,mock",
+        "llm_provider": "gemini", "llm_approved_providers": "gemini", "llm_fallback_chain": "gemini",
         "gemini_api_key": SecretStr(key), "gemini_model": model,
         "gemini_fallback_model": os.environ.get("GEMINI_FALLBACK_MODEL")})
     with TestClient(create_app(settings), base_url="https://testserver") as client:

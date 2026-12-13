@@ -88,7 +88,7 @@ def client_summary(hearing_date, order_text: str, next_date, confirmed: bool) ->
 
 
 async def submit_update(session_factory: async_sessionmaker[AsyncSession], *, case_id: UUID, hearing_id: UUID,
-                        user_id: UUID, payload, embedder, reranker, llm, allow_mock: bool, thresholds) -> UUID:
+                        user_id: UUID, payload, embedder, reranker, llm, thresholds) -> UUID:
     async with user_transaction(session_factory, user_id) as session:
         hearing = (await session.execute(text(
             "SELECT h.id, h.scheduled_at, h.organization_id FROM public.hearings h WHERE h.id = :h AND h.case_id = :c"),
@@ -114,7 +114,8 @@ async def submit_update(session_factory: async_sessionmaker[AsyncSession], *, ca
             "case_id": case_id, "organization_id": organization_id, "lineage_id": uuid4(), "version": 1,
             "supersedes_id": None, "category": "document",
             "statement": f"Court order at the hearing on {when}: {payload.order_text}"[:4000],
-            "attributes": {"date": hearing["scheduled_at"].date().isoformat()} if hearing["scheduled_at"] else {},
+            "attributes": {"hearing_id": str(hearing_id),
+                           **({"date": hearing["scheduled_at"].date().isoformat()} if hearing["scheduled_at"] else {})},
             "statement_type": "lawyer_entered", "fact_status": "undisputed", "origin": "lawyer",
             "source_check": "not_applicable", "extraction_run_id": None, "created_by": user_id,
         })
@@ -133,10 +134,10 @@ async def submit_update(session_factory: async_sessionmaker[AsyncSession], *, ca
 
     analysis_id = await analysis_service.run_analysis(
         session_factory, case_id=case_id, user_id=user_id, incident_date=payload.incident_date, language=None,
-        embedder=embedder, reranker=reranker, llm=llm, allow_mock=allow_mock, thresholds=thresholds,
+        embedder=embedder, reranker=reranker, llm=llm, thresholds=thresholds,
         trigger="hearing_update", trigger_ref_id=update_id)
     tree_id = await strategy_service.run_strategy(
-        session_factory, case_id=case_id, user_id=user_id, analysis_version=None, llm=llm, allow_mock=allow_mock,
+        session_factory, case_id=case_id, user_id=user_id, analysis_version=None, llm=llm,
         trigger="hearing_update", trigger_ref_id=update_id)
 
     async with user_transaction(session_factory, user_id) as session:
@@ -184,7 +185,7 @@ async def submit_update(session_factory: async_sessionmaker[AsyncSession], *, ca
 
 
 REASSESSMENT_QUERY = """
-    SELECT r.id, r.hearing_id, r.hearing_update_id, r.diff, r.client_update_id, r.created_at, u.status AS client_update_status
+    SELECT r.id, r.hearing_id, r.hearing_update_id, r.analysis_id, r.tree_id, r.diff, r.client_update_id, r.created_at, u.status AS client_update_status
     FROM public.case_reassessments r
     LEFT JOIN public.client_visible_updates u ON u.id = r.client_update_id
     WHERE r.case_id = :c
@@ -196,6 +197,7 @@ def reassessment_out(row: dict) -> dict:
     return {"id": row["id"], "hearing_id": row["hearing_id"], "hearing_update_id": row["hearing_update_id"],
             "changes": diff["changes"], "closed_options": diff["closed_options"], "new_options": diff["new_options"],
             "tree_version": diff["tree_version"], "analysis_version": diff["analysis_version"], "tasks": diff["tasks"],
+            "analysis_id": row["analysis_id"], "tree_id": row["tree_id"],
             "suggested_next_date": diff["suggested_next_date"], "next_hearing_id": diff["next_hearing_id"],
             "client_update_id": row["client_update_id"], "client_update_status": row["client_update_status"],
             "created_at": row["created_at"]}

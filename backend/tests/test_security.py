@@ -50,8 +50,9 @@ def _fresh_app_client():
             database_url=_dsn(),
             app_origin="http://localhost:3000",
             session_cookie_secure=True,
-            llm_provider="mock",
-            llm_approved_providers="mock",
+            llm_provider="ollama",
+            llm_approved_providers="ollama",
+            llm_fallback_chain="ollama",
         )
     )
     with TestClient(app, base_url="https://testserver") as client:
@@ -472,7 +473,7 @@ def test_citation_integrity_no_fabricated_sources() -> None:
         )
         assert response.status_code in (200, 503), response.text
         if response.status_code == 200:
-            results = response.json()
+            results = response.json()["results"]
             for result in results:
                 assert result.get("verification") == "unverified", (
                     f"Citation should be unverified: {result}"

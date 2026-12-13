@@ -1489,7 +1489,7 @@ export interface paths {
         put?: never;
         /**
          * Run a case analysis (new version)
-         * @description Reads only the confirmed fact set (view case_facts_for_analysis) and records its hash. For each fact it generates search queries and retrieves approved statute text (Step B search, filtered by incident_date). If no provision reaches the relevance threshold it abstains with insufficient_information and lists what is missing. Otherwise it builds element-by-element findings (legal ingredients quoted from the retrieved provision, each mapped to a confirmed fact or marked missing/disputed, strength strong/moderate/weak/insufficient with reasons, statement_type ai_inference). Every citation passes a deterministic verifier (chunk exists, approved, in force or flagged, quote is an NFC substring); failures are stripped or labelled unverified. No precedents are cited unless judgments exist in the knowledge base. Each run is a new immutable version. Requires can_run_ai.
+         * @description Reads only the confirmed fact set (view case_facts_for_analysis) and records its hash. For each fact it generates search queries and retrieves approved statute text (Step B search, filtered by incident_date). If no provision reaches the relevance threshold it abstains with insufficient_information and lists what is missing. Otherwise it builds element-by-element findings (legal ingredients quoted from the retrieved provision, each mapped to a confirmed fact or marked missing/disputed, strength strong/moderate/weak/insufficient with reasons, statement_type ai_inference). Every citation passes a deterministic verifier (chunk exists, approved, in force or flagged, quote is an NFC substring); failures are stripped or labelled unverified. No precedents are cited unless judgments exist in the knowledge base. Each run is a new immutable version that records its inputs (hearing, fact ids and hash, documents, model). Optionally `selection` limits the run to facts from chosen documents or hearings (default: all confirmed facts); the selection is stored with the version. If every AI provider fails, nothing is saved and the answer is 503 AI_PROVIDERS_UNAVAILABLE. Requires can_run_ai.
          */
         post: operations["create_analysis_api_v1_lawyer_cases__case_id__analysis_post"];
         delete?: never;
@@ -1510,6 +1510,26 @@ export interface paths {
          * @description All analysis versions, newest first. Versions are never overwritten.
          */
         get: operations["analysis_versions_api_v1_lawyer_cases__case_id__analysis_versions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lawyer/cases/{case_id}/analysis/compare": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Compare two analysis versions
+         * @description Findings added, removed or changed in strength between two versions, plus missing-information items added and removed. Read-only; both versions stay as they are.
+         */
+        get: operations["compare_analysis_api_v1_lawyer_cases__case_id__analysis_compare_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1553,7 +1573,7 @@ export interface paths {
         put?: never;
         /**
          * Build a strategy game tree (new version)
-         * @description Builds a bounded game tree from the latest (or a given) analysis version: our moves (ply 1, at most 4), opponent or court responses (ply 2, at most 3 per move), our counters (ply 3, at most 3 per response). Every node carries legal_basis citations, requirements, risk/cost/time (low/medium/high/unknown), a strength label and reasons. Each citation must be a provision the analysis retrieved and passes the deterministic verifier; nodes without a verified basis are marked unverified. No percentages. No precedent is cited unless judgments are in the knowledge base (otherwise the precedent_note says so). Each run is a new immutable version. Requires can_run_ai.
+         * @description Builds a bounded game tree from the latest (or a given) analysis version: our moves (ply 1, at most 4), opponent or court responses (ply 2, at most 3 per move), our counters (ply 3, at most 3 per response). Every node carries legal_basis citations, requirements, risk/cost/time (low/medium/high/unknown), a strength label and reasons. Each citation must be a provision the analysis retrieved and passes the deterministic verifier; nodes without a verified basis are marked unverified. No percentages. No precedent is cited unless judgments are in the knowledge base (otherwise the precedent_note says so). Each run is a new immutable version that records which analysis version it was built from. If every AI provider fails, nothing is saved and the answer is 503 AI_PROVIDERS_UNAVAILABLE. Requires can_run_ai.
          */
         post: operations["create_strategy_api_v1_lawyer_cases__case_id__strategy_post"];
         delete?: never;
@@ -1771,6 +1791,32 @@ export interface components {
             /** Source Url */
             source_url: string;
         };
+        /** AnalysisComparison */
+        AnalysisComparison: {
+            /** Base Version */
+            base_version: number;
+            /** Target Version */
+            target_version: number;
+            /**
+             * Added
+             * @description Findings only in the later version
+             */
+            added: string[];
+            /**
+             * Removed
+             * @description Findings only in the earlier version
+             */
+            removed: string[];
+            /**
+             * Changed
+             * @description Findings in both whose strength changed
+             */
+            changed: components["schemas"]["FindingChangeOut"][];
+            /** Missing Added */
+            missing_added: string[];
+            /** Missing Removed */
+            missing_removed: string[];
+        };
         /** AnalysisOut */
         AnalysisOut: {
             /**
@@ -1826,6 +1872,7 @@ export interface components {
             };
             /** Warnings */
             warnings: string[];
+            provenance: components["schemas"]["Provenance"];
             /**
              * Review Status
              * @description AI output is a draft (Rule 5)
@@ -1846,6 +1893,8 @@ export interface components {
         };
         /** AnalysisRequest */
         AnalysisRequest: {
+            /** @description Analyse only facts from these documents/hearings; omit for all confirmed facts */
+            selection?: components["schemas"]["FactSelection"] | null;
             /**
              * Incident Date
              * @description Statutes not in force on this date are excluded
@@ -1872,10 +1921,16 @@ export interface components {
             fact_set_hash: string;
             /** Provider */
             provider: string;
+            /** Model */
+            model: string | null;
             /** Origin */
             origin: string;
             /** Findings */
             findings: number;
+            /** Hearing Number */
+            hearing_number: number | null;
+            /** Outdated */
+            outdated: boolean;
             /**
              * Created At
              * Format: date-time
@@ -2725,6 +2780,16 @@ export interface components {
              */
             facts: components["schemas"]["FactOut"][];
         };
+        /** DocumentRef */
+        DocumentRef: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+        };
         /** DocumentResponse */
         DocumentResponse: {
             /**
@@ -3110,6 +3175,22 @@ export interface components {
             /** Note */
             note?: string | null;
         };
+        /**
+         * FactSelection
+         * @description Optional filter: analyse only facts from these documents and/or these hearings.
+         */
+        FactSelection: {
+            /**
+             * Document Ids
+             * @description Only facts with a source page in these documents
+             */
+            document_ids?: string[] | null;
+            /**
+             * Hearing Ids
+             * @description Only facts entered from these hearings' orders
+             */
+            hearing_ids?: string[] | null;
+        };
         /** FactSourceIn */
         FactSourceIn: {
             /**
@@ -3195,6 +3276,21 @@ export interface components {
              * @description New strength, or null if no longer found
              */
             after: string | null;
+        };
+        /** FindingChangeOut */
+        FindingChangeOut: {
+            /** Offence Or Claim */
+            offence_or_claim: string;
+            /**
+             * Before
+             * @description Strength in the earlier version; null = added
+             */
+            before: ("strong" | "moderate" | "weak" | "insufficient") | null;
+            /**
+             * After
+             * @description Strength in the later version; null = removed
+             */
+            after: ("strong" | "moderate" | "weak" | "insufficient") | null;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -3287,6 +3383,17 @@ export interface components {
             tree_version: number | null;
             /** Analysis Version */
             analysis_version: number;
+            /**
+             * Analysis Id
+             * Format: uuid
+             * @description The analysis version this reassessment created
+             */
+            analysis_id: string;
+            /**
+             * Tree Id
+             * @description The strategy version this reassessment created
+             */
+            tree_id: string | null;
             /** Tasks */
             tasks: string[];
             /**
@@ -3317,6 +3424,24 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+        };
+        /** HearingRef */
+        HearingRef: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Number
+             * @description Hearing number in the case, in hearing order (1 = first)
+             */
+            number: number;
+            /**
+             * Date
+             * @description Scheduled date of the hearing, if known
+             */
+            date: string | null;
         };
         /** HearingUpdateCreate */
         HearingUpdateCreate: {
@@ -3800,6 +3925,53 @@ export interface components {
                 [key: string]: string;
             } | null;
         };
+        /**
+         * Provenance
+         * @description What this version was built from, and whether the case has moved on since.
+         */
+        Provenance: {
+            /** @description Latest hearing taken into account; null before any hearing update */
+            hearing: components["schemas"]["HearingRef"] | null;
+            /**
+             * Fact Count
+             * @description Confirmed facts this version used
+             */
+            fact_count: number;
+            /**
+             * Facts Hash
+             * @description SHA-256 of the sorted fact ids used
+             */
+            facts_hash: string;
+            /**
+             * Documents
+             * @description Documents those facts were extracted from
+             */
+            documents: components["schemas"]["DocumentRef"][];
+            /**
+             * Provider
+             * @description Provider that answered, or 'none' when no model call was needed
+             */
+            provider: string;
+            /**
+             * Model
+             * @description Model that answered, null for legacy rows and no-call abstentions
+             */
+            model: string | null;
+            /** @description The lawyer's document/hearing filter; null = all confirmed facts */
+            selection: components["schemas"]["FactSelection"] | null;
+            /**
+             * Outdated
+             * @description Facts or hearings changed since this version
+             */
+            outdated: boolean;
+            /** Outdated Reasons */
+            outdated_reasons: ("facts_changed" | "hearing_changed" | "analysis_newer")[];
+            /**
+             * Legacy Mock
+             * @description Old mock output (origin ai_mock): re-run to replace it; kept as history
+             */
+            legacy_mock: boolean;
+        };
         /** ReadyResponse */
         ReadyResponse: {
             /**
@@ -4229,6 +4401,8 @@ export interface components {
             };
             /** Warnings */
             warnings: string[];
+            /** @description Inputs of the analysis version this was built from, this version's own provider/model, and whether facts, hearings or the analysis changed since */
+            provenance: components["schemas"]["Provenance"];
             /**
              * Review Status
              * @default draft
@@ -4265,10 +4439,18 @@ export interface components {
              * Format: uuid
              */
             analysis_id: string;
+            /** Analysis Version */
+            analysis_version: number;
             /** Origin */
             origin: string;
+            /** Provider */
+            provider: string;
+            /** Model */
+            model: string | null;
             /** Moves */
             moves: number;
+            /** Outdated */
+            outdated: boolean;
             /**
              * Created At
              * Format: date-time
@@ -19292,6 +19474,158 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    compare_analysis_api_v1_lawyer_cases__case_id__analysis_compare_get: {
+        parameters: {
+            query: {
+                /** @description Earlier version */
+                base: number;
+                /** @description Later version */
+                target: number;
+            };
+            header?: never;
+            path: {
+                /** @description Case ID */
+                case_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnalysisComparison"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
+                    };
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
+                    };
                 };
             };
         };

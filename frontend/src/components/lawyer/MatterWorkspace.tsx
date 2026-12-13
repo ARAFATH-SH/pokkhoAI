@@ -297,8 +297,14 @@ export function MatterWorkspace({
       ) : tab === "analysis" ? (
         <AnalysisPanel
           caseId={caseId}
-          analysis={intelligence.analysis}
-          strategy={intelligence.strategy}
+          intelligence={intelligence}
+          documents={caseDocuments
+            .filter((document) => document.status === "ready")
+            .map((document) => ({ id: document.id, label: document.name }))}
+          hearings={hearings.map((hearing) => ({
+            id: hearing.id,
+            label: format(copy.ai.provenance.hearingN, { number: numberFor(language, hearing.number) }),
+          }))}
           language={language}
           copy={copy.ai}
           locked={locked}

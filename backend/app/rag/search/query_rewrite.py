@@ -20,7 +20,6 @@ that is refusing. The query and the LLM output are never logged.
 """
 
 import asyncio
-import dataclasses
 import hashlib
 import json
 import logging
@@ -37,7 +36,7 @@ from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.ai.llm import LLMNotConfigured, StructuredLLM, resolve_provider, strict_json_schema
+from app.ai.llm import AllProvidersFailed, LLMNotConfigured, StructuredLLM, resolve_chain, strict_json_schema
 from app.config import Settings
 from app.rag.text import nfc
 
@@ -135,7 +134,8 @@ class QueryRewriter:
 
     def _failed(self, error: Exception, statements: int) -> None:
         status = getattr(getattr(error, "response", None), "status_code", None)
-        if status in COOLDOWN_STATUSES or isinstance(error, httpx.TimeoutException):
+        if (status in COOLDOWN_STATUSES or isinstance(error, httpx.TimeoutException)
+                or (isinstance(error, AllProvidersFailed) and error.retryable)):
             self._paused_until = self._clock() + self.cooldown
         logger.warning("search.query_rewrite_failed",
                        extra={"event": "search.query_rewrite_failed", "exception_type": type(error).__name__,
@@ -161,7 +161,7 @@ class QueryRewriter:
         try:
             raw = self.llm.complete_json(SYSTEM, query, "query_variants", SCHEMA)
             variants = QueryVariants.model_validate(json.loads(raw))
-        except (httpx.HTTPError, ValidationError, ValueError) as error:  # 429/5xx, timeout, bad JSON
+        except (httpx.HTTPError, ValidationError, ValueError, AllProvidersFailed) as error:  # 429/5xx, timeout, bad JSON
             self._failed(error, 1)
             return Rewrite([query], llm_called=True, failed=True)
         queries = self._queries(query, variants)
@@ -192,7 +192,7 @@ class QueryRewriter:
                 batch = QueryVariantsBatch.model_validate(json.loads(raw))
                 if len(batch.items) != len(group):
                     raise ValueError("batch rewrite returned a different number of items")
-            except (httpx.HTTPError, ValidationError, ValueError) as error:
+            except (httpx.HTTPError, ValidationError, ValueError, AllProvidersFailed) as error:
                 self._failed(error, len(group))
                 results.update({q: Rewrite([q], True, True) for q in group})
                 continue
@@ -269,18 +269,16 @@ async def resolve_rewrites(session: AsyncSession | None, rewriter: QueryRewriter
 
 
 def build_query_rewriter(settings: Settings) -> QueryRewriter:
-    """The configured LLM with a short timeout (a search is waiting); None = no rewriting."""
+    """The configured LLM chain with a short timeout (a search is waiting); None = no rewriting."""
     if not settings.search_query_rewrite:
         return QueryRewriter(None)
     try:
-        llm = resolve_provider(settings)
+        chain = resolve_chain(settings)
     except LLMNotConfigured:
-        llm = None
-    batch_llm = llm
-    if llm is not None and dataclasses.is_dataclass(llm) and hasattr(llm, "timeout"):
-        llm = dataclasses.replace(llm, timeout=settings.search_rewrite_timeout_seconds)
-        batch_llm = dataclasses.replace(llm, timeout=settings.analysis_rewrite_timeout_seconds)
-    return QueryRewriter(llm, batch_llm=batch_llm, cooldown=settings.search_rewrite_cooldown_seconds)
+        return QueryRewriter(None)  # no provider: the query is searched as typed
+    return QueryRewriter(chain.with_timeout(settings.search_rewrite_timeout_seconds),
+                         batch_llm=chain.with_timeout(settings.analysis_rewrite_timeout_seconds),
+                         cooldown=settings.search_rewrite_cooldown_seconds)
 
 
 @lru_cache(maxsize=1)

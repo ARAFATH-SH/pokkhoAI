@@ -668,3 +668,17 @@ Migrations `0034_documents_unique_per_case` and `0035_upload_intents` branch fro
 - Bucket CORS (set once in Backblaze, rule in `deploy/b2-cors.json`): `b2 bucket update --cors-rules "$(cat deploy/b2-cors.json)" <bucket> allPrivate`, or in the dashboard: Buckets > the bucket > CORS Rules > custom rule with origins `https://pokkhoai.vercel.app` and `http://localhost:3000`, operations `s3_put`, allowed headers `content-type`, max age 3600.
 - Needs `MINIO_ENDPOINT` to be reachable from the browser (the B2 S3 endpoint is).
 - Tests: `tests/test_direct_upload.py` (real MinIO), `frontend/tests/uploadFlow.test.mjs`.
+
+## Analysis provenance and no mock AI (2026-12-14, branch `feat/analysis-provenance`)
+
+Migration `0039_analysis_provenance` (after `0038_reconcile_documents_schema`; single Alembic head).
+
+- **Provenance.** `case_analyses` stores `hearing_id`, `hearing_update_id`, `document_ids` and the optional `selection` next to the existing `fact_ids` and `fact_set_hash`; the model comes from `ai_runs.model`. A strategy version reads the same inputs through its `analysis_id` and shows "Built from Analysis vN". `provenance` (hearing number/date, fact count, documents, provider/model, selection, `outdated`, `outdated_reasons`, `legacy_mock`) is on `AnalysisOut` and `StrategyOut`. Outdated = the confirmed facts (under the same selection) or the latest hearing update differ now; a strategy is also outdated when a newer analysis exists.
+- **History.** `GET /analysis/versions`, `/analysis/versions/{n}`, `/analysis/compare?base&target` (new), the same for strategy; the UI opens older versions read-only (`?av=`, `?sv=`) and compares latest vs previous. Hearing reassessments return `analysis_id` and `tree_id` and link to the versions they created.
+- **Optional filter.** `POST /analysis` accepts `selection: {document_ids, hearing_ids}` (default all confirmed facts); it is stored with the version. A hearing order fact now carries `attributes.hearing_id`.
+- **No mock AI.** `mock` is gone from fact extraction, analysis, strategy, hearing reassessment and query rewriting. `Settings` refuses `mock` in `LLM_PROVIDER`, `LLM_APPROVED_PROVIDERS` and `LLM_FALLBACK_CHAIN` at startup, in every environment. Every provider failing saves nothing and answers 503 `AI_PROVIDERS_UNAVAILABLE` (bn + en); extraction pauses (`paused_quota`) on transient failures. Old `ai_mock` rows are kept and shown as "Old mock output — re-run". The fake LLM lives only in `backend/tests/support/` (`app.state.llm_override`, set by fixtures).
+- **Missing information** is now short model-written items; items copied from a provision, truncated or longer than 20 words are dropped (`clean_missing`); the no-provision abstain stores one short note instead of raw statute text.
+- **Layout.** Run analysis / Build strategy sit in a fixed-height, right-aligned action row; the button never moves or resizes while loading.
+- Not done: the brief mentions an "OCR vision fallback" on the same chain. OCR in this repo is Tesseract only; there is no vision fallback to rewire, so none was added.
+- Tests: `backend/tests/test_provenance.py`, `backend/tests/test_no_mock_ai.py`, `frontend/tests/longActionLayout.test.mjs`, `frontend/tests/provenance.test.mjs`.
+

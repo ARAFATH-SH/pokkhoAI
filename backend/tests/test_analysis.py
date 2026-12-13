@@ -7,6 +7,7 @@ from uuid import UUID, uuid4
 import httpx
 import pytest
 
+from app.ai.llm import AllProvidersFailed
 from app.ai.structured import generate_structured
 from app.case_analysis.schemas import AnalysisDraft, ElementDraft, FindingDraft, QuoteRef
 from app.case_analysis.service import _verify
@@ -50,7 +51,7 @@ def test_analysis_findings_are_verified_versioned_and_tied_to_the_fact_set(api_c
     _, case_id = ready_case
     analysis = analyse(api_client, case_id, incident_date="2024-01-15")
     assert analysis["status"] == "succeeded", analysis["abstain_reason"]
-    assert analysis["origin"] == "ai_mock" and analysis["review_status"] == "draft"
+    assert (analysis["origin"], analysis["provider"]) == ("ai", "fake") and analysis["review_status"] == "draft"
     confirmed = api_client.get(f"/api/v1/lawyer/cases/{case_id}/facts/confirmed").json()
     assert analysis["fact_set_hash"] == confirmed["fact_set_hash"]
     assert set(analysis["fact_ids"]) == {f["id"] for f in confirmed["facts"]}
@@ -134,18 +135,18 @@ class FakeLLM:
         return out
 
 
-def test_structured_generation_retries_then_falls_back_to_labelled_mock():
+def test_structured_generation_retries_then_raises_all_providers_failed():
     valid = json.dumps({"findings": [], "missing_information": ["SAMPLE"]})
-    mock = lambda: AnalysisDraft(findings=[], missing_information=["mock"])  # noqa: E731
-    ok = asyncio.run(generate_structured(FakeLLM(["not json", valid]), AnalysisDraft, "s", "u", mock, True))
+    ok = asyncio.run(generate_structured(FakeLLM(["not json", valid]), AnalysisDraft, "s", "u"))
     assert (ok.origin, ok.attempts, ok.value.missing_information) == ("ai", 2, ["SAMPLE"])
     request = httpx.Request("POST", "http://x")
-    down = asyncio.run(generate_structured(  # a transport error is not retried (429/503 are: test_structured_retries)
-        FakeLLM([httpx.ConnectError("down", request=request)]),
-        AnalysisDraft, "s", "u", mock, True))
-    assert down.origin == "ai_mock" and "fallback_to_mock" in down.warnings
-    with pytest.raises(Exception):
-        asyncio.run(generate_structured(FakeLLM(["bad", "bad"]), AnalysisDraft, "s", "u", mock, False))
+    with pytest.raises(AllProvidersFailed) as down:  # a transport error is not retried; nothing fake is returned
+        asyncio.run(generate_structured(FakeLLM([httpx.ConnectError("down", request=request)]),
+                                        AnalysisDraft, "s", "u"))
+    assert down.value.failures == ["gemini:transport_ConnectError"] and down.value.retryable
+    with pytest.raises(AllProvidersFailed) as bad:  # invalid twice (answer + one repair)
+        asyncio.run(generate_structured(FakeLLM(["bad", "bad"]), AnalysisDraft, "s", "u"))
+    assert not bad.value.retryable
 
 
 def test_analysis_isolation(api_client, ready_case):

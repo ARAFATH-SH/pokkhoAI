@@ -1,8 +1,10 @@
+import Link from "next/link";
 import { submitHearingUpdateAction } from "@/app/lawyer/actions";
 import { Pill, TextList, inputClass, type AiCopy } from "@/components/lawyer/aiParts";
 import { hearingDateLabel } from "@/components/lawyer/hearingParts";
 import type { Reassessment } from "@/lib/api/lawyerTypes";
-import { format, type Language } from "@/lib/i18n";
+import { format, numberFor, type Language } from "@/lib/i18n";
+import { pinnedVersionHref } from "@/lib/versionLinks";
 
 /** Order text, notes and a next date that counts only when the lawyer confirms it (Rule 5). */
 export function HearingUpdateForm({
@@ -88,10 +90,19 @@ export function ReassessmentCard({
     <div className="mt-3 rounded-md border border-[color:var(--color-border)] px-3 py-2">
       <div className="flex flex-wrap items-center gap-2">
         <b className="text-[10px] text-[color:var(--color-ink)]">{copy.reassessTitle}</b>
+        <Link
+          className="text-[9px] font-bold text-[color:var(--color-deep)] underline underline-offset-2"
+          href={pinnedVersionHref(reassessment.analysisVersion, reassessment.treeVersion)}
+        >
+          {copy.analysisTitle} · {format(copy.version, { number: numberFor(language, reassessment.analysisVersion) })}
+        </Link>
         {reassessment.treeVersion !== null ? (
-          <Pill tone="bg-[color:var(--color-surface)] text-[color:var(--color-muted)]">
-            {copy.strategyTitle} · {format(copy.version, { number: reassessment.treeVersion })}
-          </Pill>
+          <Link
+            className="text-[9px] font-bold text-[color:var(--color-deep)] underline underline-offset-2"
+            href={pinnedVersionHref(reassessment.analysisVersion, reassessment.treeVersion)}
+          >
+            {copy.strategyTitle} · {format(copy.version, { number: numberFor(language, reassessment.treeVersion) })}
+          </Link>
         ) : null}
         {reassessment.clientUpdateStatus ? (
           <Pill tone="bg-[color:var(--color-pale)] text-[#26617f]">

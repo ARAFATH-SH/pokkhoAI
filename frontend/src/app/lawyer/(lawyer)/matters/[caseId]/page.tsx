@@ -37,6 +37,7 @@ import {
   type Dictionary,
 } from "@/lib/i18n";
 import { getLanguage } from "@/lib/language";
+import { versionParam } from "@/lib/versionLinks";
 
 export async function generateMetadata(): Promise<Metadata> {
   const language = await getLanguage();
@@ -72,6 +73,8 @@ export default async function LawyerMatterPage({
     detail?: string;
     clientLink?: string;
     hearing?: string;
+    av?: string;
+    sv?: string;
   }>;
 }) {
   const { caseId } = await params;
@@ -88,6 +91,8 @@ export default async function LawyerMatterPage({
     detail,
     clientLink,
     hearing,
+    av,
+    sv,
   } = await searchParams;
   const language = await getLanguage();
   const copy = dictionaries[language];
@@ -98,7 +103,7 @@ export default async function LawyerMatterPage({
   const stages = stagesFor(matter, copy.caseDetail);
   const [hearings, intelligence, linkableClients] = await Promise.all([
     listHearings(caseId),
-    getCaseIntelligence(caseId),
+    getCaseIntelligence(caseId, { analysisVersion: versionParam(av), strategyVersion: versionParam(sv) }),
     listLinkableClients(),
   ]);
   const linkResults: LinkClientResult[] = ["ok", "no_login", "error", "NOT_CONFIGURED"];

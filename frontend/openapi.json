@@ -30769,7 +30769,7 @@
      "case-analysis"
     ],
     "summary": "Run a case analysis (new version)",
-    "description": "Reads only the confirmed fact set (view case_facts_for_analysis) and records its hash. For each fact it generates search queries and retrieves approved statute text (Step B search, filtered by incident_date). If no provision reaches the relevance threshold it abstains with insufficient_information and lists what is missing. Otherwise it builds element-by-element findings (legal ingredients quoted from the retrieved provision, each mapped to a confirmed fact or marked missing/disputed, strength strong/moderate/weak/insufficient with reasons, statement_type ai_inference). Every citation passes a deterministic verifier (chunk exists, approved, in force or flagged, quote is an NFC substring); failures are stripped or labelled unverified. No precedents are cited unless judgments exist in the knowledge base. Each run is a new immutable version. Requires can_run_ai.",
+    "description": "Reads only the confirmed fact set (view case_facts_for_analysis) and records its hash. For each fact it generates search queries and retrieves approved statute text (Step B search, filtered by incident_date). If no provision reaches the relevance threshold it abstains with insufficient_information and lists what is missing. Otherwise it builds element-by-element findings (legal ingredients quoted from the retrieved provision, each mapped to a confirmed fact or marked missing/disputed, strength strong/moderate/weak/insufficient with reasons, statement_type ai_inference). Every citation passes a deterministic verifier (chunk exists, approved, in force or flagged, quote is an NFC substring); failures are stripped or labelled unverified. No precedents are cited unless judgments exist in the knowledge base. Each run is a new immutable version that records its inputs (hearing, fact ids and hash, documents, model). Optionally `selection` limits the run to facts from chosen documents or hearings (default: all confirmed facts); the selection is stored with the version. If every AI provider fails, nothing is saved and the answer is 503 AI_PROVIDERS_UNAVAILABLE. Requires can_run_ai.",
     "operationId": "create_analysis_api_v1_lawyer_cases__case_id__analysis_post",
     "parameters": [
      {
@@ -31744,6 +31744,346 @@
     }
    }
   },
+  "/api/v1/lawyer/cases/{case_id}/analysis/compare": {
+   "get": {
+    "tags": [
+     "case-analysis"
+    ],
+    "summary": "Compare two analysis versions",
+    "description": "Findings added, removed or changed in strength between two versions, plus missing-information items added and removed. Read-only; both versions stay as they are.",
+    "operationId": "compare_analysis_api_v1_lawyer_cases__case_id__analysis_compare_get",
+    "parameters": [
+     {
+      "name": "case_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "description": "Case ID",
+       "title": "Case Id"
+      },
+      "description": "Case ID"
+     },
+     {
+      "name": "base",
+      "in": "query",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "description": "Earlier version",
+       "title": "Base"
+      },
+      "description": "Earlier version"
+     },
+     {
+      "name": "target",
+      "in": "query",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "description": "Later version",
+       "title": "Target"
+      },
+      "description": "Later version"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AnalysisComparison"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Unauthorized",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "properties": {
+          "type": {
+           "default": "about:blank",
+           "title": "Type",
+           "type": "string"
+          },
+          "title": {
+           "title": "Title",
+           "type": "string"
+          },
+          "status": {
+           "title": "Status",
+           "type": "integer"
+          },
+          "detail": {
+           "title": "Detail",
+           "type": "string"
+          },
+          "instance": {
+           "title": "Instance",
+           "type": "string"
+          },
+          "request_id": {
+           "title": "Request Id",
+           "type": "string"
+          },
+          "code": {
+           "anyOf": [
+            {
+             "type": "string"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Code"
+          },
+          "params": {
+           "anyOf": [
+            {
+             "additionalProperties": {
+              "type": "string"
+             },
+             "type": "object"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Params"
+          }
+         },
+         "required": [
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "request_id"
+         ],
+         "title": "Problem",
+         "type": "object"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Forbidden",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "properties": {
+          "type": {
+           "default": "about:blank",
+           "title": "Type",
+           "type": "string"
+          },
+          "title": {
+           "title": "Title",
+           "type": "string"
+          },
+          "status": {
+           "title": "Status",
+           "type": "integer"
+          },
+          "detail": {
+           "title": "Detail",
+           "type": "string"
+          },
+          "instance": {
+           "title": "Instance",
+           "type": "string"
+          },
+          "request_id": {
+           "title": "Request Id",
+           "type": "string"
+          },
+          "code": {
+           "anyOf": [
+            {
+             "type": "string"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Code"
+          },
+          "params": {
+           "anyOf": [
+            {
+             "additionalProperties": {
+              "type": "string"
+             },
+             "type": "object"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Params"
+          }
+         },
+         "required": [
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "request_id"
+         ],
+         "title": "Problem",
+         "type": "object"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Not Found",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "properties": {
+          "type": {
+           "default": "about:blank",
+           "title": "Type",
+           "type": "string"
+          },
+          "title": {
+           "title": "Title",
+           "type": "string"
+          },
+          "status": {
+           "title": "Status",
+           "type": "integer"
+          },
+          "detail": {
+           "title": "Detail",
+           "type": "string"
+          },
+          "instance": {
+           "title": "Instance",
+           "type": "string"
+          },
+          "request_id": {
+           "title": "Request Id",
+           "type": "string"
+          },
+          "code": {
+           "anyOf": [
+            {
+             "type": "string"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Code"
+          },
+          "params": {
+           "anyOf": [
+            {
+             "additionalProperties": {
+              "type": "string"
+             },
+             "type": "object"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Params"
+          }
+         },
+         "required": [
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "request_id"
+         ],
+         "title": "Problem",
+         "type": "object"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Unprocessable Entity",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "properties": {
+          "type": {
+           "default": "about:blank",
+           "title": "Type",
+           "type": "string"
+          },
+          "title": {
+           "title": "Title",
+           "type": "string"
+          },
+          "status": {
+           "title": "Status",
+           "type": "integer"
+          },
+          "detail": {
+           "title": "Detail",
+           "type": "string"
+          },
+          "instance": {
+           "title": "Instance",
+           "type": "string"
+          },
+          "request_id": {
+           "title": "Request Id",
+           "type": "string"
+          },
+          "code": {
+           "anyOf": [
+            {
+             "type": "string"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Code"
+          },
+          "params": {
+           "anyOf": [
+            {
+             "additionalProperties": {
+              "type": "string"
+             },
+             "type": "object"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Params"
+          }
+         },
+         "required": [
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "request_id"
+         ],
+         "title": "Problem",
+         "type": "object"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/v1/lawyer/cases/{case_id}/analysis/versions/{version}": {
    "get": {
     "tags": [
@@ -32018,7 +32358,7 @@
      "strategy-tree"
     ],
     "summary": "Build a strategy game tree (new version)",
-    "description": "Builds a bounded game tree from the latest (or a given) analysis version: our moves (ply 1, at most 4), opponent or court responses (ply 2, at most 3 per move), our counters (ply 3, at most 3 per response). Every node carries legal_basis citations, requirements, risk/cost/time (low/medium/high/unknown), a strength label and reasons. Each citation must be a provision the analysis retrieved and passes the deterministic verifier; nodes without a verified basis are marked unverified. No percentages. No precedent is cited unless judgments are in the knowledge base (otherwise the precedent_note says so). Each run is a new immutable version. Requires can_run_ai.",
+    "description": "Builds a bounded game tree from the latest (or a given) analysis version: our moves (ply 1, at most 4), opponent or court responses (ply 2, at most 3 per move), our counters (ply 3, at most 3 per response). Every node carries legal_basis citations, requirements, risk/cost/time (low/medium/high/unknown), a strength label and reasons. Each citation must be a provision the analysis retrieved and passes the deterministic verifier; nodes without a verified basis are marked unverified. No percentages. No precedent is cited unless judgments are in the knowledge base (otherwise the precedent_note says so). Each run is a new immutable version that records which analysis version it was built from. If every AI provider fails, nothing is saved and the answer is 503 AI_PROVIDERS_UNAVAILABLE. Requires can_run_ai.",
     "operationId": "create_strategy_api_v1_lawyer_cases__case_id__strategy_post",
     "parameters": [
      {
@@ -36372,6 +36712,67 @@
     ],
     "title": "AlternateLanguageCitation"
    },
+   "AnalysisComparison": {
+    "properties": {
+     "base_version": {
+      "type": "integer",
+      "title": "Base Version"
+     },
+     "target_version": {
+      "type": "integer",
+      "title": "Target Version"
+     },
+     "added": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "title": "Added",
+      "description": "Findings only in the later version"
+     },
+     "removed": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "title": "Removed",
+      "description": "Findings only in the earlier version"
+     },
+     "changed": {
+      "items": {
+       "$ref": "#/components/schemas/FindingChangeOut"
+      },
+      "type": "array",
+      "title": "Changed",
+      "description": "Findings in both whose strength changed"
+     },
+     "missing_added": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "title": "Missing Added"
+     },
+     "missing_removed": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "title": "Missing Removed"
+     }
+    },
+    "type": "object",
+    "required": [
+     "base_version",
+     "target_version",
+     "added",
+     "removed",
+     "changed",
+     "missing_added",
+     "missing_removed"
+    ],
+    "title": "AnalysisComparison"
+   },
    "AnalysisOut": {
     "properties": {
      "id": {
@@ -36501,6 +36902,9 @@
       "type": "array",
       "title": "Warnings"
      },
+     "provenance": {
+      "$ref": "#/components/schemas/Provenance"
+     },
      "review_status": {
       "type": "string",
       "const": "draft",
@@ -36539,6 +36943,7 @@
      "precedent_note",
      "verification_summary",
      "warnings",
+     "provenance",
      "created_by",
      "created_at"
     ],
@@ -36546,6 +36951,17 @@
    },
    "AnalysisRequest": {
     "properties": {
+     "selection": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/FactSelection"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Analyse only facts from these documents/hearings; omit for all confirmed facts"
+     },
      "incident_date": {
       "anyOf": [
        {
@@ -36603,6 +37019,17 @@
       "type": "string",
       "title": "Provider"
      },
+     "model": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Model"
+     },
      "origin": {
       "type": "string",
       "title": "Origin"
@@ -36610,6 +37037,21 @@
      "findings": {
       "type": "integer",
       "title": "Findings"
+     },
+     "hearing_number": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Hearing Number"
+     },
+     "outdated": {
+      "type": "boolean",
+      "title": "Outdated"
      },
      "created_at": {
       "type": "string",
@@ -36624,8 +37066,11 @@
      "status",
      "fact_set_hash",
      "provider",
+     "model",
      "origin",
      "findings",
+     "hearing_number",
+     "outdated",
      "created_at"
     ],
     "title": "AnalysisVersionSummary"
@@ -38888,6 +39333,25 @@
     ],
     "title": "DocumentFactGroup"
    },
+   "DocumentRef": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Id"
+     },
+     "name": {
+      "type": "string",
+      "title": "Name"
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "name"
+    ],
+    "title": "DocumentRef"
+   },
    "DocumentResponse": {
     "properties": {
      "id": {
@@ -39876,6 +40340,48 @@
     "type": "object",
     "title": "FactReviewRequest"
    },
+   "FactSelection": {
+    "properties": {
+     "document_ids": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string",
+         "format": "uuid"
+        },
+        "type": "array",
+        "maxItems": 100
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Document Ids",
+      "description": "Only facts with a source page in these documents"
+     },
+     "hearing_ids": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string",
+         "format": "uuid"
+        },
+        "type": "array",
+        "maxItems": 100
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Hearing Ids",
+      "description": "Only facts entered from these hearings' orders"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "title": "FactSelection",
+    "description": "Optional filter: analyse only facts from these documents and/or these hearings."
+   },
    "FactSourceIn": {
     "properties": {
      "document_id": {
@@ -40094,6 +40600,57 @@
      "after"
     ],
     "title": "FindingChange"
+   },
+   "FindingChangeOut": {
+    "properties": {
+     "offence_or_claim": {
+      "type": "string",
+      "title": "Offence Or Claim"
+     },
+     "before": {
+      "anyOf": [
+       {
+        "type": "string",
+        "enum": [
+         "strong",
+         "moderate",
+         "weak",
+         "insufficient"
+        ]
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Before",
+      "description": "Strength in the earlier version; null = added"
+     },
+     "after": {
+      "anyOf": [
+       {
+        "type": "string",
+        "enum": [
+         "strong",
+         "moderate",
+         "weak",
+         "insufficient"
+        ]
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "After",
+      "description": "Strength in the later version; null = removed"
+     }
+    },
+    "type": "object",
+    "required": [
+     "offence_or_claim",
+     "before",
+     "after"
+    ],
+    "title": "FindingChangeOut"
    },
    "HTTPValidationError": {
     "properties": {
@@ -40326,6 +40883,25 @@
       "type": "integer",
       "title": "Analysis Version"
      },
+     "analysis_id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Analysis Id",
+      "description": "The analysis version this reassessment created"
+     },
+     "tree_id": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "uuid"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Tree Id",
+      "description": "The strategy version this reassessment created"
+     },
      "tasks": {
       "items": {
        "type": "string"
@@ -40410,6 +40986,8 @@
      "new_options",
      "tree_version",
      "analysis_version",
+     "analysis_id",
+     "tree_id",
      "tasks",
      "suggested_next_date",
      "next_hearing_id",
@@ -40418,6 +40996,40 @@
      "created_at"
     ],
     "title": "HearingReassessment"
+   },
+   "HearingRef": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Id"
+     },
+     "number": {
+      "type": "integer",
+      "title": "Number",
+      "description": "Hearing number in the case, in hearing order (1 = first)"
+     },
+     "date": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Date",
+      "description": "Scheduled date of the hearing, if known"
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "number",
+     "date"
+    ],
+    "title": "HearingRef"
    },
    "HearingUpdateCreate": {
     "properties": {
@@ -41942,6 +42554,104 @@
     ],
     "title": "Problem"
    },
+   "Provenance": {
+    "properties": {
+     "hearing": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/HearingRef"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Latest hearing taken into account; null before any hearing update"
+     },
+     "fact_count": {
+      "type": "integer",
+      "title": "Fact Count",
+      "description": "Confirmed facts this version used"
+     },
+     "facts_hash": {
+      "type": "string",
+      "title": "Facts Hash",
+      "description": "SHA-256 of the sorted fact ids used"
+     },
+     "documents": {
+      "items": {
+       "$ref": "#/components/schemas/DocumentRef"
+      },
+      "type": "array",
+      "title": "Documents",
+      "description": "Documents those facts were extracted from"
+     },
+     "provider": {
+      "type": "string",
+      "title": "Provider",
+      "description": "Provider that answered, or 'none' when no model call was needed"
+     },
+     "model": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Model",
+      "description": "Model that answered, null for legacy rows and no-call abstentions"
+     },
+     "selection": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/FactSelection"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The lawyer's document/hearing filter; null = all confirmed facts"
+     },
+     "outdated": {
+      "type": "boolean",
+      "title": "Outdated",
+      "description": "Facts or hearings changed since this version"
+     },
+     "outdated_reasons": {
+      "items": {
+       "type": "string",
+       "enum": [
+        "facts_changed",
+        "hearing_changed",
+        "analysis_newer"
+       ]
+      },
+      "type": "array",
+      "title": "Outdated Reasons"
+     },
+     "legacy_mock": {
+      "type": "boolean",
+      "title": "Legacy Mock",
+      "description": "Old mock output (origin ai_mock): re-run to replace it; kept as history"
+     }
+    },
+    "type": "object",
+    "required": [
+     "hearing",
+     "fact_count",
+     "facts_hash",
+     "documents",
+     "provider",
+     "model",
+     "selection",
+     "outdated",
+     "outdated_reasons",
+     "legacy_mock"
+    ],
+    "title": "Provenance",
+    "description": "What this version was built from, and whether the case has moved on since."
+   },
    "ReadyResponse": {
     "properties": {
      "status": {
@@ -42818,6 +43528,10 @@
       "type": "array",
       "title": "Warnings"
      },
+     "provenance": {
+      "$ref": "#/components/schemas/Provenance",
+      "description": "Inputs of the analysis version this was built from, this version's own provider/model, and whether facts, hearings or the analysis changed since"
+     },
      "review_status": {
       "type": "string",
       "const": "draft",
@@ -42847,6 +43561,7 @@
      "precedent_note",
      "verification_summary",
      "warnings",
+     "provenance",
      "created_at"
     ],
     "title": "StrategyOut"
@@ -42891,13 +43606,36 @@
       "format": "uuid",
       "title": "Analysis Id"
      },
+     "analysis_version": {
+      "type": "integer",
+      "title": "Analysis Version"
+     },
      "origin": {
       "type": "string",
       "title": "Origin"
      },
+     "provider": {
+      "type": "string",
+      "title": "Provider"
+     },
+     "model": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Model"
+     },
      "moves": {
       "type": "integer",
       "title": "Moves"
+     },
+     "outdated": {
+      "type": "boolean",
+      "title": "Outdated"
      },
      "created_at": {
       "type": "string",
@@ -42911,8 +43649,12 @@
      "version",
      "status",
      "analysis_id",
+     "analysis_version",
      "origin",
+     "provider",
+     "model",
      "moves",
+     "outdated",
      "created_at"
     ],
     "title": "StrategyVersionSummary"
