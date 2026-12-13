@@ -1,12 +1,12 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Body, Depends, HTTPException, Path, Request, status
+from fastapi import APIRouter, Body, Depends, HTTPException, Path, Query, Request, status
 
-from app.ai.llm import LLMNotConfigured, mock_allowed, resolve_chain
+from app.ai.llm import LLMNotConfigured, resolve_llm
 from app.auth.dependencies import LawyerDep, SessionFactoryDep, UserSessionDep, require_same_origin
 from app.case_analysis import service
-from app.case_analysis.schemas import AnalysisOut, AnalysisRequest, AnalysisVersionSummary
+from app.case_analysis.schemas import AnalysisComparison, AnalysisOut, AnalysisRequest, AnalysisVersionSummary
 from app.cases.dependencies import CaseAccessDep, CaseAccessShortDep, require_case_permission
 from app.database import user_transaction
 from app.documents.repository import case_status
@@ -19,8 +19,7 @@ router = APIRouter(prefix="/api/v1/lawyer/cases/{case_id}/analysis", tags=["case
 def model_settings(request: Request):
     settings = request.app.state.settings
     try:
-        llm = resolve_chain(settings, getattr(request.app.state, "llm_transport", None))
-        return llm, mock_allowed(settings), get_query_embedder(), get_reranker()
+        return resolve_llm(request.app), get_query_embedder(), get_reranker()
     except (LLMNotConfigured, ProviderNotConfigured) as error:
         raise HTTPException(status_code=503, detail=f"NOT_CONFIGURED: {error}") from error
 
@@ -37,7 +36,10 @@ def model_settings(request: Request):
         "insufficient with reasons, statement_type ai_inference). Every citation passes a deterministic verifier "
         "(chunk exists, approved, in force or flagged, quote is an NFC substring); failures are stripped or "
         "labelled unverified. No precedents are cited unless judgments exist in the knowledge base. Each run is a "
-        "new immutable version. Requires can_run_ai."
+        "new immutable version that records its inputs (hearing, fact ids and hash, documents, model). "
+        "Optionally `selection` limits the run to facts from chosen documents or hearings (default: all "
+        "confirmed facts); the selection is stored with the version. If every AI provider fails, nothing is "
+        "saved and the answer is 503 AI_PROVIDERS_UNAVAILABLE. Requires can_run_ai."
     ),
     response_model=AnalysisOut,
     status_code=status.HTTP_201_CREATED,
@@ -58,19 +60,20 @@ async def create_analysis(
         raise HTTPException(status_code=404, detail="Case was not found.")
     if found[0] == "closed":
         raise HTTPException(status_code=409, detail="Closed cases are read-only.")
-    llm, allow_mock, embedder, reranker = model_settings(request)
+    llm, embedder, reranker = model_settings(request)
     settings = request.app.state.settings
     try:
         analysis_id = await service.run_analysis(
             session_factory, case_id=access.case_id, user_id=user.id, incident_date=payload.incident_date,
-            language=payload.language, embedder=embedder, reranker=reranker, llm=llm, allow_mock=allow_mock,
+            language=payload.language, embedder=embedder, reranker=reranker, llm=llm,
             thresholds=service.Thresholds(settings.analysis_similarity_threshold, settings.analysis_min_rerank_score),
+            selection=payload.selection,
         )
     except service.AnalysisError as error:
         raise HTTPException(status_code=error.status_code, detail=error.detail) from error
     async with user_transaction(session_factory, user.id) as session:
-        row = await service.get_analysis_by_id(session, access.case_id, analysis_id)
-    return AnalysisOut(**service.to_out(row))
+        out = await service.get_analysis_out(session, access.case_id, analysis_id=analysis_id)
+    return AnalysisOut(**out)
 
 
 @router.get(
@@ -81,10 +84,10 @@ async def create_analysis(
     responses=problem_responses(401, 403, 404),
 )
 async def latest_analysis(access: CaseAccessDep, session: UserSessionDep) -> AnalysisOut:
-    row = await service.get_analysis(session, access.case_id)
-    if row is None:
+    out = await service.get_analysis_out(session, access.case_id)
+    if out is None:
         raise HTTPException(status_code=404, detail="No analysis yet.")
-    return AnalysisOut(**service.to_out(row))
+    return AnalysisOut(**out)
 
 
 @router.get(
@@ -99,6 +102,26 @@ async def analysis_versions(access: CaseAccessDep, session: UserSessionDep) -> l
 
 
 @router.get(
+    "/compare",
+    summary="Compare two analysis versions",
+    description="Findings added, removed or changed in strength between two versions, plus missing-information "
+                "items added and removed. Read-only; both versions stay as they are.",
+    response_model=AnalysisComparison,
+    responses=problem_responses(401, 403, 404, 422),
+)
+async def compare_analysis(
+    access: CaseAccessDep, session: UserSessionDep,
+    base: Annotated[int, Query(ge=1, description="Earlier version")],
+    target: Annotated[int, Query(ge=1, description="Later version")],
+) -> AnalysisComparison:
+    before = await service.get_analysis(session, access.case_id, base)
+    after = await service.get_analysis(session, access.case_id, target)
+    if before is None or after is None:
+        raise HTTPException(status_code=404, detail="Analysis version not found.")
+    return AnalysisComparison(**service.compare_analyses(before, after))
+
+
+@router.get(
     "/versions/{version}",
     summary="Get one analysis version",
     description="Returns a specific analysis version.",
@@ -109,7 +132,7 @@ async def analysis_version(
     access: CaseAccessDep, session: UserSessionDep,
     version: Annotated[int, Path(ge=1, description="Version number")],
 ) -> AnalysisOut:
-    row = await service.get_analysis(session, access.case_id, version)
-    if row is None:
+    out = await service.get_analysis_out(session, access.case_id, version)
+    if out is None:
         raise HTTPException(status_code=404, detail="Analysis version not found.")
-    return AnalysisOut(**service.to_out(row))
+    return AnalysisOut(**out)

@@ -1,8 +1,11 @@
 from datetime import date, datetime
+from datetime import date as DateValue
 from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
+
+from app.case_analysis.provenance import FactSelection
 
 Strength = Literal["strong", "moderate", "weak", "insufficient"]
 ElementStatus = Literal["met", "missing", "disputed"]
@@ -96,9 +99,37 @@ class RetrievedSource(BaseModel):
     from_fact_ids: list[UUID]
 
 
+class HearingRef(BaseModel):
+    id: UUID
+    number: int = Field(description="Hearing number in the case, in hearing order (1 = first)")
+    date: DateValue | None = Field(description="Scheduled date of the hearing, if known")
+
+
+class DocumentRef(BaseModel):
+    id: UUID
+    name: str
+
+
+class Provenance(BaseModel):
+    """What this version was built from, and whether the case has moved on since."""
+
+    hearing: HearingRef | None = Field(description="Latest hearing taken into account; null before any hearing update")
+    fact_count: int = Field(description="Confirmed facts this version used")
+    facts_hash: str = Field(description="SHA-256 of the sorted fact ids used")
+    documents: list[DocumentRef] = Field(description="Documents those facts were extracted from")
+    provider: str = Field(description="Provider that answered, or 'none' when no model call was needed")
+    model: str | None = Field(description="Model that answered, null for legacy rows and no-call abstentions")
+    selection: FactSelection | None = Field(description="The lawyer's document/hearing filter; null = all confirmed facts")
+    outdated: bool = Field(description="Facts or hearings changed since this version")
+    outdated_reasons: list[Literal["facts_changed", "hearing_changed", "analysis_newer"]]
+    legacy_mock: bool = Field(description="Old mock output (origin ai_mock): re-run to replace it; kept as history")
+
+
 class AnalysisRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
+    selection: FactSelection | None = Field(
+        default=None, description="Analyse only facts from these documents/hearings; omit for all confirmed facts")
     incident_date: date | None = Field(default=None, description="Statutes not in force on this date are excluded")
     language: Literal["bn", "en"] | None = Field(default=None, description="Restrict statute language; omit for both")
 
@@ -122,6 +153,7 @@ class AnalysisOut(BaseModel):
     precedent_note: str
     verification_summary: dict
     warnings: list[str]
+    provenance: Provenance
     review_status: Literal["draft"] = Field(default="draft", description="AI output is a draft (Rule 5)")
     created_by: UUID
     created_at: datetime
@@ -133,6 +165,25 @@ class AnalysisVersionSummary(BaseModel):
     status: str
     fact_set_hash: str
     provider: str
+    model: str | None
     origin: str
     findings: int
+    hearing_number: int | None
+    outdated: bool
     created_at: datetime
+
+
+class FindingChangeOut(BaseModel):
+    offence_or_claim: str
+    before: Strength | None = Field(description="Strength in the earlier version; null = added")
+    after: Strength | None = Field(description="Strength in the later version; null = removed")
+
+
+class AnalysisComparison(BaseModel):
+    base_version: int
+    target_version: int
+    added: list[str] = Field(description="Findings only in the later version")
+    removed: list[str] = Field(description="Findings only in the earlier version")
+    changed: list[FindingChangeOut] = Field(description="Findings in both whose strength changed")
+    missing_added: list[str]
+    missing_removed: list[str]

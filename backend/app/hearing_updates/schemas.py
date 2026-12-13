@@ -69,6 +69,8 @@ class HearingReassessment(BaseModel):
     new_options: list[str]
     tree_version: int | None
     analysis_version: int
+    analysis_id: UUID = Field(description="The analysis version this reassessment created")
+    tree_id: UUID | None = Field(description="The strategy version this reassessment created")
     tasks: list[str]
     suggested_next_date: date | None = Field(description="Found in the order text by code; a draft only (Rule 5)")
     suggested_next_date_status: Literal["draft"] = "draft"

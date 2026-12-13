@@ -289,6 +289,7 @@ def test_same_file_for_two_different_lawyers_extracts_independently(api_client):
     run_a = extract(api_client, case_a)
 
     other = new_client(api_client, 0)
+    other.app.state.fact_extractor = api_client.app.state.fact_extractor  # a new app has no test double
     with other:
         _, case_b = lawyer_with_case(other, "iso-l2")
         assert upload(other, case_b, pdf).status_code == 201

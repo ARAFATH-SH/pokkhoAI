@@ -212,9 +212,10 @@ def test_failed_rewrite_falls_back_to_the_plain_query_and_is_not_cached(llm, cal
     assert len(llm.calls) == calls
 
 
-def test_rewriter_is_off_with_the_mock_llm_or_when_disabled():
-    assert build_query_rewriter(Settings(_env_file=None, llm_provider="mock")).llm is None
-    disabled = Settings(_env_file=None, llm_provider="gemini", llm_approved_providers="gemini,mock",
+def test_rewriter_is_off_without_a_provider_or_when_disabled():
+    assert build_query_rewriter(Settings(_env_file=None, llm_provider=None, llm_fallback_chain=None)).llm is None
+    disabled = Settings(_env_file=None, llm_provider="gemini", llm_fallback_chain="gemini",
+                        llm_approved_providers="gemini",
                         gemini_api_key="k", gemini_model="m", search_query_rewrite=False)
     assert build_query_rewriter(disabled).llm is None
     plain = QueryRewriter(None).rewrite("x")
@@ -222,10 +223,10 @@ def test_rewriter_is_off_with_the_mock_llm_or_when_disabled():
 
 
 def test_rewriter_uses_a_short_timeout():
-    settings = Settings(_env_file=None, llm_provider="gemini", llm_approved_providers="gemini,mock",
-                        gemini_api_key="k", gemini_model="m", llm_timeout_seconds=120,
+    settings = Settings(_env_file=None, llm_provider="gemini", llm_fallback_chain="gemini",
+                        llm_approved_providers="gemini", gemini_api_key="k", gemini_model="m", llm_timeout_seconds=120,
                         search_rewrite_timeout_seconds=5)
-    assert build_query_rewriter(settings).llm.timeout == 5
+    assert [p.timeout for p in build_query_rewriter(settings).llm.providers] == [5]
 
 
 # ---------------------------------------------------------------- fused search

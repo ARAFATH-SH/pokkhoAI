@@ -16,11 +16,14 @@ from uuid import UUID
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.ai.llm import StructuredLLM
+from app.ai.llm import LLMChain
 from app.ai.structured import generate_structured
 from app.auth.repository import write_audit_event
 from app.database import user_transaction
 from app.rag.text import normalize_for_match
+from app.case_analysis import service as analysis_service
+from app.case_analysis.analyzer import clean_missing
+from app.case_analysis.provenance import current_state, hearing_labels
 from app.rag.verifier import NO_PRECEDENT_NOTE, judgments_available, load_chunks, scrub, verify_citation
 from app.strategy_tree.schemas import (
     MAX_BRANCHES,
@@ -75,69 +78,6 @@ def usable_findings(findings: list[dict]) -> list[dict]:
     strategy node is verified again on its own legal basis.
     """
     return [f for f in findings if f["section_citation"].get("verified")]
-
-
-def mock_strategy(findings: list[dict]) -> StrategyDraft:
-    """Deterministic tree from findings with a verified citation: it restates the analysis, adds no law."""
-    moves = []
-    for finding in usable_findings(findings)[:4]:
-        citation = finding["section_citation"]
-        basis = [LegalBasisDraft(chunk_id=citation["chunk_id"], quote=citation["quote"])]
-        open_elements = [e for e in finding["elements"] if e["status"] != "met"][:3]
-        met = sum(e["status"] == "met" for e in finding["elements"])
-        responses = []
-        for element in open_elements:
-            element_basis = [LegalBasisDraft(chunk_id=citation["chunk_id"],
-                                             quote=element["element_quote"] or citation["quote"])]
-            responses.append(Ply2Draft(
-                actor="opponent",
-                move=f"Argue this element is not proved: {element['element'][:250]}",
-                legal_basis=element_basis, requirements=[], risk="high" if element["status"] == "missing" else "medium",
-                cost="unknown", time="unknown", strength="moderate" if element["status"] == "missing" else "weak",
-                reasons=[f"The analysis marks this element {element['status']} (mock)."],
-                children=[Ply3Draft(
-                    actor="us", move=f"Produce evidence or a confirmed fact for: {element['element'][:250]}",
-                    legal_basis=element_basis, requirements=["Lawyer to identify admissible evidence"],
-                    risk="medium", cost="unknown", time="unknown", strength="insufficient",
-                    reasons=["No confirmed fact covers this element yet (mock)."])],
-            ))
-        if not responses:
-            responses.append(Ply2Draft(
-                actor="opponent", move="Dispute the confirmed facts relied on", legal_basis=basis, requirements=[],
-                risk="medium", cost="unknown", time="unknown", strength="insufficient",
-                reasons=["All elements are matched; the opponent may contest the facts themselves (mock)."],
-                children=[Ply3Draft(actor="us", move="Prove each matched fact with its source document",
-                                    legal_basis=basis, requirements=["Keep source pages ready"], risk="low",
-                                    cost="unknown", time="unknown", strength=finding["strength"],
-                                    reasons=["Facts are lawyer-confirmed with sources (mock)."])],
-            ))
-        moves.append(Ply1Draft(
-            actor="us", move=f"Proceed on: {finding['offence_or_claim'][:300]}", legal_basis=basis,
-            requirements=[f"Evidence for: {e['element'][:200]}" for e in open_elements],
-            risk=RISK_FROM_STRENGTH[finding["strength"]], cost="unknown", time="unknown",
-            strength=finding["strength"],
-            reasons=[f"{met} of {len(finding['elements'])} elements matched to confirmed facts in the analysis (mock)."],
-            children=responses,
-        ))
-    return StrategyDraft(moves=moves, missing_information=[])
-
-
-def flatten(draft: StrategyDraft) -> StrategyFlatDraft:
-    """The nested tree as the flat node list the model returns (used for the mock)."""
-    nodes: list[FlatNode] = []
-
-    def add(node, node_id: str, parent: str | None) -> None:
-        nodes.append(FlatNode(
-            id=node_id, parent_id=parent, actor=node.actor, move=node.move,
-            legal_basis=[FlatLegalBasis(chunk_id=str(b.chunk_id), quote=b.quote) for b in node.legal_basis],
-            requirements=node.requirements, risk=node.risk, cost=node.cost, time=node.time,
-            strength=node.strength, reasons=node.reasons))
-        for index, child in enumerate(getattr(node, "children", []), start=1):
-            add(child, f"{node_id}{'r' if parent is None else 'c'}{index}", node_id)
-
-    for index, move in enumerate(draft.moves, start=1):
-        add(move, f"m{index}", None)
-    return StrategyFlatDraft(nodes=nodes, missing_information=draft.missing_information)
 
 
 def _basis(items: list[FlatLegalBasis], dropped: list[int]) -> list[LegalBasisDraft]:
@@ -246,7 +186,7 @@ def _prompt(findings: list[dict], provisions: dict, facts: list[dict]) -> str:
 
 
 async def run_strategy(session_factory: async_sessionmaker[AsyncSession], *, case_id: UUID, user_id: UUID,
-                       analysis_version: int | None, llm: StructuredLLM | None, allow_mock: bool,
+                       analysis_version: int | None, llm: LLMChain,
                        trigger: str = "manual", trigger_ref_id: UUID | None = None) -> UUID:
     async with user_transaction(session_factory, user_id) as session:
         query = ("SELECT id, version, status, fact_set_hash, fact_ids, incident_date, result, organization_id "
@@ -267,33 +207,34 @@ async def run_strategy(session_factory: async_sessionmaker[AsyncSession], *, cas
 
     findings = usable_findings(analysis["result"]["findings"])
     warnings: list[str] = []
-    generated_model: str | None = None  # the model that answered (None for the mock)
+    generated_model: str | None = None  # the model that answered (None when no model was called)
     if analysis["status"] != "succeeded" or not findings:
         # Nothing verified to build on: the LLM is not called (logged, so this is never silent).
-        logger.warning("llm.fallback_to_mock", extra={
-            "event": "llm.fallback_to_mock", "schema": "StrategyFlatDraft", "attempts": 0,
-            "reason": "strategy:no_finding_with_verified_citation"})
-        draft, origin, provider, attempts = StrategyDraft(moves=[], missing_information=list(
-            analysis["result"]["missing_information"]) or ["The analysis found no verified finding."]), "ai_mock", "mock", 0
+        logger.warning("strategy.llm_not_called", extra={
+            "event": "strategy.llm_not_called", "reason": "no_finding_with_verified_citation"})
+        draft, provider, attempts = StrategyDraft(moves=[], missing_information=list(
+            analysis["result"]["missing_information"]) or ["The analysis found no verified finding."]), "none", 0
         status = "insufficient_information"
         warnings.append("llm_not_called:no_finding_with_verified_citation")
     else:
         generated = await generate_structured(llm, StrategyFlatDraft, SYSTEM_PROMPT,
                                               _prompt(findings, chunks, facts),
-                                              lambda: flatten(mock_strategy(findings)), allow_mock,
                                               budget_seconds=STRATEGY_BUDGET_SECONDS)
         draft, nest_warnings = nest_nodes(generated.value)
-        origin, provider, attempts = generated.origin, generated.provider, generated.attempts
+        provider, attempts = generated.provider, generated.attempts
         generated_model = generated.model
         warnings.extend(generated.warnings + nest_warnings)
         status = "succeeded"
 
+    missing = [scrub(m, [], precedents) for m in draft.missing_information]
+    if generated_model is not None:  # only model-written items are cleaned; the analysis's own notes stay
+        missing = clean_missing(missing, [c["text"] for c in chunks.values()])
     root, summary = build_tree(draft, chunks, set(allowed), analysis["incident_date"], precedents,
                                f"Case state from analysis version {analysis['version']} ({len(facts)} confirmed facts)")
     if status == "succeeded" and not any(n["verified"] for n in root["children"]):
         status = "insufficient_information"
         warnings.append("no_verified_move")
-    tree = {"root": root, "missing_information": [scrub(m, [], precedents) for m in draft.missing_information],
+    tree = {"root": root, "missing_information": missing,
             "precedent_note": "" if precedents else NO_PRECEDENT_NOTE, "verification_summary": summary,
             "warnings": sorted(set(warnings)), "analysis_version": analysis["version"]}
     version = (previous[1] + 1) if previous else 1
@@ -307,16 +248,16 @@ async def run_strategy(session_factory: async_sessionmaker[AsyncSession], *, cas
             """), {"c": case_id, "o": analysis["organization_id"], "u": user_id, "p": provider,
                    "m": generated_model, "pv": PROMPT_VERSION,
                    "h": hashlib.sha256(f"{PROMPT_VERSION}:{analysis['id']}".encode()).digest(),
-                   "s": json.dumps({"analysis_version": analysis["version"], "origin": origin}), "a": attempts})
+                   "s": json.dumps({"analysis_version": analysis["version"], "origin": "ai"}), "a": attempts})
         tree_id = await session.scalar(text(
             """
             INSERT INTO public.strategy_trees (case_id, organization_id, version, supersedes_id, analysis_id,
               fact_set_hash, trigger, trigger_ref_id, status, provider, origin, tree, ai_run_id, created_by)
-            VALUES (:c, :o, :v, :sup, :a, :fh, :t, :tr, :st, :p, :origin, CAST(:tree AS jsonb), :run, :u)
+            VALUES (:c, :o, :v, :sup, :a, :fh, :t, :tr, :st, :p, 'ai', CAST(:tree AS jsonb), :run, :u)
             RETURNING id
             """), {"c": case_id, "o": analysis["organization_id"], "v": version, "sup": previous[0] if previous else None,
                    "a": analysis["id"], "fh": analysis["fact_set_hash"], "t": trigger, "tr": trigger_ref_id,
-                   "st": status, "p": provider, "origin": origin,
+                   "st": status, "p": provider,
                    "tree": json.dumps(tree, default=str, ensure_ascii=False), "run": run_id, "u": user_id})
         await write_audit_event(session, action="strategy.created", actor_user_id=user_id, actor_role="lawyer",
                                 object_type="strategy_tree", object_id=tree_id, case_id=case_id, ip_address=None,
@@ -325,31 +266,65 @@ async def run_strategy(session_factory: async_sessionmaker[AsyncSession], *, cas
     return tree_id
 
 
-TREE_FIELDS = "id, case_id, version, supersedes_id, analysis_id, fact_set_hash, status, provider, origin, tree, created_at"
+TREE_FIELDS = """t.id, t.case_id, t.version, t.supersedes_id, t.analysis_id, t.fact_set_hash, t.status, t.provider,
+    t.origin, t.tree, t.created_at, r.model AS model"""
+TREE_FROM = "public.strategy_trees t LEFT JOIN public.ai_runs r ON r.id = t.ai_run_id"
 
 
-def to_out(row: dict) -> dict:
+def to_out(row: dict, provenance: dict | None = None) -> dict:
     tree = row["tree"]
-    return {**{k: row[k] for k in ("id", "case_id", "version", "supersedes_id", "analysis_id", "fact_set_hash",
-                                   "status", "provider", "origin", "created_at")},
-            "analysis_version": tree["analysis_version"], "root": tree["root"],
-            "missing_information": tree["missing_information"], "precedent_note": tree["precedent_note"],
-            "verification_summary": tree["verification_summary"], "warnings": tree["warnings"]}
+    out = {**{k: row[k] for k in ("id", "case_id", "version", "supersedes_id", "analysis_id", "fact_set_hash",
+                                  "status", "provider", "origin", "created_at")},
+           "analysis_version": tree["analysis_version"], "root": tree["root"],
+           "missing_information": tree["missing_information"], "precedent_note": tree["precedent_note"],
+           "verification_summary": tree["verification_summary"], "warnings": tree["warnings"]}
+    return {**out, "provenance": provenance} if provenance is not None else out
 
 
 async def get_tree(session: AsyncSession, case_id: UUID, version: int | None = None, tree_id: UUID | None = None):
-    where = "case_id = :c" + (" AND version = :v" if version else "") + (" AND id = :i" if tree_id else "")
-    row = (await session.execute(text(f"SELECT {TREE_FIELDS} FROM public.strategy_trees WHERE {where} "
-                                      "ORDER BY version DESC LIMIT 1"),
+    where = "t.case_id = :c" + (" AND t.version = :v" if version else "") + (" AND t.id = :i" if tree_id else "")
+    row = (await session.execute(text(f"SELECT {TREE_FIELDS} FROM {TREE_FROM} WHERE {where} "
+                                      "ORDER BY t.version DESC LIMIT 1"),
                                  {"c": case_id, "v": version, "i": tree_id})).mappings().first()
     return dict(row) if row else None
 
 
+async def strategy_provenance(session: AsyncSession, case_id: UUID, row: dict, now=None, labels=None,
+                              latest_analysis_id: UUID | None = None) -> dict:
+    """The inputs of a strategy version: those of the analysis it was built from, plus its own model.
+
+    Outdated also when a newer analysis version exists ("analysis_newer").
+    """
+    analysis = await analysis_service.get_analysis_by_id(session, case_id, row["analysis_id"])
+    base = await analysis_service.provenance_for(session, case_id, analysis, now, labels)
+    if latest_analysis_id is None:
+        latest = await analysis_service.get_analysis(session, case_id)
+        latest_analysis_id = latest["id"] if latest else None
+    reasons = base["outdated_reasons"] + (["analysis_newer"] if latest_analysis_id != row["analysis_id"] else [])
+    return {**base, "provider": row["provider"], "model": row.get("model"), "outdated": bool(reasons),
+            "outdated_reasons": reasons, "legacy_mock": row["origin"] == "ai_mock"}
+
+
+async def get_tree_out(session: AsyncSession, case_id: UUID, version: int | None = None,
+                       tree_id: UUID | None = None) -> dict | None:
+    row = await get_tree(session, case_id, version, tree_id)
+    return to_out(row, await strategy_provenance(session, case_id, row)) if row else None
+
+
 async def list_trees(session: AsyncSession, case_id: UUID) -> list[dict]:
     rows = await session.execute(text(
-        "SELECT id, version, status, analysis_id, origin, jsonb_array_length(tree->'root'->'children') AS moves, "
-        "created_at FROM public.strategy_trees WHERE case_id = :c ORDER BY version DESC"), {"c": case_id})
-    return [dict(r) for r in rows.mappings()]
+        f"SELECT {TREE_FIELDS}, jsonb_array_length(t.tree->'root'->'children') AS moves "
+        f"FROM {TREE_FROM} WHERE t.case_id = :c ORDER BY t.version DESC"), {"c": case_id})
+    now, labels = await current_state(session, case_id), await hearing_labels(session, case_id)
+    latest = await analysis_service.get_analysis(session, case_id)
+    out = []
+    for r in rows.mappings():
+        prov = await strategy_provenance(session, case_id, dict(r), now, labels, latest["id"] if latest else None)
+        out.append({"id": r["id"], "version": r["version"], "status": r["status"], "analysis_id": r["analysis_id"],
+                    "analysis_version": r["tree"]["analysis_version"], "origin": r["origin"], "provider": r["provider"],
+                    "model": r["model"], "moves": r["moves"], "outdated": prov["outdated"],
+                    "created_at": r["created_at"]})
+    return out
 
 
 def _flatten(node: dict) -> list[dict]:

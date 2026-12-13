@@ -16,6 +16,7 @@ import type {
   FactsByDocument,
   ActionResult,
   Activity,
+  AnalysisSelection,
   CaseAnalysis,
   CaseDocument,
   CaseFact,
@@ -44,6 +45,7 @@ import type {
   NewHearingInput,
   NewMatterInput,
   ProfileInput,
+  Provenance,
   Reassessment,
   ResetPasswordState,
   Strength,
@@ -52,6 +54,7 @@ import type {
   SummaryClaim,
   SummarySection,
   Verification,
+  VersionSummary,
 } from "@/lib/api/lawyerTypes";
 import { isValidProfileInput, nfc, normalizeBdPhone } from "@/lib/api/lawyerProfile";
 import { dictionaries, format, numberFor, pick, type Language } from "@/lib/i18n";
@@ -608,9 +611,12 @@ export async function deleteDocument(caseId: string, documentId: string): Promis
         return { status: "ok" };
       } catch (error) {
         if (error instanceof BackendError) {
+          if (error.code === "AI_PROVIDERS_UNAVAILABLE") {
+            return { status: "error", message: error.detail, code: error.code };
+          }
           return error.status === 503
             ? { status: "NOT_CONFIGURED" }
-            : { status: "error", message: error.detail };
+            : { status: "error", message: error.detail, ...(error.code ? { code: error.code } : {}) };
         }
         throw error;
       }
@@ -644,9 +650,12 @@ async function documentWorkCall(
         return { status: "ok" };
       } catch (error) {
         if (error instanceof BackendError) {
+          if (error.code === "AI_PROVIDERS_UNAVAILABLE") {
+            return { status: "error", message: error.detail, code: error.code };
+          }
           return error.status === 503
             ? { status: "NOT_CONFIGURED" }
-            : { status: "error", message: error.detail };
+            : { status: "error", message: error.detail, ...(error.code ? { code: error.code } : {}) };
         }
         throw error;
       }
@@ -724,10 +733,29 @@ function toCitation(row: Api["CitationOut"]): Citation {
   };
 }
 
+function toProvenance(row: Api["Provenance"]): Provenance {
+  const selection = row.selection;
+  return {
+    hearing: row.hearing ? { id: row.hearing.id, number: row.hearing.number, date: row.hearing.date ?? null } : null,
+    factCount: row.fact_count,
+    factsHash: row.facts_hash,
+    documents: row.documents.map((document) => ({ id: document.id, name: document.name })),
+    provider: row.provider,
+    model: row.model ?? null,
+    selection: selection
+      ? { documentIds: selection.document_ids ?? null, hearingIds: selection.hearing_ids ?? null }
+      : null,
+    outdated: row.outdated,
+    outdatedReasons: row.outdated_reasons,
+    legacyMock: row.legacy_mock,
+  };
+}
+
 function toAnalysis(row: Api["AnalysisOut"]): CaseAnalysis {
   return {
     id: row.id,
     version: row.version,
+    provenance: toProvenance(row.provenance),
     status: row.status,
     aiMock: row.origin === "ai_mock",
     provider: row.provider,
@@ -775,6 +803,7 @@ function toStrategy(row: Api["StrategyOut"]): StrategyTree {
   return {
     id: row.id,
     version: row.version,
+    provenance: toProvenance(row.provenance),
     analysisVersion: row.analysis_version,
     status: row.status,
     aiMock: row.origin === "ai_mock",
@@ -800,6 +829,8 @@ function toReassessment(row: ReassessmentRow): Reassessment {
     newOptions: row.new_options,
     treeVersion: row.tree_version,
     analysisVersion: row.analysis_version,
+    analysisId: row.analysis_id,
+    treeId: row.tree_id ?? null,
     tasks: row.tasks,
     suggestedNextDate: row.suggested_next_date ?? null,
     nextHearingId: row.next_hearing_id,
@@ -820,25 +851,121 @@ const EMPTY_INTELLIGENCE: CaseIntelligence = {
   factGroups: { documents: [], manual: { counts: NO_COUNTS, facts: [] } },
   analysis: null,
   strategy: null,
+  latestAnalysisVersion: null,
+  latestStrategyVersion: null,
+  analysisVersions: [],
+  strategyVersions: [],
+  analysisComparison: null,
+  strategyComparison: null,
   reassessments: [],
 };
 
-/** Facts, latest analysis, latest strategy tree and reassessments for the matter workspace. */
-export async function getCaseIntelligence(caseId: string): Promise<CaseIntelligence> {
+function toAnalysisVersion(row: Api["AnalysisVersionSummary"]): VersionSummary {
+  return {
+    id: row.id,
+    version: row.version,
+    createdAt: row.created_at,
+    provider: row.provider,
+    model: row.model ?? null,
+    outdated: row.outdated,
+    legacyMock: row.origin === "ai_mock",
+    hearingNumber: row.hearing_number ?? null,
+    analysisVersion: null,
+  };
+}
+
+function toStrategyVersion(row: Api["StrategyVersionSummary"]): VersionSummary {
+  return {
+    id: row.id,
+    version: row.version,
+    createdAt: row.created_at,
+    provider: row.provider,
+    model: row.model ?? null,
+    outdated: row.outdated,
+    legacyMock: row.origin === "ai_mock",
+    hearingNumber: null,
+    analysisVersion: row.analysis_version,
+  };
+}
+
+export type IntelligenceOptions = { analysisVersion?: number | null; strategyVersion?: number | null };
+
+/** The older of the two newest versions, for "latest vs previous". */
+function previousVersion(versions: { version: number }[]): number | null {
+  return versions.length >= 2 ? versions[1].version : null;
+}
+
+/** Facts, analysis and strategy (latest, or a chosen older version), version lists, comparisons, reassessments. */
+export async function getCaseIntelligence(
+  caseId: string,
+  options: IntelligenceOptions = {},
+): Promise<CaseIntelligence> {
   return withDemoFallback(
     async () => {
-      const [facts, factGroups, analysis, strategy, reassessments] = await Promise.all([
+      const [facts, factGroups, analysisVersions, strategyVersions, reassessments] = await Promise.all([
         backend<Api["FactOut"][]>(caseUrl(caseId, "/facts")),
         backend<Api["FactsByDocument"]>(caseUrl(caseId, "/facts/by-document")),
-        backendOrNull<Api["AnalysisOut"]>(caseUrl(caseId, "/analysis")),
-        backendOrNull<Api["StrategyOut"]>(caseUrl(caseId, "/strategy")),
+        backend<Api["AnalysisVersionSummary"][]>(caseUrl(caseId, "/analysis/versions")),
+        backend<Api["StrategyVersionSummary"][]>(caseUrl(caseId, "/strategy/versions")),
         listReassessments(caseId),
+      ]);
+      const latestAnalysis = analysisVersions[0]?.version ?? null;
+      const latestStrategy = strategyVersions[0]?.version ?? null;
+      const analysisPick = options.analysisVersion ?? latestAnalysis;
+      const strategyPick = options.strategyVersion ?? latestStrategy;
+      const previousAnalysis = previousVersion(analysisVersions);
+      const previousStrategy = previousVersion(strategyVersions);
+      const [analysis, strategy, analysisDiff, strategyDiff] = await Promise.all([
+        analysisPick === null
+          ? null
+          : backendOrNull<Api["AnalysisOut"]>(caseUrl(caseId, `/analysis/versions/${analysisPick}`)),
+        strategyPick === null
+          ? null
+          : backendOrNull<Api["StrategyOut"]>(caseUrl(caseId, `/strategy/versions/${strategyPick}`)),
+        latestAnalysis !== null && previousAnalysis !== null
+          ? backendOrNull<Api["AnalysisComparison"]>(
+              caseUrl(caseId, `/analysis/compare?base=${previousAnalysis}&target=${latestAnalysis}`),
+            )
+          : null,
+        latestStrategy !== null && previousStrategy !== null
+          ? backendOrNull<Api["StrategyComparison"]>(
+              caseUrl(caseId, `/strategy/compare?base=${previousStrategy}&target=${latestStrategy}`),
+            )
+          : null,
       ]);
       return {
         facts: facts.map(toFact),
         factGroups: toFactGroups(factGroups),
         analysis: analysis ? toAnalysis(analysis) : null,
         strategy: strategy ? toStrategy(strategy) : null,
+        latestAnalysisVersion: latestAnalysis,
+        latestStrategyVersion: latestStrategy,
+        analysisVersions: analysisVersions.map(toAnalysisVersion),
+        strategyVersions: strategyVersions.map(toStrategyVersion),
+        analysisComparison: analysisDiff
+          ? {
+              baseVersion: analysisDiff.base_version,
+              targetVersion: analysisDiff.target_version,
+              added: analysisDiff.added,
+              removed: analysisDiff.removed,
+              changed: analysisDiff.changed.map((change) => ({
+                claim: change.offence_or_claim,
+                before: strengthOf(change.before),
+                after: strengthOf(change.after),
+              })),
+              missingAdded: analysisDiff.missing_added,
+              missingRemoved: analysisDiff.missing_removed,
+            }
+          : null,
+        strategyComparison: strategyDiff
+          ? {
+              baseVersion: strategyDiff.base_version,
+              targetVersion: strategyDiff.target_version,
+              added: strategyDiff.added.map((node) => node.move),
+              removed: strategyDiff.removed.map((node) => node.move),
+              changed: strategyDiff.changed.map((node) => node.move),
+            }
+          : null,
         reassessments,
       };
     },
@@ -855,9 +982,12 @@ async function mutate(call: () => Promise<unknown>): Promise<ActionResult> {
         return { status: "ok" };
       } catch (error) {
         if (error instanceof BackendError) {
+          if (error.code === "AI_PROVIDERS_UNAVAILABLE") {
+            return { status: "error", message: error.detail, code: error.code };
+          }
           return error.status === 503
             ? { status: "NOT_CONFIGURED" }
-            : { status: "error", message: error.detail };
+            : { status: "error", message: error.detail, ...(error.code ? { code: error.code } : {}) };
         }
         throw error;
       }
@@ -944,9 +1074,12 @@ export async function extractFacts(caseId: string, options: ExtractOptions = {})
         };
       } catch (error) {
         if (error instanceof BackendError) {
+          if (error.code === "AI_PROVIDERS_UNAVAILABLE") {
+            return { status: "error", message: error.detail, code: error.code };
+          }
           return error.status === 503
             ? { status: "NOT_CONFIGURED" }
-            : { status: "error", message: error.detail };
+            : { status: "error", message: error.detail, ...(error.code ? { code: error.code } : {}) };
         }
         throw error;
       }
@@ -974,10 +1107,18 @@ export async function confirmVerifiedFacts(caseId: string, documentId: string): 
   );
 }
 
-export async function runAnalysis(caseId: string): Promise<ActionResult> {
-  return mutate(() =>
-    backend(caseUrl(caseId, "/analysis"), { method: "POST", json: {} satisfies Api["AnalysisRequest"] }),
-  );
+/** Run an analysis on all confirmed facts, or only those from the selected documents and hearings. */
+export async function runAnalysis(caseId: string, selection?: AnalysisSelection): Promise<ActionResult> {
+  const chosen = selection && (selection.documentIds.length > 0 || selection.hearingIds.length > 0);
+  const json: Api["AnalysisRequest"] = chosen
+    ? {
+        selection: {
+          document_ids: selection.documentIds.length > 0 ? selection.documentIds : null,
+          hearing_ids: selection.hearingIds.length > 0 ? selection.hearingIds : null,
+        },
+      }
+    : {};
+  return mutate(() => backend(caseUrl(caseId, "/analysis"), { method: "POST", json }));
 }
 
 export async function runStrategy(caseId: string): Promise<ActionResult> {

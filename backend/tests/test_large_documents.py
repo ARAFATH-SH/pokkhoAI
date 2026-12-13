@@ -28,6 +28,8 @@ from app.facts import service as facts
 from app.main import create_app
 from tests.large_pdf import SAMPLE, build_pdf, marker, page_sentence
 from tests.step_c_helpers import ORIGIN, lawyer_with_case, upload
+from tests.support.fake_llm import FakeLLM
+from tests.support.mock_extractor import MockFactExtractor
 from tests.test_facts import facts_url
 
 
@@ -41,7 +43,7 @@ def settings_for(database_url: str, **overrides) -> Settings:
     return Settings(
         app_env="test", database_url=database_url, app_origin="http://localhost:3000",
         session_cookie_secure=True, minio_bucket=os.getenv("TEST_MINIO_BUCKET") or None,
-        llm_provider="mock", llm_approved_providers="mock", extraction_chunk_delay_seconds=0,
+        llm_provider="ollama", llm_approved_providers="ollama", llm_fallback_chain="ollama", extraction_chunk_delay_seconds=0,
         worker_poll_seconds=0.2, **overrides)
 
 
@@ -50,6 +52,7 @@ def background_client(local_app_user_database_url):
     """A server like production: upload returns at once and the in-process worker does the work."""
     app = create_app(settings_for(local_app_user_database_url, process_documents_inline=False,
                                   worker_enabled=True))
+    app.state.llm_override, app.state.fact_extractor = FakeLLM(), MockFactExtractor()
     with TestClient(app, base_url="https://testserver") as client:
         yield client
 
@@ -59,6 +62,7 @@ def queued_client(local_app_user_database_url):
     """Uploads stay 'queued': tests drive process_document / the worker steps by hand."""
     app = create_app(settings_for(local_app_user_database_url, process_documents_inline=False,
                                   worker_enabled=False))
+    app.state.llm_override, app.state.fact_extractor = FakeLLM(), MockFactExtractor()
     with TestClient(app, base_url="https://testserver") as client:
         yield client
 

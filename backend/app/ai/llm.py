@@ -1,7 +1,8 @@
 """Structured-output LLM providers for app/ (DOCS/providers.md governs which may run).
 
-- mock: no model; the fact extractor uses a deterministic stand-in. Development
-  and test only; NOT_CONFIGURED in production.
+There is no mock provider: a model answers or the call fails with AllProvidersFailed
+(nothing fake is ever saved). Tests inject a fake LLM through app.state.llm_override.
+
 - ollama: local OpenAI-compatible server. LLM_BASE_URL must be localhost so no
   data leaves the machine. Output is requested with a JSON schema
   (response_format json_schema) and validated by the caller with Pydantic.
@@ -15,15 +16,16 @@
   prompt; the caller validates with Pydantic.
 
 Fallback chain (resolve_chain): LLM_FALLBACK_CHAIN, e.g.
-"gemini,gemini_fallback,groq,openrouter,mock". A provider without a key or
-model, or not in LLM_APPROVED_PROVIDERS, is skipped; "mock" (or no usable provider)
-ends in the deterministic mock, labelled ai_mock, when mock is allowed here.
+"groq,openrouter,gemini,gemini_fallback". A provider without a key or model, or not
+in LLM_APPROVED_PROVIDERS, is skipped; with no usable provider the call raises
+LLMNotConfigured. "mock" is rejected at startup (Settings).
 
 Prompts and responses are never logged.
 """
 
 import json
-from dataclasses import dataclass, field
+import logging
+from dataclasses import dataclass, field, is_dataclass, replace
 from typing import Any, Protocol
 from urllib.parse import urlparse
 
@@ -31,6 +33,7 @@ import httpx
 
 from app.config import Settings
 
+logger = logging.getLogger("pokkhoai")
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
 
 
@@ -157,42 +160,6 @@ def approved_providers(settings: Settings) -> set[str]:
     return {p.strip().lower() for p in settings.llm_approved_providers.split(",") if p.strip()}
 
 
-def _configured_llm(settings: Settings, transport: httpx.BaseTransport | None) -> StructuredLLM:
-    provider = settings.llm_provider
-    if provider not in approved_providers(settings):
-        raise LLMNotConfigured(f"LLM provider {provider!r} is not in LLM_APPROVED_PROVIDERS")
-    if provider == "gemini":
-        if settings.app_env == "production":
-            raise LLMNotConfigured("Gemini is approved for synthetic sample data only, not production")
-        if not settings.gemini_api_key or not settings.gemini_model:
-            raise LLMNotConfigured("GEMINI_API_KEY and GEMINI_MODEL are required for gemini")
-        return GeminiLLM(settings.gemini_api_key.get_secret_value(), settings.gemini_model,
-                         settings.llm_timeout_seconds, transport, fallback_model=settings.gemini_fallback_model)
-    if not settings.llm_base_url or not settings.llm_model:
-        raise LLMNotConfigured("LLM_BASE_URL and LLM_MODEL are required for ollama")
-    if urlparse(settings.llm_base_url).hostname not in LOCAL_HOSTS:
-        raise LLMNotConfigured("Ollama is approved only on localhost (DOCS/providers.md)")
-    return OpenAICompatibleLLM(settings.llm_base_url, settings.llm_model, settings.llm_timeout_seconds, transport)
-
-
-def mock_allowed(settings: Settings) -> bool:
-    return "mock" in approved_providers(settings) and settings.app_env != "production"
-
-
-def resolve_provider(settings: Settings, transport: httpx.BaseTransport | None = None) -> StructuredLLM | None:
-    """Return the configured LLM, None for the mock (fallback chain), or raise LLMNotConfigured."""
-    if settings.llm_provider == "mock":
-        if not mock_allowed(settings):
-            raise LLMNotConfigured("The mock provider is not approved here (never in production)")
-        return None
-    try:
-        return _configured_llm(settings, transport)
-    except LLMNotConfigured:
-        if mock_allowed(settings):
-            return None  # fallback chain: configured provider unusable -> mock
-        raise
-
-
 def strict_json_schema(schema: dict[str, Any]) -> dict[str, Any]:
     """Pydantic schema with $defs inlined; strict providers reject $ref in some versions."""
     defs = schema.get("$defs", {})
@@ -210,13 +177,42 @@ def strict_json_schema(schema: dict[str, Any]) -> dict[str, Any]:
 
 
 # ------------------------------------------------------------------ provider chain
-CHAIN_PROVIDERS = ("gemini", "gemini_fallback", "groq", "openrouter", "ollama", "mock")
+CHAIN_PROVIDERS = ("gemini", "gemini_fallback", "groq", "openrouter", "ollama")
 HOSTED_FREE_TIER = {"groq", "openrouter"}
+
+
+class AllProvidersFailed(RuntimeError):
+    """Every provider in the chain failed (rate limit, outage, timeout, invalid output).
+
+    `failures` are "provider:reason" strings (never prompts or outputs). `retryable` is True when each
+    failure is transient (HTTP 429/408/5xx, timeout, transport), so a long job may pause and resume.
+    """
+
+    def __init__(self, failures: list[str]):
+        super().__init__("All AI providers failed: " + (", ".join(failures) or "none configured"))
+        self.failures = failures
+
+    @property
+    def retryable(self) -> bool:
+        transient = ("http_429", "http_408", "http_5", "timeout", "transport_", "deadline")
+        return bool(self.failures) and all(f.split(":", 1)[-1].startswith(transient) for f in self.failures)
+
+
+def failure_reason(error: Exception) -> str:
+    """Short, content-free reason for a provider error."""
+    if isinstance(error, httpx.TimeoutException):
+        return "timeout"
+    status = getattr(getattr(error, "response", None), "status_code", None)
+    if status is not None:
+        return f"http_{status}"
+    if isinstance(error, httpx.HTTPError):
+        return f"transport_{type(error).__name__}"
+    return "invalid_response"
 
 
 @dataclass
 class LLMChain:
-    """Providers in order; app.ai.structured tries each in turn, then the labelled mock."""
+    """Providers in order; app.ai.structured tries each in turn and raises AllProvidersFailed."""
 
     providers: list[StructuredLLM]
     skipped: list[str] = field(default_factory=list)  # "name:reason", for logs and warnings
@@ -229,23 +225,33 @@ class LLMChain:
     def model(self) -> str:
         return self.providers[0].model
 
+    def with_timeout(self, seconds: float) -> "LLMChain":
+        """The same chain with every provider's HTTP timeout set (short calls: query rewriting)."""
+        bounded = [replace(p, timeout=seconds) if is_dataclass(p) and hasattr(p, "timeout") else p
+                   for p in self.providers]
+        return LLMChain(bounded, self.skipped)
+
     def complete_json(self, system: str, user: str, schema_name: str, schema: dict[str, Any]) -> str:
-        """First provider that answers (fact extraction validates and falls back to mock itself)."""
-        last: Exception | None = None
+        """First provider that answers; AllProvidersFailed when none does."""
+        failures: list[str] = []
         for llm in self.providers:
             try:
                 return llm.complete_json(system, user, schema_name, schema)
-            except httpx.HTTPError as error:
-                last = error
-        assert last is not None
-        raise last
+            except (httpx.HTTPError, ValueError) as error:
+                reason = failure_reason(error)
+                failures.append(f"{llm.provider}:{reason}")
+                logger.warning("llm.provider_failed", extra={"event": "llm.provider_failed", "provider": llm.provider,
+                                                              "model": llm.model, "reason": reason})
+        raise AllProvidersFailed(failures)
 
 
 def chain_names(settings: Settings) -> list[str]:
     if settings.llm_fallback_chain:
         names = [n.strip().lower() for n in settings.llm_fallback_chain.split(",") if n.strip()]
-    else:
+    elif settings.llm_provider:
         names = [settings.llm_provider] + (["gemini_fallback"] if settings.llm_provider == "gemini" else [])
+    else:
+        raise LLMNotConfigured("LLM_FALLBACK_CHAIN is not set")
     unknown = [n for n in names if n not in CHAIN_PROVIDERS]
     if unknown:
         raise LLMNotConfigured(f"Unknown provider(s) in LLM_FALLBACK_CHAIN: {', '.join(unknown)}")
@@ -287,20 +293,23 @@ def _build(name: str, settings: Settings, transport: httpx.BaseTransport | None)
     raise LLMNotConfigured("unknown")
 
 
-def resolve_chain(settings: Settings, transport: httpx.BaseTransport | None = None) -> LLMChain | None:
-    """The usable providers in chain order; None means only the mock (or LLMNotConfigured)."""
+def resolve_chain(settings: Settings, transport: httpx.BaseTransport | None = None) -> LLMChain:
+    """The usable providers in chain order, or LLMNotConfigured when none can run here."""
     providers: list[StructuredLLM] = []
     skipped: list[str] = []
     for name in chain_names(settings):
-        if name == "mock":
-            break  # the mock always comes last
         try:
             providers.append(_build(name, settings, transport))
         except LLMNotConfigured as reason:
             skipped.append(f"{name}:{reason}")
     if providers:
         return LLMChain(providers, skipped)
-    if mock_allowed(settings):
-        return None
-    raise LLMNotConfigured("No LLM provider in the chain can run here and the mock is not allowed: "
-                           + ", ".join(skipped))
+    raise LLMNotConfigured("No LLM provider in the chain can run here: " + ", ".join(skipped))
+
+
+def resolve_llm(app) -> LLMChain:
+    """The chain for a request or job. `app.state.llm_override` is set by test fixtures only."""
+    override = getattr(app.state, "llm_override", None)
+    if override is not None:
+        return override
+    return resolve_chain(app.state.settings, getattr(app.state, "llm_transport", None))

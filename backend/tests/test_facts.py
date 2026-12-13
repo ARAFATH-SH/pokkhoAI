@@ -10,7 +10,7 @@ import pytest
 from cryptography.fernet import Fernet
 from fastapi.testclient import TestClient
 
-from app.ai.llm import LLMNotConfigured, resolve_provider
+from app.ai.llm import LLMNotConfigured, resolve_chain
 from app.config import Settings
 from app.facts.extractor import LLMFactExtractor, PageInput, build_user_prompt
 from app.main import create_app
@@ -156,18 +156,20 @@ def test_document_text_is_data_and_never_logged(api_client, caplog):
 
 # ------------------------------------------------------------- providers
 def test_provider_rules_and_ollama_json_schema_call():
-    assert resolve_provider(Settings(llm_provider="ollama", llm_approved_providers="mock")) is None  # -> mock
-    with pytest.raises(LLMNotConfigured):
-        resolve_provider(Settings(llm_provider="ollama", llm_approved_providers="ollama"))
-    with pytest.raises(LLMNotConfigured):
-        resolve_provider(Settings(llm_provider="ollama", llm_approved_providers="ollama",
-                                  llm_base_url="http://10.0.0.5:11434/v1", llm_model="m"))
+    with pytest.raises(LLMNotConfigured):  # ollama not approved
+        resolve_chain(Settings(llm_provider="ollama", llm_fallback_chain=None, llm_approved_providers="groq"))
+    with pytest.raises(LLMNotConfigured):  # no base URL / model
+        resolve_chain(Settings(llm_provider="ollama", llm_fallback_chain=None, llm_approved_providers="ollama"))
+    with pytest.raises(LLMNotConfigured):  # ollama must be localhost
+        resolve_chain(Settings(llm_provider="ollama", llm_fallback_chain=None, llm_approved_providers="ollama",
+                               llm_base_url="http://10.0.0.5:11434/v1", llm_model="m"))
     with pytest.raises(LLMNotConfigured):  # gemini is synthetic-only: never production
-        resolve_provider(Settings(app_env="production", llm_provider="gemini", llm_approved_providers="gemini",
-                                  gemini_api_key="k", gemini_model="m"))
-    with pytest.raises(LLMNotConfigured):
-        resolve_provider(Settings(app_env="production", llm_provider="mock", llm_approved_providers="mock"))
-    assert resolve_provider(Settings()) is None  # mock in development
+        resolve_chain(Settings(app_env="production", llm_fallback_chain=None, llm_provider="gemini", llm_approved_providers="gemini",
+                               gemini_api_key="k", gemini_model="m"))
+    with pytest.raises(LLMNotConfigured, match="LLM_FALLBACK_CHAIN is not set"):  # nothing configured: no mock
+        resolve_chain(Settings(llm_provider=None, llm_fallback_chain=None))
+    with pytest.raises(ValueError):  # the mock provider no longer exists
+        Settings(llm_provider="mock")
 
     seen = {}
 
@@ -176,8 +178,8 @@ def test_provider_rules_and_ollama_json_schema_call():
         content = json.dumps({"facts": []})
         return httpx.Response(200, json={"choices": [{"message": {"content": content}}]})
 
-    llm = resolve_provider(
-        Settings(llm_provider="ollama", llm_approved_providers="mock,ollama",
+    llm = resolve_chain(
+        Settings(llm_provider="ollama", llm_fallback_chain=None, llm_approved_providers="ollama",
                  llm_base_url="http://localhost:11434/v1", llm_model="sample-model"),
         transport=httpx.MockTransport(handler),
     )

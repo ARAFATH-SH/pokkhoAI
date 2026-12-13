@@ -4,7 +4,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.case_analysis.schemas import CitationOut
+from app.case_analysis.schemas import CitationOut, Provenance
 
 Level = Literal["low", "medium", "high", "unknown"]
 Strength = Literal["strong", "moderate", "weak", "insufficient"]
@@ -129,6 +129,8 @@ class StrategyOut(BaseModel):
     precedent_note: str
     verification_summary: dict
     warnings: list[str]
+    provenance: Provenance = Field(description="Inputs of the analysis version this was built from, this version's "
+                                   "own provider/model, and whether facts, hearings or the analysis changed since")
     review_status: Literal["draft"] = "draft"
     created_at: datetime
 
@@ -138,8 +140,12 @@ class StrategyVersionSummary(BaseModel):
     version: int
     status: str
     analysis_id: UUID
+    analysis_version: int
     origin: str
+    provider: str
+    model: str | None
     moves: int
+    outdated: bool
     created_at: datetime
 
 

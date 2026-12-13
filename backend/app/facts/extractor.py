@@ -1,11 +1,10 @@
-"""Fact extractors: prompt building (untrusted data blocks), mock, and LLM-backed.
+"""Fact extractor: prompt building (untrusted data blocks) and the LLM-backed extractor.
 
-Every extractor returns raw JSON text for one batch of pages; the service
-validates it against ExtractionOutput, so the mock and the LLM go through the
-same validation, retry, and quote-check path.
+The extractor returns raw JSON text for one batch of pages; the service validates it
+against ExtractionOutput (validation, one retry, quote check). Provider failures raise;
+the service pauses the job on quota errors (there is no mock fallback).
 """
 
-import json
 import re
 from dataclasses import dataclass
 from typing import Protocol
@@ -13,7 +12,6 @@ from uuid import UUID
 
 from app.ai.llm import StructuredLLM, strict_json_schema
 from app.facts.schemas import ExtractionOutput
-from app.facts.sentences import sentence_spans
 
 PROMPT_VERSION = "fact-extraction-v1"
 MAX_BATCH_CHARS = 12_000
@@ -46,7 +44,7 @@ class PageInput:
 
 
 class FactExtractor(Protocol):
-    origin: str  # ai | ai_mock
+    origin: str  # "ai"
     provider: str
     model: str | None
 
@@ -88,10 +86,13 @@ class QuotaExhausted(Exception):
 
 
 def is_quota_error(error: BaseException) -> bool:
+    """A pause-and-resume condition: a 429, or every provider failed with a transient error."""
     import httpx
 
-    return isinstance(error, QuotaExhausted) or (
-        isinstance(error, httpx.HTTPStatusError) and error.response.status_code == 429)
+    from app.ai.llm import AllProvidersFailed
+
+    return (isinstance(error, QuotaExhausted) or isinstance(error, AllProvidersFailed) and error.retryable
+            or (isinstance(error, httpx.HTTPStatusError) and error.response.status_code == 429))
 
 
 class LLMFactExtractor:
@@ -105,63 +106,3 @@ class LLMFactExtractor:
 
     def extract_batch(self, pages: list[PageInput]) -> str:
         return self.llm.complete_json(SYSTEM_PROMPT, build_user_prompt(pages), "fact_extraction", self.schema)
-
-
-_YEAR = re.compile(r"(?<![\d০-৯])(?:1[89]|20)\d{2}(?![\d০-৯])|(?<![০-৯\d])(?:১[৮৯]|২০)[০-৯]{2}(?![০-৯\d])")
-
-
-class MockFactExtractor:
-    """Development/test stand-in: copies sentences that contain a year verbatim as date facts.
-
-    Labelled origin 'ai_mock'. It reads no instructions and invents nothing.
-    """
-
-    origin = "ai_mock"
-    provider = "mock"
-    model = None
-
-    def extract_batch(self, pages: list[PageInput]) -> str:
-        facts = []
-        for page in pages:
-            for start, end in sentence_spans(page.text):
-                quote = page.text[start:end]  # verbatim page text, line breaks included
-                sentence = " ".join(quote.split())
-                if 10 <= len(sentence) <= 500 and _YEAR.search(sentence):
-                    facts.append({
-                        "category": "date",
-                        "statement": sentence,
-                        "statement_type": "document_says",
-                        "attributes": {"date_certainty": "unknown"},
-                        "sources": [{"document_id": str(page.document_id), "page_no": page.page_no,
-                                     "quote": quote[:2000]}],
-                    })
-                if len(facts) >= 50:
-                    break
-        return json.dumps({"facts": facts}, ensure_ascii=False)
-
-
-class FallbackFactExtractor:
-    """Fallback chain gemini/ollama -> mock per batch on transport errors.
-
-    Invalid JSON is not a transport error: it goes through the normal one-retry
-    path. `last_origin` tells the service which extractor produced the batch, so
-    mock output is always labelled ai_mock.
-    """
-
-    def __init__(self, primary: "FactExtractor", fallback: "FactExtractor"):
-        self.primary, self.fallback = primary, fallback
-        self.origin, self.provider, self.model = primary.origin, primary.provider, primary.model
-        self.last_origin = primary.origin
-        self.fallbacks = 0
-
-    def extract_batch(self, pages: list[PageInput]) -> str:
-        import httpx
-
-        try:
-            raw = self.primary.extract_batch(pages)
-            self.last_origin = self.primary.origin
-            return raw
-        except httpx.HTTPError:
-            self.fallbacks += 1
-            self.last_origin = self.fallback.origin
-            return self.fallback.extract_batch(pages)

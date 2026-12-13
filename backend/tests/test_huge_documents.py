@@ -37,7 +37,10 @@ MB = 1024 * 1024
 def clone_client(api_client, **overrides) -> TestClient:
     """A second app instance with changed settings, signed in as the same user."""
     settings = api_client.app.state.settings.model_copy(update=overrides)
-    client = TestClient(create_app(settings), base_url="https://testserver")
+    app = create_app(settings)
+    app.state.llm_override = getattr(api_client.app.state, "llm_override", None)  # same test doubles
+    app.state.fact_extractor = getattr(api_client.app.state, "fact_extractor", None)
+    client = TestClient(app, base_url="https://testserver")
     client.__enter__()
     client.cookies.update(api_client.cookies)
     return client

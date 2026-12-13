@@ -4,7 +4,7 @@ from uuid import UUID
 from fastapi import APIRouter, Body, Depends, HTTPException, Path, Request, status
 from sqlalchemy import text
 
-from app.ai.llm import LLMNotConfigured, mock_allowed, resolve_chain
+from app.ai.llm import LLMNotConfigured, resolve_llm
 from app.auth.dependencies import LawyerDep, SessionFactoryDep, UserSessionDep, request_ip, require_same_origin
 from app.auth.repository import write_audit_event
 from app.case_analysis.service import Thresholds
@@ -107,14 +107,14 @@ async def submit_hearing_update(
         await _open_case(session, access.case_id)
     settings = request.app.state.settings
     try:
-        llm = resolve_chain(settings, getattr(request.app.state, "llm_transport", None))
+        llm = resolve_llm(request.app)
         embedder, reranker = get_query_embedder(), get_reranker()
     except (LLMNotConfigured, ProviderNotConfigured) as error:
         raise HTTPException(status_code=503, detail=f"NOT_CONFIGURED: {error}") from error
     try:
         reassessment_id = await service.submit_update(
             session_factory, case_id=access.case_id, hearing_id=hearing_id, user_id=user.id, payload=payload,
-            embedder=embedder, reranker=reranker, llm=llm, allow_mock=mock_allowed(settings),
+            embedder=embedder, reranker=reranker, llm=llm,
             thresholds=Thresholds(settings.analysis_similarity_threshold, settings.analysis_min_rerank_score))
     except LookupError as error:
         raise HTTPException(status_code=404, detail="Hearing was not found.") from error

@@ -3059,11 +3059,101 @@ html[lang="en"] .calendar-large {
   height: 90px;
 }
 
+/*
+ * Long action button. The button's label cell fits the longer of the idle and running labels, so the
+ * button never changes size; the spinner is overlaid (no layout change).
+ *
+ * Variant "row" (.long-action--row), used by Run analysis / Build strategy: a right-aligned,
+ * fixed-height action row. The button is the first child and never moves; the status area is always
+ * present and reserves room for progress or error text. Desktop: status on the left of the button.
+ * Mobile: status under the button, in the same reserved room.
+ */
 .long-action {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: 8px;
+}
+
+.long-action-status:empty {
+  display: none;
+}
+
+.long-action--row {
+  flex-direction: row-reverse;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: 12px;
+  width: 100%;
+  min-height: 64px;
+}
+
+.long-action--row .long-action-status:empty {
+  display: flex;
+}
+
+.long-action-button {
+  flex: none;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.long-action-labels {
+  display: inline-grid;
+}
+
+.long-action-label {
+  grid-area: 1 / 1;
+  text-align: center;
+}
+
+/* The running label leaves room for the spinner; because it also sizes the button while idle,
+   the button has the same width in every state. */
+.long-action-label + .long-action-label {
+  padding-inline-start: 24px;
+}
+
+.long-action-label[aria-hidden="true"] {
+  visibility: hidden;
+}
+
+.long-action-button .long-action-spinner {
+  position: absolute;
+  inset-inline-start: 18px;
+  top: 50%;
+  margin-top: -8px;
+  visibility: hidden;
+}
+
+.long-action-button .long-action-spinner[data-visible="true"] {
+  visibility: visible;
+}
+
+.long-action--row .long-action-status {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 4.5em;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: flex-start;
+  gap: 6px;
+  text-align: end;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 560px) {
+  .long-action--row {
+    flex-direction: column;
+    align-items: flex-end;
+  }
+
+  .long-action--row .long-action-status {
+    align-self: stretch;
+    flex: none;
+  }
 }
 
 .long-action-spinner {
@@ -3078,6 +3168,7 @@ html[lang="en"] .calendar-large {
 
 .long-action-note {
   margin: 0;
+  max-width: 100%;
   color: var(--color-muted);
   font-size: max(var(--text-floor, 0px), calc(10px * var(--type-scale, 1)));
   line-height: 1.5;
@@ -3086,6 +3177,7 @@ html[lang="en"] .calendar-large {
 .long-action-error {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   flex-wrap: wrap;
   gap: 8px;
   color: #dc2626;
@@ -3191,4 +3283,70 @@ html[lang="en"] .calendar-large {
   .landing-copy h1 {
     font-size: clamp(2.25rem, 10vw, 3.5rem);
   }
+}
+
+/* Provenance header, version history and source filter (analysis and strategy panels) */
+.provenance-line {
+  margin: 0;
+  color: var(--color-muted);
+  font-size: max(var(--text-floor, 0px), calc(10px * var(--type-scale, 1)));
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.provenance-note,
+.provenance-warning {
+  margin: 6px 0 0;
+  padding: 6px 10px;
+  border-radius: 8px;
+  font-size: max(var(--text-floor, 0px), calc(10px * var(--type-scale, 1)));
+  line-height: 1.5;
+}
+
+.provenance-note {
+  color: var(--color-muted);
+  background: var(--color-surface);
+}
+
+.provenance-warning {
+  color: #806b43;
+  background: #f5efe1;
+  font-weight: 600;
+}
+
+.version-history summary {
+  cursor: pointer;
+  color: var(--color-deep);
+  font-size: max(var(--text-floor, 0px), calc(10px * var(--type-scale, 1)));
+  font-weight: 700;
+}
+
+.version-history ul {
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 4px;
+  font-size: max(var(--text-floor, 0px), calc(10px * var(--type-scale, 1)));
+}
+
+.version-history li[aria-current="true"] a {
+  font-weight: 800;
+  text-decoration: underline;
+}
+
+.source-filter {
+  margin: 8px 0 0;
+  padding: 0;
+  border: 0;
+  display: grid;
+  gap: 4px;
+  font-size: max(var(--text-floor, 0px), calc(10px * var(--type-scale, 1)));
+}
+
+.source-filter label {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  overflow-wrap: anywhere;
 }

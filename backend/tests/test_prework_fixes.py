@@ -7,11 +7,12 @@ import httpx
 import pytest
 from fastapi import HTTPException
 
-from app.ai.llm import GeminiLLM, _gemini_schema, resolve_provider, strict_json_schema
+from app.ai.llm import (AllProvidersFailed, GeminiLLM, LLMNotConfigured, _gemini_schema, resolve_chain,
+                        strict_json_schema)
 from app.cases.dependencies import require_case_permission
 from app.cases.schemas import CaseAccess
 from app.config import Settings
-from app.facts.extractor import FallbackFactExtractor, LLMFactExtractor, MockFactExtractor, PageInput
+from app.facts.extractor import LLMFactExtractor, PageInput, is_quota_error
 from app.facts.schemas import ExtractionOutput
 from app.facts.service import check_sources, substantive_quote
 
@@ -49,9 +50,10 @@ def test_gemini_request_shape_and_schema_simplification():
         seen["url"], seen["headers"], seen["body"] = str(request.url), request.headers, json.loads(request.content)
         return httpx.Response(200, json={"candidates": [{"content": {"parts": [{"text": '{"facts": []}'}]}}]})
 
-    llm = resolve_provider(Settings(llm_provider="gemini", llm_approved_providers="mock,gemini",
-                                    gemini_api_key="test-key", gemini_model="sample-model"),
-                           transport=httpx.MockTransport(handler))
+    chain = resolve_chain(Settings(llm_provider="gemini", llm_fallback_chain=None, llm_approved_providers="gemini",
+                                   gemini_api_key="test-key", gemini_model="sample-model"),
+                          transport=httpx.MockTransport(handler))
+    llm = chain.providers[0]
     assert isinstance(llm, GeminiLLM)
     out = LLMFactExtractor(llm).extract_batch([PageInput(UUID(int=1), UUID(int=2), 1, 1, PAGE_TEXT)])
     assert json.loads(out) == {"facts": []}
@@ -66,23 +68,23 @@ def test_gemini_request_shape_and_schema_simplification():
     assert _gemini_schema({"type": "string", "maxLength": 5, "description": "d"}) == {"type": "string", "description": "d"}
 
 
-def test_fallback_chain_gemini_to_mock():
-    assert resolve_provider(Settings(llm_provider="gemini", llm_approved_providers="mock,gemini",
-                                     gemini_api_key=None)) is None  # no key -> mock
+def test_gemini_failure_raises_all_providers_failed_not_a_mock():
+    with pytest.raises(LLMNotConfigured):  # no key -> nothing can run; there is no mock to fall back to
+        resolve_chain(Settings(llm_provider="gemini", llm_fallback_chain=None, llm_approved_providers="gemini", gemini_api_key=None))
 
     def failing(request):
         return httpx.Response(503, json={"error": {"message": "overloaded"}})
 
-    gemini = resolve_provider(Settings(llm_provider="gemini", llm_approved_providers="mock,gemini",
-                                       gemini_api_key="k", gemini_model="m"), transport=httpx.MockTransport(failing))
-    extractor = FallbackFactExtractor(LLMFactExtractor(gemini), MockFactExtractor())
-    raw = extractor.extract_batch([PageInput(UUID(int=1), UUID(int=2), 1, 1, PAGE_TEXT)])
-    assert extractor.last_origin == "ai_mock" and extractor.fallbacks == 1  # labelled as mock, not as Gemini
-    assert ExtractionOutput.model_validate_json(raw).facts
+    chain = resolve_chain(Settings(llm_provider="gemini", llm_fallback_chain=None, llm_approved_providers="gemini",
+                                   gemini_api_key="k", gemini_model="m"), transport=httpx.MockTransport(failing))
+    with pytest.raises(AllProvidersFailed) as failed:
+        chain.complete_json("s", "u", "x", {"type": "object"})
+    assert failed.value.failures and all(f.endswith("http_503") for f in failed.value.failures)
+    assert failed.value.retryable and is_quota_error(failed.value)  # a transient outage pauses the job
 
 
 def test_secrets_never_appear_in_reprs():
     settings = Settings(gemini_api_key="SECRET-GEMINI-KEY", minio_secret_key="SECRET-MINIO-KEY",
-                        llm_provider="gemini", llm_approved_providers="gemini", gemini_model="m")
+                        llm_provider="gemini", llm_fallback_chain=None, llm_approved_providers="gemini", gemini_model="m")
     assert "SECRET-GEMINI-KEY" not in repr(settings) and "SECRET-MINIO-KEY" not in repr(settings)
-    assert "SECRET-GEMINI-KEY" not in repr(resolve_provider(settings))
+    assert "SECRET-GEMINI-KEY" not in repr(resolve_chain(settings))

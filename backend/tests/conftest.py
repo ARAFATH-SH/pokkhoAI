@@ -1,5 +1,13 @@
 import os
 import secrets
+
+# Set before app.main is imported (it builds Settings at import): a developer's .env may still say
+# LLM_PROVIDER=mock, which Settings now refuses. There is no mock AI in app/; tests that run the
+# pipeline inject tests.support.fake_llm.FakeLLM through app.state.llm_override.
+os.environ["LLM_PROVIDER"] = "ollama"
+os.environ["LLM_APPROVED_PROVIDERS"] = "ollama"
+os.environ["LLM_FALLBACK_CHAIN"] = "ollama"
+os.environ.pop("LLM_BASE_URL", None)
 from pathlib import Path
 
 import pytest
@@ -10,6 +18,8 @@ from sqlalchemy.engine import make_url
 
 from app.config import Settings
 from app.main import create_app
+from tests.support.fake_llm import FakeLLM
+from tests.support.mock_extractor import MockFactExtractor
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 APP_ORIGIN = "http://localhost:3000"
@@ -18,8 +28,6 @@ load_dotenv(BACKEND_DIR / ".env")
 # Tests never reach external providers and never see provider keys, whatever .env says.
 for _secret in ("GEMINI_API_KEY",):
     os.environ.pop(_secret, None)
-os.environ["LLM_PROVIDER"] = "mock"
-os.environ["LLM_APPROVED_PROVIDERS"] = "mock"
 # The suite runs with TEST_EMBEDDING_PROVIDER (default e5_small_onnx, the product default;
 # legal_copilot_test must be embedded with that model). TEST_EMBEDDING_PROVIDER=hf_api runs
 # the hf_api code path; its HTTP call never leaves the machine: _mock_hf_api answers it.
@@ -127,15 +135,18 @@ def api_client(local_app_user_database_url: str):
             app_origin=APP_ORIGIN,
             session_cookie_secure=True,
             minio_bucket=os.getenv("TEST_MINIO_BUCKET") or None,
-            # Tests never call external providers, whatever backend/.env says.
-            llm_provider="mock",
-            llm_approved_providers="mock",
+            # Tests never call external providers, whatever backend/.env says (see llm_override below).
+            llm_provider="ollama",
+            llm_approved_providers="ollama",
+            llm_fallback_chain="ollama",
             # Jobs run inside the request so tests see finished results; background tests opt in.
             process_documents_inline=True,
             worker_enabled=False,
             extraction_chunk_delay_seconds=0,
         )
     )
+    app.state.llm_override = FakeLLM()
+    app.state.fact_extractor = MockFactExtractor()
     client = TestClient(
         app,
         base_url="https://testserver",

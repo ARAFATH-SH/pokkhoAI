@@ -1,20 +1,18 @@
-"""Prompt building and the deterministic mock for element-by-element analysis.
+"""Prompt building and missing-information cleanup for element-by-element analysis.
 
 The model sees confirmed facts and retrieved provisions as untrusted, delimited
 data. Legal ingredients must be quoted from the provision text; nothing may come
-from outside knowledge. The mock derives elements from the provision's own
-clauses and matches facts by word overlap, so it never invents law.
+from outside knowledge.
 """
 
 import re
 from dataclasses import dataclass
 from uuid import UUID
 
-from app.case_analysis.schemas import AnalysisDraft, ElementDraft, FindingDraft, QuoteRef
 from app.rag.quote_locator import segments
-from app.rag.text import BANGLA_STOPWORDS, nfc
+from app.rag.text import nfc
 
-PROMPT_VERSION = "case-analysis-v2"  # v2: numbered [S#] sentences, verbatim quotes, quote refs
+PROMPT_VERSION = "case-analysis-v3"  # v3: short missing_information; v2: numbered [S#] sentences, quote refs
 MAX_PROVISIONS = 8
 
 SYSTEM_PROMPT = """You assist a Bangladeshi lawyer. Compare CONFIRMED FACTS with the RETRIEVED PROVISIONS.
@@ -41,8 +39,10 @@ For each provision that may apply, return a finding:
   (its [S#] numbers), matched_fact_id (the id of a confirmed fact that satisfies it, or
   null), status: met, missing, or disputed.
 - strength: strong, moderate, weak, or insufficient, with reasons.
-List what information is missing in missing_information. If nothing applies,
-return no findings."""
+missing_information: up to 8 short items (at most 15 words each), each one a fact or legal
+element the lawyer still has to establish, in plain words and in the language of the confirmed
+facts, for example "Date the notice was served". Never copy or cut off provision text.
+If nothing applies, return no findings."""
 
 
 @dataclass(frozen=True)
@@ -93,54 +93,21 @@ def build_user_prompt(facts: list[FactInput], provisions: list[ProvisionInput]) 
     return f"CONFIRMED FACTS:\n{fact_blocks}\n\nRETRIEVED PROVISIONS:\n{provision_blocks}"
 
 
-_WORD = re.compile(r"[\wঀ-৿]+", re.UNICODE)
-_EN_STOP = {"the", "and", "for", "with", "that", "this", "from", "shall", "which", "such", "any", "his", "her",
-            "their", "been", "have", "has", "was", "were", "are", "not", "all", "under", "into", "upon", "other",
-            "person", "whoever", "section", "sample_data_not_real_law", "sample"}
+MAX_MISSING_WORDS = 20
+MAX_MISSING_ITEMS = 8
 
 
-def _content_words(value: str) -> set[str]:
-    words = {w.lower() for w in _WORD.findall(nfc(value))}
-    return {w for w in words if len(w) >= 4 and w not in _EN_STOP and w not in BANGLA_STOPWORDS}
-
-
-def _clauses(provision_text: str) -> list[str]:
-    body = provision_text.split("\n", 1)[1] if "\n" in provision_text else provision_text
-    parts = [p.strip(" ,;:-—") for p in re.split(r"[;।\n]|(?<=[a-z])\.\s", body)]
-    return [p for p in parts if len(p.split()) >= 4 and len(p) <= 600][:4]
-
-
-def mock_analysis(facts: list[FactInput], provisions: list[ProvisionInput]) -> AnalysisDraft:
-    findings = []
-    for provision in provisions[:3]:
-        clauses = _clauses(provision.text)
-        if not clauses:
+def clean_missing(items: list[str], provision_texts: list[str]) -> list[str]:
+    """Short missing facts/elements only: no truncated or over-long text, nothing copied from a provision."""
+    haystack = " ".join(nfc(t) for t in provision_texts).lower()
+    seen: set[str] = set()
+    cleaned: list[str] = []
+    for item in items:
+        value = " ".join(nfc(item).split())
+        key = value.lower().rstrip(" .")
+        if (not value or key in seen or value.endswith(("…", "...")) or len(value.split()) > MAX_MISSING_WORDS
+                or (len(key) >= 25 and key in haystack)):
             continue
-        elements = []
-        for clause in clauses:
-            words = _content_words(clause)
-            best = max(facts, key=lambda f: len(words & _content_words(f.statement)), default=None)
-            overlap = len(words & _content_words(best.statement)) if best else 0
-            if best and overlap >= 2:
-                status = "disputed" if best.fact_status == "disputed" else "met"
-                elements.append(ElementDraft(element=clause[:500], element_quote=clause, matched_fact_id=best.id,
-                                             status=status,
-                                             element_quote_sentences=sentence_numbers(provision.text, clause)))
-            else:
-                elements.append(ElementDraft(element=clause[:500], element_quote=clause, matched_fact_id=None,
-                                             status="missing",
-                                             element_quote_sentences=sentence_numbers(provision.text, clause)))
-        met = sum(e.status == "met" for e in elements)
-        share = met / len(elements)
-        strength = "strong" if share == 1 else "moderate" if share >= 0.5 else "weak" if met else "insufficient"
-        label = f"{provision.act_title}, section {provision.section}" if provision.section else provision.act_title
-        findings.append(FindingDraft(
-            offence_or_claim=label[:300], chunk_id=provision.chunk_id, quote=clauses[0], elements=elements,
-            quote_ref=QuoteRef(chunk_id=provision.chunk_id,
-                               sentences=sentence_numbers(provision.text, clauses[0]) or [1]),
-            strength=strength,
-            reasons=[f"{met} of {len(elements)} provision clauses matched a confirmed fact (mock: word overlap, "
-                     "not legal reasoning)."],
-        ))
-    missing = sorted({e.element for f in findings for e in f.elements if e.status == "missing"})[:10]
-    return AnalysisDraft(findings=findings, missing_information=[f"No confirmed fact for: {m[:200]}" for m in missing])
+        seen.add(key)
+        cleaned.append(value)
+    return cleaned[:MAX_MISSING_ITEMS]
