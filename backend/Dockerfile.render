@@ -55,6 +55,9 @@ RUN uv sync --frozen --no-default-groups --no-install-project \
  && ! python -c "import torch" 2>/dev/null
 
 COPY app ./app
+COPY alembic.ini ./alembic.ini
+COPY alembic ./alembic
+COPY scripts/render_start.sh ./render_start.sh
 # Read-only model bundle; the app re-checks the model SHA-256 when it loads it.
 COPY --from=e5-model /model ./models/multilingual-e5-small-onnx-int8
 
@@ -64,4 +67,5 @@ USER app
 EXPOSE 10000
 # One worker keeps memory flat. Render sets $PORT and terminates TLS in its proxy,
 # which is the only way to reach the container, so its X-Forwarded-For is trusted.
-CMD ["sh", "-c", "exec uvicorn app.main:app --host 0.0.0.0 --port \"$PORT\" --workers 1 --proxy-headers --forwarded-allow-ips '*' --no-server-header"]
+# render_start.sh runs `alembic upgrade head` first (needs ALEMBIC_DATABASE_URL).
+CMD ["sh", "/app/render_start.sh"]

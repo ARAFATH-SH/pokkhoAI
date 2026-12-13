@@ -55,7 +55,7 @@ def test_client_ids_are_sequential_and_generated_by_the_database() -> None:
     assert "row_number() OVER (ORDER BY created_at, id)" in result.stdout
     assert "CREATE OR REPLACE FUNCTION app.next_client_code()" in result.stdout
     assert "SET DEFAULT app.next_client_code()" in result.stdout
-    assert "CREATE UNIQUE INDEX ix_client_profiles_client_id" in result.stdout
+    assert "CREATE UNIQUE INDEX IF NOT EXISTS ix_client_profiles_client_id" in result.stdout
 
 
 def test_revision_ids_fit_alembic_version_column() -> None:
