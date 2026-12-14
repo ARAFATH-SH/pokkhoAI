@@ -5,25 +5,299 @@
   line-height: 1.65;
 }
 
-/* ---- header band ---- */
-.headerBand {
-  background: #076732;
-  border-bottom: 4px solid #00984a;
-  padding: 16px 24px;
+/* ---- documentation toolbar ---- */
+.toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  color: #fff;
+  background: var(--color-deep);
+  border-bottom: 1px solid color-mix(in srgb, var(--color-green) 75%, transparent);
 }
 
-.headerInner {
-  max-width: 1088px;
+.toolbarInner {
+  max-width: 1440px;
+  min-height: 72px;
   margin: 0 auto;
+  padding: 10px 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
 }
 
-.headerTitle {
-  margin: 0;
-  font-size: 28px;
+.brandGroup,
+.brandLink,
+.toolbarActions {
+  display: flex;
+  align-items: center;
+}
+
+.brandGroup {
+  flex: none;
+  gap: 12px;
+}
+
+.brandLink {
+  gap: 10px;
+  color: #fff;
+  font-size: 21px;
   font-weight: 700;
-  line-height: 1.08;
-  letter-spacing: -0.02em;
-  color: #ffffff;
+  text-decoration: none;
+}
+
+.brandLink img {
+  width: 36px;
+  height: 36px;
+  object-fit: contain;
+  filter: brightness(0) invert(1);
+}
+
+.docsLabel {
+  padding-left: 12px;
+  border-left: 1px solid rgba(255, 255, 255, 0.3);
+  color: rgba(255, 255, 255, 0.72);
+  font-size: 14px;
+}
+
+.toolbarActions {
+  flex: 1 1 auto;
+  min-width: 0;
+  gap: 12px;
+  justify-content: flex-end;
+}
+
+.exportAction,
+.openAppAction {
+  min-height: 44px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 9px;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 16px;
+  color: #fff;
+  font: inherit;
+  font-size: 14px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.exportAction {
+  background: rgba(255, 255, 255, 0.06);
+  cursor: pointer;
+}
+
+.toolbarSearch {
+  position: relative;
+  display: block;
+  flex: 1 1 360px;
+  max-width: 470px;
+  min-width: 180px;
+}
+
+.toolbarSearchInput {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 42px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 9px;
+  color: #fff;
+  background: rgba(255, 255, 255, 0.06);
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+}
+
+.toolbarSearchInput::placeholder {
+  color: rgba(255, 255, 255, 0.75);
+}
+
+.toolbarSearchInput:focus-visible {
+  outline: 3px solid #a9e3c1;
+  outline-offset: 3px;
+}
+
+.toolbarSearch > svg {
+  position: absolute;
+  top: 50%;
+  left: 14px;
+  width: 19px;
+  height: 19px;
+  transform: translateY(-50%);
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.75);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+
+.toolbarSearch kbd {
+  position: absolute;
+  top: 50%;
+  right: 12px;
+  padding: 1px 6px;
+  transform: translateY(-50%);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 4px;
+  color: rgba(255, 255, 255, 0.75);
+  font: inherit;
+  font-size: 12px;
+  pointer-events: none;
+}
+
+.searchResults {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  z-index: 30;
+  width: min(520px, calc(100vw - 32px));
+  max-height: min(60vh, 500px);
+  overflow: auto;
+  padding: 8px;
+  border: 1px solid #e2e4e7;
+  border-top: 3px solid #00984a;
+  border-radius: 4px;
+  background: #fff;
+  color: #212529;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.16);
+}
+
+.searchResults[hidden] {
+  display: none;
+}
+
+.searchResults .tocList {
+  max-height: inherit;
+}
+
+.searchResults .searchResult:hover {
+  background: #f2f3f5;
+}
+
+.exportControl {
+  position: relative;
+}
+
+.exportMenu {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 30;
+  min-width: 190px;
+  padding: 6px;
+  border: 1px solid #e2e4e7;
+  border-top: 3px solid #00984a;
+  border-radius: 4px;
+  background: #fff;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.16);
+}
+
+.exportMenu[hidden] {
+  display: none;
+}
+
+.exportMenu button,
+.exportMenu a {
+  display: block;
+  width: 100%;
+  padding: 9px 10px;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: #212529;
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.exportMenu button:hover,
+.exportMenu a:hover {
+  background: #f2f3f5;
+  color: #076732;
+}
+
+.exportMenu :focus-visible {
+  outline: 2px solid #00984a;
+  outline-offset: -2px;
+}
+
+.toolbarSearchInput::-webkit-search-cancel-button {
+  cursor: pointer;
+}
+
+.searchResult {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 8px 7px;
+  border-radius: 3px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.searchResult:focus-visible {
+  outline: 2px solid #00984a;
+  outline-offset: 1px;
+}
+
+.searchResultTitle {
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: #076732;
+}
+
+.searchSnippet {
+  font-size: 12px;
+  line-height: 1.45;
+  color: #5c636a;
+}
+
+.searchEmpty {
+  margin: 6px 0 0;
+  padding: 8px 7px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #5c636a;
+}
+
+.exportAction {
+  cursor: pointer;
+}
+
+.exportAction svg {
+  width: 19px;
+  height: 19px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.exportAction:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.openAppAction {
+  border-color: var(--color-green);
+  background: var(--color-green);
+  font-weight: 600;
+}
+
+.openAppAction:hover {
+  background: var(--color-mid);
+}
+
+.toolbar :is(a, button):focus-visible {
+  outline: 3px solid #a9e3c1;
+  outline-offset: 3px;
 }
 
 .introBlock {
@@ -33,6 +307,13 @@
 .introInner {
   max-width: 1088px;
   margin: 0 auto;
+}
+
+.introTitle {
+  margin: 0 0 14px;
+  color: var(--color-deep);
+  font-size: clamp(24px, 3vw, 32px);
+  line-height: 1.2;
 }
 
 .introLead {
@@ -67,53 +348,6 @@
 
 .introEm {
   color: #3b4147;
-}
-
-.actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-  margin-top: 12px;
-}
-
-.primaryAction,
-.secondaryAction {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 7px 14px;
-  border-radius: 4px;
-  font-size: 13px;
-  font-weight: 600;
-  line-height: 1.2;
-  text-decoration: none;
-}
-
-.primaryAction {
-  background: #ffffff;
-  border: 1px solid #ffffff;
-  color: #076732;
-}
-
-.primaryAction:hover {
-  background: #eaf5ef;
-}
-
-.secondaryAction {
-  background: transparent;
-  border: 1px solid rgba(255, 255, 255, 0.55);
-  color: #ffffff;
-}
-
-.secondaryAction:hover {
-  background: rgba(255, 255, 255, 0.12);
-  border-color: #ffffff;
-}
-
-.primaryAction:focus-visible,
-.secondaryAction:focus-visible {
-  outline: 2px solid #a9e3c1;
-  outline-offset: 2px;
 }
 
 /* ---- stats ---- */
@@ -220,94 +454,6 @@
   letter-spacing: 0.16em;
   text-transform: uppercase;
   color: #076732;
-}
-
-.search {
-  position: relative;
-  margin-bottom: 16px;
-}
-
-.searchInput {
-  width: 100%;
-  padding: 9px 34px 9px 12px;
-  background: #ffffff;
-  border: 1px solid #d5d8dc;
-  border-radius: 4px;
-  font-family: inherit;
-  font-size: 13.5px;
-  line-height: 1.4;
-  color: #212529;
-}
-
-.searchInput::placeholder {
-  color: #7a828a;
-}
-
-.searchInput:focus {
-  outline: none;
-  border-color: #00984a;
-  box-shadow: 0 0 0 2px rgba(0, 152, 74, 0.22);
-}
-
-.searchInput::-webkit-search-cancel-button {
-  -webkit-appearance: none;
-  appearance: none;
-}
-
-.searchKbd {
-  position: absolute;
-  top: 50%;
-  right: 8px;
-  min-width: 20px;
-  padding: 1px 5px;
-  transform: translateY(-50%);
-  background: #f2f3f5;
-  border: 1px solid #d5d8dc;
-  border-radius: 3px;
-  font-family: ui-monospace, "SFMono-Regular", "Menlo", "Consolas", monospace;
-  font-size: 11px;
-  line-height: 1.4;
-  text-align: center;
-  color: #6c757d;
-  pointer-events: none;
-}
-
-.searchResult {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  padding: 8px 7px;
-  border-radius: 3px;
-  text-decoration: none;
-}
-
-.searchResult:hover {
-  background: #ffffff;
-}
-
-.searchResult:focus-visible {
-  outline: 2px solid #00984a;
-  outline-offset: 1px;
-}
-
-.searchResultTitle {
-  font-size: 13.5px;
-  font-weight: 600;
-  line-height: 1.35;
-  color: #076732;
-}
-
-.searchSnippet {
-  font-size: 12px;
-  line-height: 1.45;
-  color: #5c636a;
-}
-
-.searchEmpty {
-  margin: 6px 0 0;
-  font-size: 13px;
-  line-height: 1.5;
-  color: #5c636a;
 }
 
 .tocToggle {
@@ -865,9 +1011,54 @@
   display: none;
 }
 
+.docsFooter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  max-width: 1184px;
+  margin: 0 auto;
+  padding: 22px 24px;
+  border-top: 1px solid #dfe6e2;
+  color: #5c636a;
+  font-size: 13px;
+}
+
+.docsFooter p {
+  margin: 0;
+}
+
+.docsFooter nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18px;
+}
+
+.docsFooter a {
+  color: #076732;
+  text-decoration: underline;
+  text-decoration-color: #00984a;
+  text-underline-offset: 2px;
+}
+
+.docsFooter a:focus-visible {
+  outline: 2px solid #00984a;
+  outline-offset: 3px;
+}
+
 @media (max-width: 960px) {
-  .headerBand {
-    padding: 16px 20px;
+  .toolbarInner {
+    gap: 16px;
+    padding-inline: 20px;
+  }
+
+  .toolbarActions {
+    flex: 1;
+    justify-content: flex-end;
+  }
+
+  .toolbarSearch {
+    flex-basis: 200px;
   }
 
   .introBlock {
@@ -928,6 +1119,58 @@
 }
 
 @media (max-width: 640px) {
+  .toolbarInner {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 10px;
+    padding: 12px 16px;
+  }
+
+  .toolbarActions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    width: 100%;
+    gap: 8px;
+  }
+
+  .toolbarSearch {
+    grid-column: 1 / -1;
+    width: 100%;
+    flex: none;
+    min-width: 0;
+    max-width: none;
+  }
+
+  .toolbarSearchInput {
+    min-height: 40px;
+    padding-inline: 36px;
+    font-size: 13px;
+  }
+
+  .exportAction,
+  .openAppAction {
+    min-height: 40px;
+    padding-inline: 10px;
+    font-size: 12px;
+  }
+
+  .exportControl {
+    grid-column: 2;
+  }
+
+  .openAppAction {
+    grid-column: 3;
+    white-space: normal;
+    text-align: center;
+  }
+
+  .docsFooter {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 10px;
+    padding: 20px;
+  }
+
   .statsBar {
     padding: 20px;
   }
@@ -1001,5 +1244,20 @@
 
   .table {
     min-width: 560px;
+  }
+}
+
+@media print {
+  .toolbar,
+  .progressTrack,
+  .statsBar,
+  .sidebar {
+    display: none !important;
+  }
+
+  .layout {
+    display: block;
+    max-width: none;
+    padding: 20px 0;
   }
 }

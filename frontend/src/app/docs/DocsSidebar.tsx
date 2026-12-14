@@ -7,21 +7,10 @@ type TocItem = { id: string; title: string };
 
 type DocsSidebarProps = { sections: TocItem[] };
 
-type SearchResult = TocItem & { snippet: string };
-
-function makeSnippet(text: string, matchIndex: number, matchLength: number): string {
-  const start = Math.max(0, matchIndex - 45);
-  const end = Math.min(text.length, matchIndex + matchLength + 75);
-  return `${start > 0 ? "…" : ""}${text.slice(start, end).trim()}${end < text.length ? "…" : ""}`;
-}
-
 export default function DocsSidebar({ sections }: DocsSidebarProps) {
   const [activeId, setActiveId] = useState<string | null>(sections[0]?.id ?? null);
   const [open, setOpen] = useState(false);
-  const [query, setQuery] = useState("");
-  const [results, setResults] = useState<SearchResult[]>([]);
   const progressRef = useRef<HTMLSpanElement>(null);
-  const searchRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     const visible = new Set<string>();
@@ -72,59 +61,9 @@ export default function DocsSidebar({ sections }: DocsSidebarProps) {
     };
   }, []);
 
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        if (query) {
-          setQuery("");
-          setResults([]);
-        }
-        if (open) setOpen(false);
-        return;
-      }
-
-      if (event.key !== "/" || event.metaKey || event.ctrlKey || event.altKey) return;
-
-      const target = event.target as HTMLElement | null;
-      const tag = target?.tagName;
-      if (tag === "INPUT" || tag === "TEXTAREA" || target?.isContentEditable) return;
-
-      event.preventDefault();
-      searchRef.current?.focus();
-    };
-
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [open, query]);
-
-  const normalized = query.trim().toLowerCase();
-
-  const findSections = (needle: string): SearchResult[] => {
-    if (!needle) return [];
-
-    const found: SearchResult[] = [];
-    for (const section of sections) {
-      const element = document.getElementById(section.id);
-      const text = (element?.textContent ?? "").replace(/\s+/g, " ").trim();
-      const matchIndex = text.toLowerCase().indexOf(needle);
-      const titleMatches = section.title.toLowerCase().includes(needle);
-
-      if (matchIndex === -1 && !titleMatches) continue;
-
-      const snippet =
-        matchIndex === -1 ? makeSnippet(text, 0, 0) : makeSnippet(text, matchIndex, needle.length);
-
-      found.push({ ...section, snippet });
-    }
-
-    return found;
-  };
-
   const goTo = (event: MouseEvent<HTMLAnchorElement>, id: string) => {
     event.preventDefault();
     setOpen(false);
-    setQuery("");
-    setResults([]);
     setActiveId(id);
 
     const target = document.getElementById(id);
@@ -135,12 +74,6 @@ export default function DocsSidebar({ sections }: DocsSidebarProps) {
     window.history.replaceState(null, "", `#${id}`);
   };
 
-  const search = (value: string) => {
-    setQuery(value);
-    setResults(findSections(value.trim().toLowerCase()));
-    if (value) setOpen(true);
-  };
-
   return (
     <>
       <div className={styles.progressTrack} aria-hidden="true">
@@ -148,27 +81,6 @@ export default function DocsSidebar({ sections }: DocsSidebarProps) {
       </div>
 
       <nav className={styles.sidebar} aria-labelledby="toc-heading">
-        <div className={styles.search}>
-          <input
-            ref={searchRef}
-            type="search"
-            className={styles.searchInput}
-            placeholder="Search sections"
-            aria-label="Search sections"
-            value={query}
-            onChange={(event) => search(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key !== "Escape") return;
-              event.preventDefault();
-              setQuery("");
-              setResults([]);
-            }}
-          />
-          <kbd className={styles.searchKbd} aria-hidden="true">
-            /
-          </kbd>
-        </div>
-
         <button
           type="button"
           className={styles.tocToggle}
@@ -191,47 +103,24 @@ export default function DocsSidebar({ sections }: DocsSidebarProps) {
             Contents
           </h2>
 
-          {normalized ? (
-            <div aria-live="polite">
-              {results.length > 0 ? (
-                <ol className={styles.tocList}>
-                  {results.map((result) => (
-                    <li key={result.id} className={styles.tocItem}>
-                      <a
-                        className={styles.searchResult}
-                        href={`#${result.id}`}
-                        onClick={(event) => goTo(event, result.id)}
-                      >
-                        <span className={styles.searchResultTitle}>{result.title}</span>
-                        <span className={styles.searchSnippet}>{result.snippet}</span>
-                      </a>
-                    </li>
-                  ))}
-                </ol>
-              ) : (
-                <p className={styles.searchEmpty}>No sections match “{query.trim()}”.</p>
-              )}
-            </div>
-          ) : (
-            <ol className={styles.tocList}>
-              {sections.map((section, index) => {
-                const active = section.id === activeId;
-                return (
-                  <li key={section.id} className={styles.tocItem}>
-                    <a
-                      className={active ? `${styles.tocLink} ${styles.tocLinkActive}` : styles.tocLink}
-                      href={`#${section.id}`}
-                      aria-current={active ? "location" : undefined}
-                      onClick={(event) => goTo(event, section.id)}
-                    >
-                      <span className={styles.tocIndex}>{String(index + 1).padStart(2, "0")}</span>
-                      <span className={styles.tocText}>{section.title}</span>
-                    </a>
-                  </li>
-                );
-              })}
-            </ol>
-          )}
+          <ol className={styles.tocList}>
+            {sections.map((section, index) => {
+              const active = section.id === activeId;
+              return (
+                <li key={section.id} className={styles.tocItem}>
+                  <a
+                    className={active ? `${styles.tocLink} ${styles.tocLinkActive}` : styles.tocLink}
+                    href={`#${section.id}`}
+                    aria-current={active ? "location" : undefined}
+                    onClick={(event) => goTo(event, section.id)}
+                  >
+                    <span className={styles.tocIndex}>{String(index + 1).padStart(2, "0")}</span>
+                    <span className={styles.tocText}>{section.title}</span>
+                  </a>
+                </li>
+              );
+            })}
+          </ol>
         </div>
       </nav>
     </>

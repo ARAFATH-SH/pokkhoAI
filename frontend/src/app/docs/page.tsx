@@ -2,10 +2,10 @@ import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import Image from "next/image";
-import Link from "next/link";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import DocsSidebar from "./DocsSidebar";
+import DocsToolbar from "./DocsToolbar";
 import { CaseFlowDiagram, SystemArchitectureDiagram } from "./Diagrams";
 import styles from "./docs.module.css";
 
@@ -141,92 +141,98 @@ export default async function DocsPage() {
   const introBody = intro.replace(/^#\s+.+?\s*#*\s*$/m, "").trim();
   const body = markdown.slice(firstHeading);
   const sections = splitSections(body);
-  const tryItId = sections.find((section) => section.title === "Try it")?.id ?? "try-it";
   const howItWorks = sections.find((section) => section.id === "how-it-works");
   const howItWorksBody = howItWorks?.content.replace(/```[\s\S]*?```\s*/, "") ?? "";
   const howItWorksTableStart = howItWorksBody.search(/^\|/m);
   const howItWorksIntro =
     howItWorksTableStart === -1 ? howItWorksBody.trim() : howItWorksBody.slice(0, howItWorksTableStart).trim();
   const howItWorksTable = howItWorksTableStart === -1 ? "" : howItWorksBody.slice(howItWorksTableStart);
+  const navigationSections = sections.map(({ id, title }) => ({ id, title }));
 
   return (
-    <main className={styles.page}>
-      <header className={styles.headerBand}>
-        <div className={styles.headerInner}>
-          <h1 className={styles.headerTitle}>{introTitle}</h1>
-          <div className={styles.actions}>
-            <Link className={styles.primaryAction} href="/">
-              Open the app
-            </Link>
-            <a className={styles.secondaryAction} href={`#${tryItId}`}>
-              Try the demo
-            </a>
+    <>
+      <main className={styles.page}>
+        <DocsToolbar sections={navigationSections} />
+
+        <div className={styles.statsBar}>
+          <ul className={styles.stats} aria-label="PokkhoAI at a glance">
+            <li className={styles.statCard}>
+              <span className={styles.statValue}>1,176</span>
+              <span className={styles.statLabel}>Acts</span>
+            </li>
+            <li className={styles.statCard}>
+              <span className={styles.statValue}>39,587</span>
+              <span className={styles.statLabel}>searchable chunks</span>
+            </li>
+            <li className={styles.statCard}>
+              <span className={styles.statValue}>85%</span>
+              <span className={styles.statLabel}>top-10 retrieval</span>
+              <span className={styles.statNote}>test of 22 Nov 2026, 60 queries</span>
+            </li>
+          </ul>
+        </div>
+
+        <div className={styles.introBlock}>
+          <div className={styles.introInner}>
+            <h1 className={styles.introTitle}>{introTitle}</h1>
+            <ReactMarkdown remarkPlugins={[remarkGfm]} components={introComponents}>
+              {introBody}
+            </ReactMarkdown>
           </div>
         </div>
-      </header>
 
-      <div className={styles.statsBar}>
-        <ul className={styles.stats} aria-label="PokkhoAI at a glance">
-          <li className={styles.statCard}>
-            <span className={styles.statValue}>1,176</span>
-            <span className={styles.statLabel}>Acts</span>
-          </li>
-          <li className={styles.statCard}>
-            <span className={styles.statValue}>39,587</span>
-            <span className={styles.statLabel}>searchable chunks</span>
-          </li>
-          <li className={styles.statCard}>
-            <span className={styles.statValue}>85%</span>
-            <span className={styles.statLabel}>top-10 retrieval</span>
-            <span className={styles.statNote}>test of 22 Nov 2026, 60 queries</span>
-          </li>
-        </ul>
-      </div>
+        <div className={styles.layout}>
+          <DocsSidebar sections={navigationSections} />
 
-      <div className={styles.introBlock}>
-        <div className={styles.introInner}>
-          <ReactMarkdown remarkPlugins={[remarkGfm]} components={introComponents}>
-            {introBody}
-          </ReactMarkdown>
+          <article className={styles.article}>
+            {sections.map((section, index) => (
+              <section key={section.id} id={section.id} className={styles.section}>
+                <span className={styles.tab} aria-hidden="true">
+                  {String(index + 1).padStart(2, "0")}
+                </span>
+                <h2 className={styles.h2}>{section.title}</h2>
+                {section.id === "how-it-works" ? (
+                  <>
+                    {howItWorksIntro ? (
+                      <ReactMarkdown remarkPlugins={[remarkGfm]} components={bodyComponents}>
+                        {howItWorksIntro}
+                      </ReactMarkdown>
+                    ) : null}
+                    <div className={styles.diagrams}>
+                      <CaseFlowDiagram />
+                      <SystemArchitectureDiagram />
+                    </div>
+                    {howItWorksTable ? (
+                      <ReactMarkdown remarkPlugins={[remarkGfm]} components={bodyComponents}>
+                        {howItWorksTable}
+                      </ReactMarkdown>
+                    ) : null}
+                  </>
+                ) : (
+                  <ReactMarkdown remarkPlugins={[remarkGfm]} components={bodyComponents}>
+                    {section.content}
+                  </ReactMarkdown>
+                )}
+              </section>
+            ))}
+          </article>
         </div>
-      </div>
+      </main>
 
-      <div className={styles.layout}>
-        <DocsSidebar sections={sections.map(({ id, title }) => ({ id, title }))} />
-
-        <article className={styles.article}>
-          {sections.map((section, index) => (
-            <section key={section.id} id={section.id} className={styles.section}>
-              <span className={styles.tab} aria-hidden="true">
-                {String(index + 1).padStart(2, "0")}
-              </span>
-              <h2 className={styles.h2}>{section.title}</h2>
-              {section.id === "how-it-works" ? (
-                <>
-                  {howItWorksIntro ? (
-                    <ReactMarkdown remarkPlugins={[remarkGfm]} components={bodyComponents}>
-                      {howItWorksIntro}
-                    </ReactMarkdown>
-                  ) : null}
-                  <div className={styles.diagrams}>
-                    <CaseFlowDiagram />
-                    <SystemArchitectureDiagram />
-                  </div>
-                  {howItWorksTable ? (
-                    <ReactMarkdown remarkPlugins={[remarkGfm]} components={bodyComponents}>
-                      {howItWorksTable}
-                    </ReactMarkdown>
-                  ) : null}
-                </>
-              ) : (
-                <ReactMarkdown remarkPlugins={[remarkGfm]} components={bodyComponents}>
-                  {section.content}
-                </ReactMarkdown>
-              )}
-            </section>
-          ))}
-        </article>
-      </div>
-    </main>
+      <footer className={styles.docsFooter}>
+        <p>Legal information, not legal advice.</p>
+        <nav aria-label="Documentation resources">
+          <a href="https://github.com/PaulAka5h/pokkho-ai" target="_blank" rel="noopener noreferrer">
+            Source code
+          </a>
+          <a href="https://pokkhoai-api.onrender.com/docs" target="_blank" rel="noopener noreferrer">
+            API reference
+          </a>
+          <a href="/docs/export.md" download="pokkhoai-docs.md">
+            Markdown
+          </a>
+        </nav>
+      </footer>
+    </>
   );
 }
