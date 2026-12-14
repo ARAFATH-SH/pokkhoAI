@@ -4,7 +4,16 @@ import secrets
 from typing import Annotated
 from uuid import uuid4
 
-from fastapi import APIRouter, Body, Depends, HTTPException, Request, Response, status
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Body,
+    Depends,
+    HTTPException,
+    Request,
+    Response,
+    status,
+)
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 
@@ -27,6 +36,7 @@ from app.auth.repository import (
     record_login_result,
     write_audit_event,
 )
+from app.auth.sender import ResendPasswordResetSender
 from app.auth.schemas import (
     CurrentUser,
     LoginRequest,
@@ -52,12 +62,18 @@ from app.auth.schemas import (
 )
 from app.database import user_transaction
 from app.errors import problem_responses
+from app.rate_limit import RateLimit, consume_user_quota
 
 auth_router = APIRouter(
     prefix="/api/v1/auth",
     tags=["authentication"],
 )
 identity_router = APIRouter(prefix="/api/v1", tags=["identity"])
+PASSWORD_RESET_EMAIL_LIMIT = RateLimit(
+    "password_reset_email",
+    limit=3,
+    window_seconds=3600,
+)
 
 
 @auth_router.post(
@@ -371,19 +387,47 @@ async def change_password(
     summary="Request a password reset",
     description="Returns the same response whether or not the email is registered.",
     response_model=MessageResponse,
-    responses=problem_responses(403, 422, 503),
+    responses=problem_responses(403, 422, 429, 503),
 )
 async def password_forgot(
     request: Request,
+    background_tasks: BackgroundTasks,
     session_factory: SessionFactoryDep,
     payload: Annotated[
         PasswordForgotRequest,
         Body(description="Account email"),
     ],
 ) -> MessageResponse:
+    settings = request.app.state.settings
+    if (
+        not settings.resend_api_key
+        or not settings.resend_api_key.get_secret_value().strip()
+        or not settings.email_from
+        or not settings.email_from.strip()
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="NOT_CONFIGURED: password reset email is not configured.",
+        )
+    ip_address = request_ip(request)
+    if not await consume_login_attempt(session_factory, ip_address):
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many password reset requests. Try again later.",
+        )
+
     email = str(payload.email).lower()
     login_user = await find_login_user(session_factory, email)
-    if login_user is not None:
+    if (
+        login_user is not None
+        and login_user["user_role"] == "lawyer"
+        and login_user["user_status"] == "active"
+        and await consume_user_quota(
+            session_factory,
+            login_user["user_id"],
+            PASSWORD_RESET_EMAIL_LIMIT,
+        )
+    ):
         token = new_session_token()
         expires_at = datetime.now(UTC) + timedelta(minutes=30)
         async with user_transaction(session_factory, login_user["user_id"]) as session:
@@ -415,6 +459,15 @@ async def password_forgot(
             )
         if request.app.state.settings.app_env == "development":
             request.app.state.last_password_reset_token = token
+        background_tasks.add_task(
+            ResendPasswordResetSender(
+                api_key=settings.resend_api_key,
+                email_from=settings.email_from,
+                app_origin=str(settings.app_origin),
+            ).send_reset,
+            email,
+            token,
+        )
     return MessageResponse(message="If the account exists, a reset link was sent.")
 
 

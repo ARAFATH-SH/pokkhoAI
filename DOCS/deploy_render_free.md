@@ -124,6 +124,8 @@ git push -u origin deploy/render
    | Key | Paste |
    |---|---|
    | `APP_ORIGIN` | `https://<your-vercel-project>.vercel.app` (step 6; no trailing `/`. If you do not know it yet, type your intended project name, and fix it after step 6) |
+   | `RESEND_API_KEY` | Resend API key |
+   | `EMAIL_FROM` | Sender address on a domain verified with Resend (`onboarding@resend.dev` is for testing) |
    | `DATABASE_URL` | from step 1 |
    | `MINIO_ENDPOINT` / `MINIO_REGION` / `MINIO_BUCKET` | from step 2 |
    | `MINIO_ACCESS_KEY` / `MINIO_SECRET_KEY` | B2 keyID / applicationKey |
