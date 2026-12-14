@@ -33,6 +33,9 @@ class ClientUpdateResponse(BaseModel):
     body: str
     language: Literal["en", "bn"]
     published_at: datetime | None
+    alt_title: str | None = Field(default=None, description="The same update in a second language, if approved")
+    alt_body: str | None = None
+    alt_language: Literal["en", "bn"] | None = None
 
 
 class ClientTaskResponse(BaseModel):

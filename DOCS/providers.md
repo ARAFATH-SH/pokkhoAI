@@ -154,6 +154,22 @@ Incident 2026-11-20: the key was printed in a pytest failure message during deve
 Next review due: before any non-synthetic use.
 ```
 
+## What is sent, per feature (2026-12-14)
+
+No provider was added. The data-class approvals above still apply to every feature. Details and sizes are in
+`DOCS/token_usage.md`.
+
+- **Client summary** (`client_summary_bn`, `client_summary_en`): only a compact structured input (case title, court,
+  case number, finding provision names/status/short reasons, our own verified strategy move titles, missing-information
+  items, last hearing date, a ≤300-character order summary, next confirmed date). No document text, no statute text, no
+  opponent moves.
+- **Strategy**: the compact analysis findings only (no statute text, no fact text).
+- **Analysis / hearing reassessment**: confirmed fact statements (≤400 characters each) and the retrieved sections within a
+  6,000-token budget; a delta call sends the previous findings summary and only the new or removed facts.
+- **Fact extraction**: cleaned page text (headers, footers and page numbers removed); pages already extracted in the
+  same case are not sent again.
+- Usage rows (`llm_usage`) store counts, provider, model and latency only, never prompts or answers.
+
 ## Environment settings
 
 ```

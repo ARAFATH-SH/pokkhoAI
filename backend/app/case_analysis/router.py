@@ -63,17 +63,17 @@ async def create_analysis(
     llm, embedder, reranker = model_settings(request)
     settings = request.app.state.settings
     try:
-        analysis_id = await service.run_analysis(
+        run = await service.run_analysis(
             session_factory, case_id=access.case_id, user_id=user.id, incident_date=payload.incident_date,
             language=payload.language, embedder=embedder, reranker=reranker, llm=llm,
             thresholds=service.Thresholds(settings.analysis_similarity_threshold, settings.analysis_min_rerank_score),
-            selection=payload.selection,
+            selection=payload.selection, settings=settings,
         )
     except service.AnalysisError as error:
         raise HTTPException(status_code=error.status_code, detail=error.detail) from error
     async with user_transaction(session_factory, user.id) as session:
-        out = await service.get_analysis_out(session, access.case_id, analysis_id=analysis_id)
-    return AnalysisOut(**out)
+        out = await service.get_analysis_out(session, access.case_id, analysis_id=run.id)
+    return AnalysisOut(**out, unchanged=run.unchanged)
 
 
 @router.get(

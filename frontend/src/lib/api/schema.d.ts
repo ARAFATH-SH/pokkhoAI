@@ -925,7 +925,7 @@ export interface paths {
         };
         /**
          * Download an approved summary as PDF
-         * @description Server-generated PDF (embedded Noto Sans / Noto Sans Bengali) of a summary the lawyer approved and published on an open case of this client. Drafts, withdrawn updates and other clients' updates are 404. Audit-logged.
+         * @description Server-generated PDF (embedded Noto Sans / Noto Sans Bengali, shaped Bangla) of a summary the lawyer approved and published on an open case of this client. `language` sets the labels and, when the lawyer also approved that language's text (alt_language), the body. Drafts, withdrawn updates and other clients' updates are 404. Audit-logged.
          */
         get: operations["update_pdf_api_v1_client_updates__update_id__pdf_get"];
         put?: never;
@@ -1259,7 +1259,7 @@ export interface paths {
         put?: never;
         /**
          * Extract draft facts from case documents
-         * @description Reads the current text of the case's processed pages (optionally only `document_ids`) and asks the configured extractor for structured facts: parties, dates, places, acts or omissions, documents, relief sought. Page text is sent as untrusted, delimited data. Output must match a JSON schema (validated with Pydantic); an invalid batch is retried once, then the run is marked extraction_failed and nothing is stored. Every quote is checked in code against the exact page version; failed checks are flagged and cannot be confirmed as document_says. All facts are drafts until a lawyer confirms them. Providers: the mock extractor (development and test only) or a local Ollama server; otherwise 503 NOT_CONFIGURED.
+         * @description Reads the current text of the case's processed pages (optionally only `document_ids`) and asks the configured extractor for structured facts: parties, dates, places, acts or omissions, documents, relief sought. Page text is sent as untrusted, delimited data. Output must match a JSON schema (validated with Pydantic); an invalid batch is retried once, then the run is marked extraction_failed and nothing is stored. Every quote is checked in code against the exact page version; failed checks are flagged and cannot be confirmed as document_says. All facts are drafts until a lawyer confirms them. Providers: the LLM_FALLBACK_CHAIN (there is no mock); when every provider hits its limit the job pauses (paused_quota) and resumes; with no usable provider 503 NOT_CONFIGURED.
          *
          *     One extraction per document version: every selected document is read in full (all pages, chunked internally, merged). A document already extracted for its current page versions is skipped; when nothing is left to extract the call answers 409 with detail starting `EXTRACTION_ALREADY_DONE` (or `EXTRACTION_IN_PROGRESS` while another request holds the per-document lock). Facts that duplicate existing ones (same normalized statement on the same page, or similarity >= 0.9) are skipped and counted. `replace_drafts` is the explicit re-extract: it rejects only that document's unconfirmed AI drafts.
          */
@@ -1770,6 +1770,170 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/lawyer/cases/{case_id}/client-summaries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List client summary versions
+         * @description All versions, newest first.
+         */
+        get: operations["list_summaries_api_v1_lawyer_cases__case_id__client_summaries_get"];
+        put?: never;
+        /**
+         * Create a client summary (Bangla)
+         * @description Builds a plain-language Bangla summary for the client from the latest analysis version, the strategy version built from it and the latest hearing, in one LLM call from a compact structured input (no documents, no statute text, no opponent moves or strengths). Code checks that every date, amount, case and section number matches the input and that no prediction or percentage appears; a failed check is regenerated once, then flagged for the lawyer. Stored as a new DRAFT version, never visible to the client until approved. Answers from the result cache when the input is unchanged. Requires can_run_ai. 503 AI_PROVIDERS_UNAVAILABLE when every provider fails (nothing saved); 429 AI_TOKEN_BUDGET_EXCEEDED.
+         */
+        post: operations["create_summary_api_v1_lawyer_cases__case_id__client_summaries_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lawyer/cases/{case_id}/client-summaries/latest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Latest client summary version
+         * @description 404 when none exists yet.
+         */
+        get: operations["latest_summary_api_v1_lawyer_cases__case_id__client_summaries_latest_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lawyer/cases/{case_id}/client-summaries/{summary_id}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Save the lawyer's edit as a new version
+         * @description The lawyer edits the Bangla text. Each save is a new draft version (never an overwrite); editing after sharing also makes a new draft, and the client keeps seeing the last approved one until this one is approved. The number check runs again and is shown, not enforced.
+         */
+        post: operations["edit_summary_api_v1_lawyer_cases__case_id__client_summaries__summary_id__versions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lawyer/cases/{case_id}/client-summaries/{summary_id}/english": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Show English (generate on demand)
+         * @description Generates the English text from the SAME structured input as the Bangla (never a translation of the Bangla), once per version, cached by input hash. Shown to the lawyer as a reference; shared with the client only if chosen at approval. Requires can_run_ai.
+         */
+        post: operations["english_summary_api_v1_lawyer_cases__case_id__client_summaries__summary_id__english_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lawyer/cases/{case_id}/client-summaries/{summary_id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve & share with the client
+         * @description Publishes this version (the latest) to the client: it appears in the client's Summaries with a Bangla PDF; the summary shared before it is withdrawn. share_english also shows the generated English text to clients whose language is English. Audit-logged.
+         */
+        post: operations["approve_summary_api_v1_lawyer_cases__case_id__client_summaries__summary_id__approve_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lawyer/ai-usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * My organization's AI token usage and budget
+         * @description Per feature and day for the caller's organization, plus the daily/monthly token budget and its state (warning from 80 %, refused at 100 %). Organization members only (row level security).
+         */
+        get: operations["my_usage_api_v1_lawyer_ai_usage_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/ai-usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * AI token usage across organizations (admin)
+         * @description Platform admin only: per organization, feature and day. Counts only, no content.
+         */
+        get: operations["admin_usage_api_v1_admin_ai_usage_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/organizations/{organization_id}/token-budget": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set an organization's token budget (admin)
+         * @description Platform admin only. Overrides ORG_DAILY_TOKEN_BUDGET / ORG_MONTHLY_TOKEN_BUDGET for one organization.
+         */
+        put: operations["set_budget_api_v1_admin_organizations__organization_id__token_budget_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1890,6 +2054,19 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /**
+             * Unchanged
+             * @description True when nothing changed since this (latest) version: same confirmed facts, same retrieved provisions, same selection. No model was called and no new version was made.
+             * @default false
+             */
+            unchanged: boolean;
+            /**
+             * Mode
+             * @description delta: a hearing reassessment that sent the model only the changed facts and a summary of the previous findings
+             * @default full
+             * @enum {string}
+             */
+            mode: "full" | "delta";
         };
         /** AnalysisRequest */
         AnalysisRequest: {
@@ -1979,6 +2156,46 @@ export interface components {
              * @description The photo (JPEG, PNG or WebP, at most 5 MB)
              */
             file: string;
+        };
+        /** BudgetIn */
+        BudgetIn: {
+            /**
+             * Daily Tokens
+             * @description null = use ORG_DAILY_TOKEN_BUDGET; 0 = unlimited
+             */
+            daily_tokens?: number | null;
+            /**
+             * Monthly Tokens
+             * @description null = use ORG_MONTHLY_TOKEN_BUDGET; 0 = unlimited
+             */
+            monthly_tokens?: number | null;
+        };
+        /** BudgetOut */
+        BudgetOut: {
+            /**
+             * Organization Id
+             * Format: uuid
+             */
+            organization_id: string;
+            /** Daily Used */
+            daily_used: number;
+            /**
+             * Daily Limit
+             * @description 0 = unlimited
+             */
+            daily_limit: number;
+            /** Monthly Used */
+            monthly_used: number;
+            /**
+             * Monthly Limit
+             * @description 0 = unlimited
+             */
+            monthly_limit: number;
+            /**
+             * State
+             * @description ok | warning (80 % or more used) | exceeded (AI calls refused)
+             */
+            state: string;
         };
         /** BulkConfirmResponse */
         BulkConfirmResponse: {
@@ -2656,6 +2873,101 @@ export interface components {
              * @description True when the client has a portal login.
              */
             has_account: boolean;
+        };
+        /** ClientSummaryOut */
+        ClientSummaryOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Case Id
+             * Format: uuid
+             */
+            case_id: string;
+            /** Version */
+            version: number;
+            /** Supersedes Id */
+            supersedes_id: string | null;
+            /**
+             * Status
+             * @description draft: never visible to the client (Rule 8)
+             * @enum {string}
+             */
+            status: "draft" | "shared";
+            /** Title Bn */
+            title_bn: string;
+            /** Body Bn */
+            body_bn: string;
+            /**
+             * Title En
+             * @description English text, generated only on request from the same input
+             */
+            title_en: string | null;
+            /** Body En */
+            body_en: string | null;
+            /**
+             * Origin
+             * @enum {string}
+             */
+            origin: "ai" | "lawyer_edit";
+            /** Provider */
+            provider: string | null;
+            /** Model */
+            model: string | null;
+            /** En Provider */
+            en_provider: string | null;
+            /** En Model */
+            en_model: string | null;
+            number_check: components["schemas"]["NumberCheck"];
+            /**
+             * Input
+             * @description The structured input the model saw (no documents, no statute text)
+             */
+            input: {
+                [key: string]: unknown;
+            };
+            /**
+             * Analysis Id
+             * Format: uuid
+             */
+            analysis_id: string;
+            /** Analysis Version */
+            analysis_version: number | null;
+            /** Strategy Tree Id */
+            strategy_tree_id: string | null;
+            /** Strategy Version */
+            strategy_version: number | null;
+            /** Hearing Id */
+            hearing_id: string | null;
+            /** Hearing Update Id */
+            hearing_update_id: string | null;
+            /** Share English */
+            share_english: boolean;
+            /** Approved By */
+            approved_by: string | null;
+            /** Approved At */
+            approved_at: string | null;
+            /** Client Update Id */
+            client_update_id: string | null;
+            /**
+             * Created By
+             * Format: uuid
+             */
+            created_by: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Review Status
+             * @description AI output is a draft (Rule 5)
+             * @default draft
+             * @constant
+             */
+            review_status: "draft";
         };
         /** ClientTaskCreate */
         ClientTaskCreate: {
@@ -3774,6 +4086,37 @@ export interface components {
                 [key: string]: unknown;
             } | null;
         };
+        /** NumberCheck */
+        NumberCheck: {
+            /**
+             * Ok
+             * @description Every number in the text appears in the structured input
+             */
+            ok?: boolean | null;
+            /**
+             * Unmatched Numbers
+             * @description Numbers not found in the input
+             */
+            unmatched_numbers?: string[];
+            /**
+             * Forbidden
+             * @description Prediction or percentage wording found
+             */
+            forbidden?: string[];
+            /**
+             * Regenerated
+             * @description The first answer failed the check and was regenerated once
+             * @default false
+             */
+            regenerated: boolean;
+            /**
+             * En
+             * @description The same check for the English text, when generated
+             */
+            en?: {
+                [key: string]: unknown;
+            } | null;
+        };
         /** PageCorrectionRequest */
         PageCorrectionRequest: {
             /**
@@ -4457,6 +4800,15 @@ export interface components {
              */
             created_at: string;
         };
+        /** SummaryApprove */
+        SummaryApprove: {
+            /**
+             * Share English
+             * @description Also show the generated English text to the client
+             * @default false
+             */
+            share_english: boolean;
+        };
         /** SummaryClaim */
         SummaryClaim: {
             /** Id */
@@ -4475,6 +4827,18 @@ export interface components {
             text: components["schemas"]["LocalizedText"];
             /** @description Where the claim comes from (Rule 2) */
             source: components["schemas"]["LocalizedText"];
+        };
+        /** SummaryEdit */
+        SummaryEdit: {
+            /**
+             * Base Version
+             * @description The version being edited; it must still be the latest
+             */
+            base_version: number;
+            /** Title Bn */
+            title_bn: string;
+            /** Body Bn */
+            body_bn: string;
         };
         /**
          * SummaryPdfRequest
@@ -4647,6 +5011,63 @@ export interface components {
              */
             warnings: string[];
         };
+        /** UsageReport */
+        UsageReport: {
+            budget?: components["schemas"]["BudgetOut"] | null;
+            /** Rows */
+            rows: components["schemas"]["UsageRow"][];
+        };
+        /** UsageRow */
+        UsageRow: {
+            /**
+             * Organization Id
+             * Format: uuid
+             */
+            organization_id: string;
+            /** Organization Name */
+            organization_name?: string | null;
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /**
+             * Feature
+             * @description fact_extraction, query_rewrite, case_analysis, analysis_delta, strategy, client_summary_bn, client_summary_en
+             */
+            feature: string;
+            /**
+             * Calls
+             * @description Provider calls that answered
+             */
+            calls: number;
+            /**
+             * Failed
+             * @description Provider calls that failed (rate limit, outage, invalid output)
+             */
+            failed: number;
+            /**
+             * Cache Hits
+             * @description Answers reused without calling a model
+             */
+            cache_hits: number;
+            /** Input Tokens */
+            input_tokens: number;
+            /** Output Tokens */
+            output_tokens: number;
+            /**
+             * Cached Tokens
+             * @description Input tokens the provider served from its prompt cache
+             */
+            cached_tokens: number;
+            /**
+             * Saved Tokens
+             * @description Tokens a cache hit avoided
+             */
+            saved_tokens: number;
+            /** Avg Latency Ms */
+            avg_latency_ms: number;
+        };
         /** UserResponse */
         UserResponse: {
             /**
@@ -4776,6 +5197,15 @@ export interface components {
             language: "en" | "bn";
             /** Published At */
             published_at: string | null;
+            /**
+             * Alt Title
+             * @description The same update in a second language, if approved
+             */
+            alt_title?: string | null;
+            /** Alt Body */
+            alt_body?: string | null;
+            /** Alt Language */
+            alt_language?: ("en" | "bn") | null;
         };
     };
     responses: never;
@@ -21629,6 +22059,1520 @@ export interface operations {
                 };
                 content: {
                     "application/pdf": unknown;
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
+                    };
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
+                    };
+                };
+            };
+        };
+    };
+    list_summaries_api_v1_lawyer_cases__case_id__client_summaries_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Case ID */
+                case_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientSummaryOut"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_summary_api_v1_lawyer_cases__case_id__client_summaries_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Case ID */
+                case_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientSummaryOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
+                    };
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
+                    };
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
+                    };
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
+                    };
+                };
+            };
+        };
+    };
+    latest_summary_api_v1_lawyer_cases__case_id__client_summaries_latest_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Case ID */
+                case_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientSummaryOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    edit_summary_api_v1_lawyer_cases__case_id__client_summaries__summary_id__versions_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Client summary version ID */
+                summary_id: string;
+                /** @description Case ID */
+                case_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SummaryEdit"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientSummaryOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
+                    };
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
+                    };
+                };
+            };
+        };
+    };
+    english_summary_api_v1_lawyer_cases__case_id__client_summaries__summary_id__english_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Client summary version ID */
+                summary_id: string;
+                /** @description Case ID */
+                case_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientSummaryOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
+                    };
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
+                    };
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
+                    };
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
+                    };
+                };
+            };
+        };
+    };
+    approve_summary_api_v1_lawyer_cases__case_id__client_summaries__summary_id__approve_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Client summary version ID */
+                summary_id: string;
+                /** @description Case ID */
+                case_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SummaryApprove"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientSummaryOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
+                    };
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
+                    };
+                };
+            };
+        };
+    };
+    my_usage_api_v1_lawyer_ai_usage_get: {
+        parameters: {
+            query?: {
+                /** @description How many days back (Asia/Dhaka days) */
+                days?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UsageReport"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
+                    };
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
+                    };
+                };
+            };
+        };
+    };
+    admin_usage_api_v1_admin_ai_usage_get: {
+        parameters: {
+            query?: {
+                /** @description How many days back (Asia/Dhaka days) */
+                days?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UsageReport"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
+                    };
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
+                    };
+                };
+            };
+        };
+    };
+    set_budget_api_v1_admin_organizations__organization_id__token_budget_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                organization_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BudgetIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BudgetIn"];
                 };
             };
             /** @description Unauthorized */

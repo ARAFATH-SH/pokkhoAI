@@ -469,6 +469,8 @@ export type CaseAnalysis = {
   /** The provider that answered (gemini, groq, ...); "mock" for ai_mock output. */
   provider: string;
   keywordOnly: boolean;
+  /** delta: a hearing reassessment that sent the model only the changed facts. */
+  mode: "full" | "delta";
   createdAt: string;
   findings: Finding[];
   missingInformation: string[];

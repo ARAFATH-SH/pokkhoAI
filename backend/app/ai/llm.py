@@ -31,6 +31,7 @@ from urllib.parse import urlparse
 
 import httpx
 
+from app.ai.usage import metered_call, report_usage
 from app.config import Settings
 
 logger = logging.getLogger("pokkhoai")
@@ -64,6 +65,7 @@ class OpenAICompatibleLLM:
     provider: str = "ollama"
     api_key: str | None = field(default=None, repr=False)
     json_mode: str = "json_schema"
+    max_tokens: int | None = None  # per feature (app.ai.usage.MAX_OUTPUT_TOKENS)
 
     def complete_json(self, system: str, user: str, schema_name: str, schema: dict[str, Any]) -> str:
         if self.json_mode == "json_schema":
@@ -79,11 +81,18 @@ class OpenAICompatibleLLM:
             "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
             "response_format": response_format,
         }
+        if self.max_tokens:
+            body["max_tokens"] = self.max_tokens
         headers = {"Authorization": f"Bearer {self.api_key}"} if self.api_key else {}
         with httpx.Client(timeout=self.timeout, transport=self.transport) as client:
             response = client.post(f"{self.base_url.rstrip('/')}/chat/completions", json=body, headers=headers)
             response.raise_for_status()
             payload = response.json()
+        usage = payload.get("usage") if isinstance(payload, dict) else None
+        if isinstance(usage, dict):  # cached prefix tokens: OpenAI-style prompt caching (Groq, OpenRouter)
+            details = usage.get("prompt_tokens_details") or {}
+            report_usage(usage.get("prompt_tokens"), usage.get("completion_tokens"),
+                         details.get("cached_tokens") if isinstance(details, dict) else None)
         try:
             content = payload["choices"][0]["message"]["content"]
         except (KeyError, IndexError, TypeError) as error:
@@ -132,6 +141,7 @@ class GeminiLLM:
     transport: httpx.BaseTransport | None = None
     provider: str = "gemini"
     fallback_model: str | None = None  # GEMINI_FALLBACK_MODEL: tried when `model` gives up (app.ai.structured)
+    max_tokens: int | None = None  # per feature (app.ai.usage.MAX_OUTPUT_TOKENS)
 
     def complete_json(self, system: str, user: str, schema_name: str, schema: dict[str, Any]) -> str:
         body = {
@@ -141,6 +151,7 @@ class GeminiLLM:
                 "temperature": 0,
                 "responseMimeType": "application/json",
                 "responseJsonSchema": _gemini_schema(schema),
+                **({"maxOutputTokens": self.max_tokens} if self.max_tokens else {}),
             },
         }
         with httpx.Client(timeout=self.timeout, transport=self.transport) as client:
@@ -150,6 +161,10 @@ class GeminiLLM:
             )
             response.raise_for_status()
             payload = response.json()
+        meta = payload.get("usageMetadata") if isinstance(payload, dict) else None
+        if isinstance(meta, dict):  # Gemini implicit prompt caching reports cachedContentTokenCount
+            report_usage(meta.get("promptTokenCount"), meta.get("candidatesTokenCount"),
+                         meta.get("cachedContentTokenCount"))
         try:
             return "".join(p.get("text", "") for p in payload["candidates"][0]["content"]["parts"])
         except (KeyError, IndexError, TypeError) as error:
@@ -225,6 +240,11 @@ class LLMChain:
     def model(self) -> str:
         return self.providers[0].model
 
+    @property
+    def signature(self) -> str:
+        """provider/model of every entry, in order: part of result-cache keys."""
+        return ",".join(f"{p.provider}/{p.model}" for p in self.providers)
+
     def with_timeout(self, seconds: float) -> "LLMChain":
         """The same chain with every provider's HTTP timeout set (short calls: query rewriting)."""
         bounded = [replace(p, timeout=seconds) if is_dataclass(p) and hasattr(p, "timeout") else p
@@ -236,7 +256,7 @@ class LLMChain:
         failures: list[str] = []
         for llm in self.providers:
             try:
-                return llm.complete_json(system, user, schema_name, schema)
+                return metered_call(llm, system, user, schema_name, schema)
             except (httpx.HTTPError, ValueError) as error:
                 reason = failure_reason(error)
                 failures.append(f"{llm.provider}:{reason}")

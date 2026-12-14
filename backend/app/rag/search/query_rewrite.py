@@ -23,10 +23,12 @@ import asyncio
 import hashlib
 import json
 import logging
+import re
 import threading
 import time
 from collections import OrderedDict
 from collections.abc import Callable, Sequence
+from contextlib import nullcontext
 from dataclasses import dataclass
 from functools import lru_cache
 from uuid import UUID
@@ -37,6 +39,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai.llm import AllProvidersFailed, LLMNotConfigured, StructuredLLM, resolve_chain, strict_json_schema
+from app.ai.usage import UsageScope, current_scope, flush, usage_scope, with_output_cap
 from app.config import Settings
 from app.rag.text import nfc
 
@@ -88,6 +91,22 @@ class Rewrite:
 
 def normalize(query: str) -> str:
     return nfc(query).strip()
+
+
+_LEGAL_MARKER = re.compile(
+    r"(?:\b(?:s|sec|section|u/s|art|article|order|rule|act|code|crpc|cpc|pc|ni)\b|ধারা|অনুচ্ছেদ|আদেশ|বিধি|আইন)",
+    re.IGNORECASE)
+_NUMBER = re.compile(r"[0-9০-৯]+")
+
+
+def is_exact_legal_term(query: str) -> bool:
+    """A short citation such as "s.138", "section 138 NI Act", "ধারা ১৩৮": searched as typed, no LLM call.
+
+    Keyword search already matches these exactly; a rewrite would cost tokens and could only blur them.
+    """
+    value = normalize(query)
+    return (len(value) <= 40 and len(value.split()) <= 5 and bool(_NUMBER.search(value))
+            and bool(_LEGAL_MARKER.search(value)))
 
 
 class QueryRewriter:
@@ -153,6 +172,8 @@ class QueryRewriter:
     def rewrite(self, query: str) -> Rewrite:
         """One query (the search box): memory cache, else one LLM call, never retried."""
         query = normalize(query)
+        if is_exact_legal_term(query):
+            return Rewrite([query], llm_called=False, failed=False)
         hit = self.cached(query)
         if hit is not None:
             return Rewrite(hit, llm_called=False, failed=False)
@@ -172,7 +193,7 @@ class QueryRewriter:
         """Several statements (an analysis): cached ones cost nothing, the rest go to the LLM
         together in one call per MAX_BATCH. Returns the rewrites (input order) and the LLM calls."""
         queries = [normalize(q) for q in queries]
-        found = {q: self.cached(q) for q in dict.fromkeys(queries)}
+        found = {q: ([q] if is_exact_legal_term(q) else self.cached(q)) for q in dict.fromkeys(queries)}
         missing = [q for q, hit in found.items() if hit is None]
         calls = 0
         results: dict[str, Rewrite] = {q: Rewrite(hit, False, False) for q, hit in found.items() if hit is not None}
@@ -254,14 +275,21 @@ async def resolve_rewrites(session: AsyncSession | None, rewriter: QueryRewriter
     and `case_id` are given), then ONE LLM call for everything still missing."""
     queries = [normalize(q) for q in queries]
     use_store = session is not None and case_id is not None and rewriter.llm is not None
-    missing = [q for q in dict.fromkeys(queries) if rewriter.cached(q) is None]
+    missing = [q for q in dict.fromkeys(queries) if rewriter.cached(q) is None and not is_exact_legal_term(q)]
     if use_store and missing:
         await _load(session, rewriter, missing, case_id)
-    if len(queries) == 1:
-        rewrite = await asyncio.to_thread(rewriter.rewrite, queries[0])
-        rewrites, calls = [rewrite], int(rewrite.llm_called)
-    else:
-        rewrites, calls = await asyncio.to_thread(rewriter.rewrite_many, queries)
+    own_scope = current_scope() is None and use_store
+    scope = UsageScope("query_rewrite", case_id=case_id)
+    with usage_scope(scope) if own_scope else nullcontext():
+        if len(queries) == 1:
+            rewrite = await asyncio.to_thread(rewriter.rewrite, queries[0])
+            rewrites, calls = [rewrite], int(rewrite.llm_called)
+        else:
+            rewrites, calls = await asyncio.to_thread(rewriter.rewrite_many, queries)
+    if own_scope and scope.records:  # a search box outside an analysis: record its usage here
+        scope.organization_id = await session.scalar(
+            text("SELECT organization_id FROM public.cases WHERE id = :c"), {"c": case_id})
+        await flush(session, scope)
     fresh = {q: r for q, r in zip(queries, rewrites) if r.llm_called and not r.failed and len(r.queries) > 1}
     if use_store and fresh:
         await _save(session, rewriter, fresh, case_id)
@@ -276,8 +304,9 @@ def build_query_rewriter(settings: Settings) -> QueryRewriter:
         chain = resolve_chain(settings)
     except LLMNotConfigured:
         return QueryRewriter(None)  # no provider: the query is searched as typed
-    return QueryRewriter(chain.with_timeout(settings.search_rewrite_timeout_seconds),
-                         batch_llm=chain.with_timeout(settings.analysis_rewrite_timeout_seconds),
+    return QueryRewriter(with_output_cap(chain.with_timeout(settings.search_rewrite_timeout_seconds), "query_rewrite"),
+                         batch_llm=with_output_cap(chain.with_timeout(settings.analysis_rewrite_timeout_seconds),
+                                                   "query_rewrite_batch"),
                          cooldown=settings.search_rewrite_cooldown_seconds)
 
 

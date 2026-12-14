@@ -759,6 +759,7 @@ function toAnalysis(row: Api["AnalysisOut"]): CaseAnalysis {
     status: row.status,
     aiMock: row.origin === "ai_mock",
     provider: row.provider,
+    mode: row.mode,
     // Backend KEYWORD_ONLY_WARNING: semantic search was unavailable for this run.
     keywordOnly: row.warnings.some((warning) => warning.startsWith("keyword_only_fallback")),
     createdAt: row.created_at,
@@ -974,12 +975,15 @@ export async function getCaseIntelligence(
 }
 
 /** Run a backend mutation; demo mode cannot run AI, so it reports NOT_CONFIGURED. */
-async function mutate(call: () => Promise<unknown>): Promise<ActionResult> {
+async function mutate<T>(
+  call: () => Promise<T>,
+  detailOf?: (value: T) => string | undefined,
+): Promise<ActionResult> {
   return withDemoFallback<ActionResult>(
     async () => {
       try {
-        await call();
-        return { status: "ok" };
+        const detail = detailOf?.(await call());
+        return detail ? { status: "ok", detail } : { status: "ok" };
       } catch (error) {
         if (error instanceof BackendError) {
           if (error.code === "AI_PROVIDERS_UNAVAILABLE") {
@@ -1118,7 +1122,11 @@ export async function runAnalysis(caseId: string, selection?: AnalysisSelection)
         },
       }
     : {};
-  return mutate(() => backend(caseUrl(caseId, "/analysis"), { method: "POST", json }));
+  // "unchanged": nothing changed since the latest version, so no model call and no new version.
+  return mutate(
+    () => backend<Api["AnalysisOut"]>(caseUrl(caseId, "/analysis"), { method: "POST", json }),
+    (row) => (row.unchanged ? "unchanged" : undefined),
+  );
 }
 
 export async function runStrategy(caseId: string): Promise<ActionResult> {

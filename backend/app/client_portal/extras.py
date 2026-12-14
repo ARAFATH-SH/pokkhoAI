@@ -132,9 +132,10 @@ _PDF_COPY = {
 @router.get(
     "/updates/{update_id}/pdf",
     summary="Download an approved summary as PDF",
-    description=("Server-generated PDF (embedded Noto Sans / Noto Sans Bengali) of a summary the lawyer approved "
-                 "and published on an open case of this client. Drafts, withdrawn updates and other clients' "
-                 "updates are 404. Audit-logged."),
+    description=("Server-generated PDF (embedded Noto Sans / Noto Sans Bengali, shaped Bangla) of a summary the "
+                 "lawyer approved and published on an open case of this client. `language` sets the labels and, when "
+                 "the lawyer also approved that language's text (alt_language), the body. Drafts, withdrawn updates "
+                 "and other clients' updates are 404. Audit-logged."),
     response_class=Response,
     responses={**PDF_RESPONSE, **problem_responses(401, 403, 404, 422)},
 )
@@ -144,7 +145,8 @@ async def update_pdf(request: Request, update_id: Annotated[UUID, Path(descripti
     # RLS: published updates of open cases where the caller is an active client member.
     row = (await session.execute(text(
         """
-        SELECT u.id, u.case_id, u.title, u.body, u.published_at, c.title AS case_title
+        SELECT u.id, u.case_id, u.title, u.body, u.published_at, u.alt_title, u.alt_body, u.alt_language,
+               c.title AS case_title
         FROM public.client_visible_updates u JOIN public.cases c ON c.id = u.case_id
         WHERE u.id = :u AND u.status = 'published'
         """), {"u": update_id})).mappings().one_or_none()
@@ -152,10 +154,11 @@ async def update_pdf(request: Request, update_id: Annotated[UUID, Path(descripti
         raise HTTPException(status_code=404, detail="Summary was not found.")
     copy = _PDF_COPY[language]
     published = row["published_at"].astimezone(ZoneInfo("Asia/Dhaka")).date().isoformat() if row["published_at"] else ""
+    alternate = row["alt_language"] == language and bool(row["alt_body"])  # e.g. the approved English text
     pdf = await asyncio.to_thread(render_pdf, Document(
-        eyebrow=copy["eyebrow"], title=row["title"],
+        eyebrow=copy["eyebrow"], title=row["alt_title"] if alternate else row["title"],
         meta=[(copy["case"], row["case_title"]), (copy["published"], published)],
-        sections=[], body=row["body"], footer=copy["footer"],
+        sections=[], body=row["alt_body"] if alternate else row["body"], footer=copy["footer"],
     ))
     await _audit(session, request, user, "client.summary_downloaded", "client_update", row["id"], row["case_id"])
     return Response(content=pdf, media_type="application/pdf",

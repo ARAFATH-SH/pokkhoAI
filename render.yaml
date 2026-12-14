@@ -71,6 +71,10 @@ services:
       # refuses to start if "mock" appears in any LLM_* setting.
       - key: LLM_FALLBACK_CHAIN
         value: groq,openrouter,gemini,gemini_fallback
+      - key: ORG_DAILY_TOKEN_BUDGET     # per organization, input + output tokens; 0 = unlimited
+        value: "1000000"
+      - key: ORG_MONTHLY_TOKEN_BUDGET
+        value: "20000000"
       - key: GEMINI_API_KEY
         sync: false               # analysis and search query rewriting (search still works without it)
       - key: GEMINI_MODEL

@@ -115,7 +115,7 @@ async def resume_extraction(
         await service.execute_extraction(
             session_factory, extraction_id=outcome.extraction_id, user_id=user.id, extractor=extractor,
             chunk_pages=settings.extraction_chunk_pages, chunk_delay=settings.extraction_chunk_delay_seconds,
-            quota_minutes=settings.quota_pause_minutes)
+            quota_minutes=settings.quota_pause_minutes, settings=settings)
     elif getattr(request.app.state, "job_wakeup", None) is not None:
         request.app.state.job_wakeup.set()
     return ResumeResponse(document_id=document_id, resumed=outcome.kind)

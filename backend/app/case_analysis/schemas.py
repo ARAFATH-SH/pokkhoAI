@@ -157,6 +157,12 @@ class AnalysisOut(BaseModel):
     review_status: Literal["draft"] = Field(default="draft", description="AI output is a draft (Rule 5)")
     created_by: UUID
     created_at: datetime
+    unchanged: bool = Field(default=False, description=(
+        "True when nothing changed since this (latest) version: same confirmed facts, same retrieved "
+        "provisions, same selection. No model was called and no new version was made."))
+    mode: Literal["full", "delta"] = Field(default="full", description=(
+        "delta: a hearing reassessment that sent the model only the changed facts and a summary of the "
+        "previous findings"))
 
 
 class AnalysisVersionSummary(BaseModel):

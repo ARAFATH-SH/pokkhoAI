@@ -9,6 +9,7 @@ logged or stored on the run; the run keeps an input hash only.
 
 import asyncio
 import hashlib
+import logging
 from dataclasses import dataclass, field
 from typing import Any
 from uuid import UUID, uuid4
@@ -16,17 +17,23 @@ from uuid import UUID, uuid4
 from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from sqlalchemy import text
+
+from app.ai.usage import TokenBudgetExceeded, UsageScope, check_budget, flush, usage_scope
 from app.auth.repository import write_audit_event
+from app.config import Settings
 from app.database import user_transaction
 from app.documents import repository as docs
 from app.facts import repository as repo
+from app.facts.cleaning import clean_pages, text_hash
 from app.facts.dedupe import DuplicateIndex, statement_hash
 from app.facts.extractor import PROMPT_VERSION, FactExtractor, PageInput, QuotaExhausted, batch_pages, is_quota_error
 from app.facts.schemas import ExtractionOutput, FactSourceIn
 from app.rag.quote_locator import locate_normalized
 from app.rag.text import normalize_for_match
 
-MAX_ATTEMPTS = 2  # first try plus one retry
+logger = logging.getLogger("pokkhoai")
+MAX_ATTEMPTS = 2  # first try plus one repair or retry
 MAX_PAGES_PER_DOCUMENT = 500
 MIN_QUOTE_CHARS = 20
 MIN_QUOTE_WORDS = 4
@@ -208,21 +215,31 @@ async def start_extraction(
 
 
 async def _run_chunk(extractor: FactExtractor, chunk: list[PageInput]) -> tuple[ExtractionOutput | None, int]:
-    """One LLM call with a retry; any provider failure counts as a failed attempt, never a crash."""
+    """One LLM call, then at most one repair: an invalid answer is sent back with only the validation
+    errors (`extractor.repair`, without the pages again); a provider error retries the batch once.
+    Any failure counts as a failed attempt, never a crash."""
+    raw, error = "", None
     for attempt in range(1, MAX_ATTEMPTS + 1):
         try:
-            raw = await asyncio.to_thread(extractor.extract_batch, chunk)
+            if raw and error is not None and hasattr(extractor, "repair"):
+                raw = await asyncio.to_thread(extractor.repair, raw, error)
+            else:
+                raw = await asyncio.to_thread(extractor.extract_batch, chunk)
             return ExtractionOutput.model_validate_json(raw), attempt
-        except Exception as error:  # invalid output or provider error: retry once
-            if is_quota_error(error):
-                raise QuotaExhausted from error  # not a failure: the job pauses and resumes later
+        except (ValidationError, ValueError) as failure:  # invalid output: repair once
+            error = failure
+            continue
+        except Exception as failure:  # provider error: retry once
+            if is_quota_error(failure):
+                raise QuotaExhausted from failure  # not a failure: the job pauses and resumes later
+            raw, error = "", None
             continue
     return None, MAX_ATTEMPTS
 
 
 async def execute_extraction(
     session_factory: async_sessionmaker[AsyncSession], *, extraction_id: UUID, user_id: UUID,
-    extractor: FactExtractor, chunk_pages: int, chunk_delay: float, quota_minutes: int = 30,
+    extractor: FactExtractor, chunk_pages: int, chunk_delay: float, quota_minutes: int = 30, settings=None,
 ) -> dict:
     """Run one claimed extraction chunk by chunk; every chunk commits its facts and progress.
 
@@ -245,7 +262,13 @@ async def execute_extraction(
         replaced = set(await repo.draft_ids_for_document(session, case_id, document_id, run_id)
                        ) if job["replace_drafts"] else set()
         existing = [f for f in await repo.list_facts(session, case_id, None, None, False) if f["id"] not in replaced]
-    chunks = batch_pages(pages, max_pages=chunk_pages)
+        done_before = set() if job["replace_drafts"] else await _extracted_before(session, case_id, extraction_id)
+    settings = settings or Settings()
+    fresh = [p for p in clean_pages(pages) if text_hash(p.prompt_text) not in done_before]
+    if len(fresh) < len(pages):
+        logger.info("facts.pages_skipped", extra={"event": "facts.pages_skipped", "pages": len(pages),
+                                                  "sent": len(fresh)})
+    chunks = batch_pages(fresh, max_pages=chunk_pages)
 
     index = DuplicateIndex()
     for fact in existing:
@@ -259,10 +282,15 @@ async def execute_extraction(
             stop = await repo.is_cancelling(session, extraction_id)
         if stop:
             return await _settle_cancelled(session_factory, user_id, job, number)
+        scope = UsageScope("fact_extraction", organization_id, case_id, user_id)
         try:
-            output, attempts = await _run_chunk(extractor, chunks[number])
-        except QuotaExhausted:
             async with user_transaction(session_factory, user_id) as session:
+                await check_budget(session, organization_id, settings)
+            with usage_scope(scope):
+                output, attempts = await _run_chunk(extractor, chunks[number])
+        except (QuotaExhausted, TokenBudgetExceeded):
+            async with user_transaction(session_factory, user_id) as session:
+                await flush(session, scope)
                 await repo.pause_extraction(session, extraction_id, quota_minutes)
                 await write_audit_event(
                     session, action="facts.extraction_paused", actor_user_id=user_id, actor_role="lawyer",
@@ -301,6 +329,9 @@ async def execute_extraction(
                 })
                 for source in item["sources"]:
                     await _insert_page_source(session, fact_id, case_id, organization_id, source, by_page)
+            await flush(session, scope)
+            if output is not None:
+                await _remember_pages(session, case_id, organization_id, extraction_id, chunks[number])
             await repo.add_run_attempts(session, run_id, attempts)
             await repo.record_chunk(session, extraction_id, chunks_done=number + 1, chunks_total=len(chunks),
                                     failed_chunks=failed, created=len(planned), skipped=skipped,
@@ -310,6 +341,24 @@ async def execute_extraction(
 
     return await _finish_extraction(session_factory, user_id, extraction_id, len(chunks), failed, origin_used,
                                     extractor)
+
+
+async def _extracted_before(session: AsyncSession, case_id: UUID, extraction_id: UUID) -> set[str]:
+    """Hashes of page texts extracted in this case by earlier extractions (stable across resumes)."""
+    rows = await session.execute(text(
+        "SELECT h.text_hash FROM public.extracted_page_hashes h WHERE h.case_id = :c AND h.extraction_id <> :e "
+        "AND h.created_at < (SELECT created_at FROM public.fact_extractions WHERE id = :e)"),
+        {"c": case_id, "e": extraction_id})
+    return {r[0] for r in rows}
+
+
+async def _remember_pages(session: AsyncSession, case_id: UUID, organization_id: UUID, extraction_id: UUID,
+                          pages: list[PageInput]) -> None:
+    await session.execute(text(
+        "INSERT INTO public.extracted_page_hashes (case_id, organization_id, text_hash, extraction_id) "
+        "VALUES (:c, :o, :h, :e) ON CONFLICT DO NOTHING"),
+        [{"c": case_id, "o": organization_id, "h": text_hash(p.prompt_text or p.text), "e": extraction_id}
+         for p in pages])
 
 
 async def _settle_cancelled(session_factory, user_id, job: dict, at_chunk) -> dict:
@@ -360,6 +409,7 @@ async def run_extraction(
     session_factory: async_sessionmaker[AsyncSession], *, case_id: UUID, organization_id: UUID, user_id: UUID,
     document_ids: list[UUID] | None, extractor: FactExtractor, replace_drafts: bool = False,
     inline: bool = True, chunk_pages: int = 10, chunk_delay: float = 0.0, wake=None, quota_minutes: int = 30,
+    settings=None,
 ) -> ExtractionResult:
     """Claim the extraction of every selected document; run it now (inline) or leave it to the worker.
 
@@ -377,7 +427,8 @@ async def run_extraction(
         return ExtractionResult(started.run_ids[0], "running", 0, started.pages, [], 0, 0, len(started.run_ids),
                                 started.already_done, 0, started.run_ids)
     finished = [await execute_extraction(session_factory, extraction_id=e, user_id=user_id, extractor=extractor,
-                                         chunk_pages=chunk_pages, chunk_delay=chunk_delay, quota_minutes=quota_minutes)
+                                         chunk_pages=chunk_pages, chunk_delay=chunk_delay, quota_minutes=quota_minutes,
+                                         settings=settings)
                 for e in started.extraction_ids]
     async with user_transaction(session_factory, user_id) as session:
         facts = await repo.facts_for_runs(session, started.run_ids)

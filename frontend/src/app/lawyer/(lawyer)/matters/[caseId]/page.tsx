@@ -9,6 +9,7 @@ import {
 } from "@/components/CaseProgress";
 import { Icon } from "@/components/Icon";
 import { ArchiveCaseDialog } from "@/components/lawyer/ArchiveCaseDialog";
+import { BudgetBanner } from "@/components/lawyer/BudgetBanner";
 import { ClientAccessPanel } from "@/components/lawyer/ClientAccessPanel";
 import { EditCasePanel } from "@/components/lawyer/EditCasePanel";
 import {
@@ -16,7 +17,9 @@ import {
   type WorkspaceNotice,
   type WorkspaceTab,
 } from "@/components/lawyer/MatterWorkspace";
+import { getAiUsage } from "@/lib/api/aiUsage";
 import { usedDemoData } from "@/lib/api/backendClient";
+import { listClientSummaries } from "@/lib/api/clientSummaries";
 import {
   getCase,
   getCaseIntelligence,
@@ -101,17 +104,19 @@ export default async function LawyerMatterPage({
   if (!matter) notFound();
 
   const stages = stagesFor(matter, copy.caseDetail);
-  const [hearings, intelligence, linkableClients] = await Promise.all([
+  const [hearings, intelligence, linkableClients, clientSummaries, usage] = await Promise.all([
     listHearings(caseId),
     getCaseIntelligence(caseId, { analysisVersion: versionParam(av), strategyVersion: versionParam(sv) }),
     listLinkableClients(),
+    listClientSummaries(caseId),
+    getAiUsage(1),
   ]);
   const linkResults: LinkClientResult[] = ["ok", "no_login", "error", "NOT_CONFIGURED"];
   const clientLinkResult = linkResults.find((value) => value === clientLink) ?? null;
   const documents = await listDocuments(caseId, hearings);
   const demo = usedDemoData();
   const initialTab: WorkspaceTab =
-    tab === "documents" || tab === "facts" || tab === "analysis"
+    tab === "documents" || tab === "facts" || tab === "analysis" || tab === "summary"
       ? tab
       : "hearings";
   const notice: WorkspaceNotice =
@@ -197,6 +202,7 @@ export default async function LawyerMatterPage({
       </div>
 
       {demo ? <p className="mock-note">{copy.common.mockData}</p> : null}
+      <BudgetBanner budget={usage?.budget} copy={copy.aiUsage} linkLabel={copy.settings.usageLink} />
       {matter.archived ? (
         <p className="mock-note" role="status">
           {copy.caseDetail.archive.banner}
@@ -272,6 +278,8 @@ export default async function LawyerMatterPage({
           initialTab={initialTab}
           notice={notice}
           hearingId={hearing}
+          clientSummaries={clientSummaries}
+          summaryCopy={copy.clientSummary}
         />
       </div>
     </>

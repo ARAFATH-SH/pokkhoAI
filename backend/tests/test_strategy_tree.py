@@ -58,12 +58,10 @@ def test_tree_shape_verification_and_versions(api_client):
     assert any(n["verified"] for n in root["children"])
     assert "%" not in json.dumps(tree)
 
-    second = build(api_client, case_id)
-    assert (second["version"], second["supersedes_id"]) == (tree["version"] + 1, tree["id"])
+    same = build(api_client, case_id)  # built from the same analysis: the existing tree, no model call
+    assert same["id"] == tree["id"] and same["version"] == tree["version"]
     versions = api_client.get(f"/api/v1/lawyer/cases/{case_id}/strategy/versions").json()
-    assert [v["version"] for v in versions] == [2, 1]
-    diff = api_client.get(f"/api/v1/lawyer/cases/{case_id}/strategy/compare", params={"base": 1, "target": 2}).json()
-    assert diff["added"] == [] and diff["removed"] == [] and diff["closed_options"] == []  # same inputs, same tree
+    assert [v["version"] for v in versions] == [1]
     assert api_client.get(f"/api/v1/lawyer/cases/{case_id}/strategy/versions/1").json()["id"] == tree["id"]
 
 

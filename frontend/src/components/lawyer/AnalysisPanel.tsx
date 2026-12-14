@@ -165,6 +165,11 @@ export function AnalysisPanel({
                 copy={copy}
               />
             ) : null}
+            {analysis.mode === "delta" ? (
+              <p className="summary-hint" role="note">
+                {copy.deltaNote}
+              </p>
+            ) : null}
             <DraftNotice copy={copy} aiMock={analysis.aiMock} provider={analysis.provider} />
             {analysis.keywordOnly ? (
               <p role="status" className="mt-3 text-[10px] font-semibold text-[#806b43]">
@@ -263,7 +268,10 @@ export function AnalysisPanel({
             note={copy.strategyNote}
             stillWorkingNote={copy.stillWorkingNote}
             errorLabel={copy.strategyError}
-            errorMessages={{ AI_PROVIDERS_UNAVAILABLE: copy.providersBusy }}
+            errorMessages={{
+              AI_PROVIDERS_UNAVAILABLE: copy.providersBusy,
+              AI_TOKEN_BUDGET_EXCEEDED: copy.budgetExceeded,
+            }}
             retryLabel={copy.retryLabel}
             endpoint="/api/strategy/run"
             body={{ caseId }}

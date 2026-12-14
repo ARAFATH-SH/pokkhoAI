@@ -682,3 +682,40 @@ Migration `0039_analysis_provenance` (after `0038_reconcile_documents_schema`; s
 - Not done: the brief mentions an "OCR vision fallback" on the same chain. OCR in this repo is Tesseract only; there is no vision fallback to rewire, so none was added.
 - Tests: `backend/tests/test_provenance.py`, `backend/tests/test_no_mock_ai.py`, `frontend/tests/longActionLayout.test.mjs`, `frontend/tests/provenance.test.mjs`.
 
+## Client summary (Bangla first) and token optimization (2026-12-14, branch `feat/summary-and-tokens`)
+
+Migrations `0040_llm_usage_and_cache` (usage log, result cache, organization budgets, extracted page hashes) and
+`0041_client_summaries` (versioned summaries; client updates gain `summary_id`, `alt_title`, `alt_body`,
+`alt_language`). There is a single Alembic head, enforced by `test_exactly_one_alembic_head`.
+
+- **Client summary.** "Create client summary" on the matter page (lead/team lawyer with `can_run_ai`). It is built from
+  the latest analysis, the strategy built from it, and the latest hearing, and stores those ids. One Bangla call from a
+  compact structured input, with a Bangla prompt, a fixed glossary and Bangla digits. A code check requires every
+  number, date, case number and section to match the input. If one doesn't, the summary is regenerated once, then
+  flagged for the lawyer. There are no predictions, percentages or opponent moves, and the disclaimer is fixed.
+  English is generated only on "Show English", from the same input, and stored. Status runs DRAFT → lawyer edit
+  (each edit is a new version) → "Approve & share" (a published client update, with the English text when chosen).
+  Sharing again withdraws the earlier summary update. Every step is audit-logged. The client sees the latest approved
+  version in Summaries, with the Bangla PDF (Noto Sans Bengali embedded), or the English text and PDF when it was
+  approved and the client's language is English.
+- **Token controls.** Every provider attempt is metered (`llm_usage`, counts only). Lawyers see the page
+  `/lawyer/settings/usage`; admins have the `/api/v1/admin/ai-usage` endpoint. Per-organization daily/monthly budgets
+  warn at 80% and refuse at 100% (429 `AI_TOKEN_BUDGET_EXCEEDED`, bn+en). The result cache is keyed by feature,
+  prompt version, chain and input. Each feature has an output cap; repairs send only the answer and the errors.
+- **Per feature.** Extraction cleans pages, batches by tokens and skips pages already extracted. Query rewrite skips
+  exact legal terms. Analysis uses compact facts, bn/en de-duplication and a 6K provision budget, and skips the model
+  with "no changes since the last analysis". Hearing reassessment uses a diff call when no new section was retrieved.
+  Strategy uses the findings JSON only and reuses the tree for the same analysis.
+- **Measured** (fake model, same synthetic flows; see `DOCS/token_usage.md`): input tokens on the flows that existed
+  before fell 53% (36,108 → 17,117). Recall@10, quote and citation verification and schema validity did not drop.
+  Not measured against real providers yet.
+- Security review fixes: only the lead or team lawyer may draft, edit or share a summary (assistants get 403). A Bangla
+  edit drops the earlier English text, which must be generated again before sharing. Approvals and saves are serialised
+  per case with an advisory lock. Cached answers and page hashes are readable only by lawyers on that case. Admin
+  functions require an active admin.
+- Not done: OCR vision fallback (there is none; OCR is Tesseract only).
+- Known failures that predate this branch: `test_security::test_auth_abuse_invitation_expired_denied` (hardcoded
+  app_owner password) and `rag/test_search::test_recall_at_10_on_20_act_queries`. The recall test gives 0.967 alone
+  but 0.933 in the full suite, so it depends on test order; this is the same on `deploy/render`.
+- Tests: `backend/tests/test_client_summary.py`, `backend/tests/test_token_usage.py`, the opt-in
+  `backend/tests/perf/test_measure_token_flows.py`, and `frontend/tests/{clientSummaryView,aiBudget,clientUpdateLanguage}.test.mjs`.

@@ -71,7 +71,10 @@ def test_analysis_findings_are_verified_versioned_and_tied_to_the_fact_set(api_c
                 assert element["matched_fact_id"] in analysis["fact_ids"]
     assert "%" not in json.dumps(analysis) and "probabilit" not in json.dumps(analysis).lower()
 
-    second = analyse(api_client, case_id, incident_date="2024-01-15")
+    same = analyse(api_client, case_id, incident_date="2024-01-15")  # nothing changed: no model call, no new version
+    assert same["unchanged"] is True and same["id"] == analysis["id"] and same["version"] == analysis["version"]
+    second = analyse(api_client, case_id, incident_date="2024-01-16")  # a changed input: a new version
+    assert second["unchanged"] is False
     assert (second["version"], second["supersedes_id"]) == (analysis["version"] + 1, analysis["id"])
     versions = api_client.get(f"/api/v1/lawyer/cases/{case_id}/analysis/versions").json()
     assert [v["version"] for v in versions] == [2, 1]

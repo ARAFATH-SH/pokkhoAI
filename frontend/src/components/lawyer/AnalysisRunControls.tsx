@@ -6,6 +6,11 @@ import { LongActionButton } from "@/components/ui/LongActionButton";
 
 export type SourceOption = { id: string; label: string };
 
+/** The run route answers {status: "ok", detail: "unchanged"} when no new version was made. */
+function isUnchanged(data: unknown): boolean {
+  return Boolean(data && typeof data === "object" && (data as { detail?: unknown }).detail === "unchanged");
+}
+
 /** Run analysis, optionally on the facts of selected documents/hearings only (default: all). */
 export function AnalysisRunControls({
   caseId,
@@ -22,6 +27,7 @@ export function AnalysisRunControls({
 }) {
   const [documentIds, setDocumentIds] = useState<string[]>([]);
   const [hearingIds, setHearingIds] = useState<string[]>([]);
+  const [unchanged, setUnchanged] = useState(false);
   const toggle = (list: string[], id: string) =>
     list.includes(id) ? list.filter((item) => item !== id) : [...list, id];
   const filterable = documents.length > 0 || hearings.length > 0;
@@ -71,15 +77,24 @@ export function AnalysisRunControls({
           note={copy.note}
           stillWorkingNote={copy.stillWorkingNote}
           errorLabel={copy.errorLabel}
-          errorMessages={{ AI_PROVIDERS_UNAVAILABLE: copy.providersBusy }}
+          errorMessages={{
+            AI_PROVIDERS_UNAVAILABLE: copy.providersBusy,
+            AI_TOKEN_BUDGET_EXCEEDED: copy.budgetExceeded,
+          }}
           retryLabel={copy.retryLabel}
           endpoint="/api/analysis/run"
           body={{ caseId, selection: { documentIds, hearingIds } }}
           className="fit"
           layout="row"
           disabled={disabled}
+          onDone={(data) => setUnchanged(isUnchanged(data))}
         />
       </div>
+      {unchanged ? (
+        <p className="success-note mt-3" role="status">
+          {copy.analysisUnchanged}
+        </p>
+      ) : null}
     </>
   );
 }

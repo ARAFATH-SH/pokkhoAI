@@ -10,6 +10,7 @@ import {
   retryDocumentPagesAction,
 } from "@/app/lawyer/actions";
 import { AnalysisPanel } from "@/components/lawyer/AnalysisPanel";
+import { ClientSummaryPanel } from "@/components/lawyer/ClientSummaryPanel";
 import { FactsPanel } from "@/components/lawyer/FactsPanel";
 import { HearingsTimeline } from "@/components/lawyer/HearingsTimeline";
 import {
@@ -23,6 +24,7 @@ import type {
   CaseIntelligence,
   Hearing,
 } from "@/lib/api/lawyerTypes";
+import type { ClientSummaryVersion } from "@/lib/api/clientSummaries";
 import { MAX_DOCUMENT_BYTES, isAllowedDocument } from "@/lib/documents";
 import { putFile } from "@/lib/directUpload";
 import { runUpload } from "@/lib/uploadFlow";
@@ -35,13 +37,13 @@ import {
   type Language,
 } from "@/lib/i18n";
 
-export type WorkspaceTab = "hearings" | "documents" | "facts" | "analysis";
+export type WorkspaceTab = "hearings" | "documents" | "facts" | "analysis" | "summary";
 export type WorkspaceNotice = {
   status: "ok" | "error" | "NOT_CONFIGURED" | "quote_not_found";
   detail: string;
 } | null;
 
-const TABS: WorkspaceTab[] = ["hearings", "documents", "facts", "analysis"];
+const TABS: WorkspaceTab[] = ["hearings", "documents", "facts", "analysis", "summary"];
 
 export function MatterWorkspace({
   caseId,
@@ -56,6 +58,8 @@ export function MatterWorkspace({
   initialTab,
   notice,
   hearingId,
+  clientSummaries,
+  summaryCopy,
 }: {
   caseId: string;
   hearings: Hearing[];
@@ -69,6 +73,8 @@ export function MatterWorkspace({
   initialTab: WorkspaceTab;
   notice: WorkspaceNotice;
   hearingId?: string;
+  clientSummaries: ClientSummaryVersion[];
+  summaryCopy: Dictionary["clientSummary"];
 }) {
   const router = useRouter();
   const [tab, setTab] = useState<WorkspaceTab>(initialTab);
@@ -260,7 +266,7 @@ export function MatterWorkspace({
               router.replace(`${url.pathname}?${url.searchParams.toString()}`, { scroll: false });
             }}
           >
-            {item === "hearings" || item === "documents"
+            {item === "hearings" || item === "documents" || item === "summary"
               ? copy.tabs[item]
               : copy.ai.tabs[item]}
           </button>
@@ -273,7 +279,9 @@ export function MatterWorkspace({
           role={notice.status === "ok" ? "status" : "alert"}
         >
           {notice.status === "ok"
-            ? [copy.ai.done, notice.detail].filter(Boolean).join(" ")
+            ? notice.detail === "unchanged"
+              ? copy.ai.analysisUnchanged
+              : [copy.ai.done, notice.detail].filter(Boolean).join(" ")
             : notice.status === "quote_not_found"
               ? copy.ai.quoteNotFound
               : notice.status === "NOT_CONFIGURED"
@@ -284,7 +292,17 @@ export function MatterWorkspace({
         </p>
       ) : null}
 
-      {tab === "facts" ? (
+      {tab === "summary" ? (
+        <ClientSummaryPanel
+          caseId={caseId}
+          versions={clientSummaries}
+          language={language}
+          copy={summaryCopy}
+          aiCopy={copy.ai}
+          locked={locked}
+          demo={demo}
+        />
+      ) : tab === "facts" ? (
         <FactsPanel
           caseId={caseId}
           groups={intelligence.factGroups}

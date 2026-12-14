@@ -99,6 +99,14 @@ export async function LawyerSettingsContent({
           )}
         </section>
 
+        {variant === "settings" ? (
+          <section className="panel settings-signout">
+            <div className="panel-head">
+              <div><h2>{settings.usageTitle}</h2><p>{settings.usageBody}</p></div>
+              <Link className="outline-button" href="/lawyer/settings/usage">{settings.usageLink}</Link>
+            </div>
+          </section>
+        ) : null}
         <section className="panel settings-signout">
           <div className="panel-head">
             <div><h2>{settings.signOutTitle}</h2><p>{settings.signOutBody}</p></div>
