@@ -10,6 +10,7 @@ import {
   withDemoFallback,
   type Api,
 } from "@/lib/api/backendClient";
+import { casesForClientProfile } from "@/lib/api/clientCaseLookup";
 import * as demo from "@/lib/api/lawyerDemo";
 import type {
   FactCounts,
@@ -1400,9 +1401,26 @@ export async function getClientDetail(clientId: string): Promise<ClientDetail | 
     async () => {
       const row = await backendOrNull<Api["ClientResponse"]>(`/api/v1/clients/${encodeURIComponent(clientId)}`);
       if (!row) return null;
-      const cases = await backend<Api["CaseListResponse"][]>(
-        `/api/v1/clients/${encodeURIComponent(clientId)}/cases`,
-      );
+      let cases: Api["CaseListResponse"][];
+      try {
+        cases = await backend<Api["CaseListResponse"][]>(
+          `/api/v1/clients/${encodeURIComponent(clientId)}/cases`,
+        );
+      } catch (error) {
+        if (!(error instanceof BackendError) || error.status !== 405) throw error;
+        const accessibleCases = await backend<Api["CaseListResponse"][]>("/api/v1/cases");
+        const candidates = accessibleCases.filter((matter) =>
+          matter.client_names.includes(row.display_name),
+        );
+        const memberships = await Promise.all(
+          candidates.map((matter) =>
+            backend<Api["CaseMemberResponse"][]>(
+              `/api/v1/cases/${encodeURIComponent(matter.id)}/members`,
+            ),
+          ),
+        );
+        cases = casesForClientProfile(candidates, memberships.flat(), clientId);
+      }
       return { ...toClient(row), cases: cases.map((matter) => toMatter(matter)) };
     },
     () => demo.getClientDetail(clientId),
