@@ -1,6 +1,6 @@
 from typing import Literal
 
-from pydantic import AnyHttpUrl, Field, SecretStr, field_validator, model_validator
+from pydantic import AnyHttpUrl, BaseModel, ConfigDict, Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -17,6 +17,32 @@ MOCK_REFUSED = ("The mock AI provider is not available: remove 'mock' from LLM_P
                 "LLM_APPROVED_PROVIDERS and LLM_FALLBACK_CHAIN (use LLM_FALLBACK_CHAIN="
                 "groq,openrouter,gemini,gemini_fallback).")
 CHAIN_NAMES = frozenset({"gemini", "gemini_fallback", "groq", "openrouter", "ollama"})
+
+
+class PriorityWeights(BaseModel):
+    """Points per priority factor (deterministic, no LLM). Env PRIORITY_WEIGHTS as JSON overrides any of them."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    hearing_within_1_day: int = Field(default=100, ge=0)
+    hearing_within_3_days: int = Field(default=70, ge=0)
+    hearing_within_7_days: int = Field(default=45, ge=0)
+    hearing_within_14_days: int = Field(default=25, ge=0)
+    deadline_overdue: int = Field(default=90, ge=0)
+    deadline_within_3_days: int = Field(default=60, ge=0)
+    deadline_within_7_days: int = Field(default=30, ge=0)
+    facts_to_confirm: int = Field(default=15, ge=0)
+    documents_processing: int = Field(default=10, ge=0)
+    documents_failed: int = Field(default=20, ge=0)
+    analysis_missing: int = Field(default=20, ge=0)
+    analysis_outdated: int = Field(default=15, ge=0)
+    strategy_missing: int = Field(default=15, ge=0)
+    strategy_outdated: int = Field(default=10, ge=0)
+    open_tasks: int = Field(default=10, ge=0)
+    client_not_updated: int = Field(default=20, ge=0)
+    inactive: int = Field(default=25, ge=0)
+    inactive_after_days: int = Field(default=30, ge=1, le=365)
+    urgent_threshold: int = Field(default=60, ge=0, description="Score at or above which a case is 'urgent'")
 
 
 class Settings(BaseSettings):
@@ -156,6 +182,14 @@ class Settings(BaseSettings):
     # cosine scales differ between models; see DEFAULT_MIN_SIMILARITY.
     analysis_min_similarity: float | None = Field(default=None, ge=0, le=1)
     analysis_min_rerank_score: float = Field(default=0.1, ge=0, le=1)
+
+    # Lawyer "Today / Priorities" workspace (app.priorities). In-app daily digest at this Dhaka hour;
+    # SMS/email digests go through a provider later and stay off until one is approved.
+    priority_weights: PriorityWeights = Field(default_factory=PriorityWeights)
+    digest_enabled: bool = True
+    digest_hour_dhaka: int = Field(default=8, ge=0, le=23)
+    digest_sms_enabled: Literal[False] = False
+    digest_email_enabled: Literal[False] = False
 
     @field_validator("llm_provider", mode="before")
     @classmethod

@@ -798,3 +798,52 @@ Migration `0042_lawyer_profile_v2` (after `0041_client_summaries`; single Alembi
 - Tests: `backend/tests/test_lawyer_profile_v2.py`, plus updates to `test_lawyer_profile.py` for the v2 bio fields and
   defaults.
 
+
+## Today / Priorities workspace (2026-12-14, branch `feat/priority-dashboard`)
+
+Migration `0044_priority_dashboard` (after `0043_client_summary_sections`; single Alembic head).
+
+- **Page** `/lawyer/today` (nav "Today" / "আজকের কাজ"), Bangla and English, existing design classes. Covers every
+  active case (not closed, not archived) the lawyer is an active member of; row level security also applies.
+- **One aggregated query** (`app/priorities/repository.py`): one row per case, every signal a LATERAL subquery on an
+  indexed `(case_id, ...)` column. New indexes: confirmed hearings by date, `(case_id, scheduled_at)`, open deadlines
+  and tasks by case and date, published client updates, reassessments by case. Filters (court, case type, client,
+  urgent only, search by case number / court case number / title) are applied to that one result.
+- **Hearings:** today / tomorrow / this week and a calendar month view, lawyer-confirmed dates only, with court and
+  room; each links to the matter page.
+- **Priority score** (`app/priorities/scoring.py`): deterministic points, no LLM; weights in
+  `Settings.priority_weights` (env `PRIORITY_WEIGHTS` as JSON). Factors: next hearing ≤1/≤3/≤7/≤14 days; overdue or
+  ≤3/≤7-day deadlines (confirmed deadlines and dated open tasks); facts to confirm; documents processing or failed;
+  analysis or strategy missing / outdated; open tasks; client not updated since the last hearing update; no activity
+  for more than 30 days with no hearing date. Each row shows the reasons as chips and a next-action button that opens
+  the matter tab where it is done. "Outdated" on the dashboard is the SQL approximation of the provenance check
+  (fact added/removed, document uploaded or hearing update entered after the latest analysis); the matter page still
+  runs the full check.
+- **"Approved client summary not sent"** is implemented as *client not updated since the last hearing*: a hearing
+  update exists and no client update was published after it. Approving a summary already publishes it in this
+  codebase, so an approved-but-unsent state does not exist.
+- **Deadlines** (`case_deadlines`): lawyer-entered court-order deadlines are confirmed at once. A date found in the
+  order text by code (`suggest_date`, never the LLM, never a limitation period) becomes a `draft` deadline; drafts are
+  listed separately and are not counted in scoring or the digest until the lawyer confirms them. Days remaining;
+  overdue in red.
+- **Tasks** (`lawyer_tasks`): copied from each hearing reassessment's task list (an identical open task is not
+  duplicated; open reassessment tasks the newer reassessment no longer lists become `superseded`) plus manual tasks.
+  Done / undo; every change audit-logged. The migration backfills open tasks from each case's latest reassessment.
+- **Notifications:** daily in-app digest at 08:00 Asia/Dhaka (`DIGEST_HOUR_DHAKA`) from the in-process worker:
+  today's and tomorrow's hearings, deadlines within 3 days, overdue tasks and deadlines. One per lawyer per day
+  (unique `dedupe_key`), built inside the lawyer's own RLS context; no digest when nothing is due. Bell icon with
+  unread count in the lawyer top bar; mark all read. SMS and email are off (`digest_sms_enabled` /
+  `digest_email_enabled` are fixed to false) until a provider is approved.
+- **Security review follow-ups (fixed):** creating or confirming/dismissing deadlines needs `can_edit_case`
+  (lead lawyers have it; tasks stay open to the case team); deadline and task changes are refused on closed or
+  archived cases; a confirm keeps the previous title, date and status in the audit log; `app.digest_recipients`
+  answers only worker sessions (no user context), never a request; app_user may update only `read_at` on
+  notifications; the digest stores counts and case ids only (no titles or case numbers).
+- **API:** `GET /api/v1/lawyer/priorities`, `POST /api/v1/lawyer/cases/{id}/tasks`, `PATCH /api/v1/lawyer/tasks/{id}`,
+  `POST /api/v1/lawyer/cases/{id}/deadlines`, `POST /api/v1/lawyer/deadlines/{id}/actions`,
+  `GET /api/v1/lawyer/notifications`, `POST /api/v1/lawyer/notifications/read`.
+- Tests: `backend/tests/test_priority_scoring.py` (score tiers, reasons, tie-breaks, configured weights, filters,
+  deadlines/overdue/drafts, digest content, Dhaka day and digest hour) and `backend/tests/test_priorities_api.py`
+  (ordering and reasons via the API, only own cases visible, another lawyer's cases/tasks hidden or 404, deadlines
+  and overdue, task done/undo audit log, reassessment → tasks + draft deadline, digest once per day with only own
+  cases).

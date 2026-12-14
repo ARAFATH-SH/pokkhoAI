@@ -43353,6 +43353,2359 @@
      }
     }
    }
+  },
+  "/api/v1/lawyer/priorities": {
+   "get": {
+    "tags": [
+     "priorities"
+    ],
+    "summary": "Today / Priorities dashboard",
+    "description": "Everything across the lawyer's active cases (only cases they are an active member of; row level security applies) in one aggregated query: upcoming lawyer-confirmed hearings (today, tomorrow, this week and the chosen calendar month), one priority row per case sorted by a deterministic, explainable score (each point comes from a named reason; weights in configuration; no LLM), confirmed deadlines and dated tasks with days remaining, draft deadlines found in order text (not counted until confirmed), and the cross-case task list. Dates are Asia/Dhaka days.",
+    "operationId": "get_priorities_api_v1_lawyer_priorities_get",
+    "parameters": [
+     {
+      "name": "court",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string",
+         "maxLength": 200
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Only cases in this court",
+       "title": "Court"
+      },
+      "description": "Only cases in this court"
+     },
+     {
+      "name": "case_type",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string",
+         "maxLength": 100
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Only this case type",
+       "title": "Case Type"
+      },
+      "description": "Only this case type"
+     },
+     {
+      "name": "client_id",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string",
+         "format": "uuid"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Only cases of this client profile",
+       "title": "Client Id"
+      },
+      "description": "Only cases of this client profile"
+     },
+     {
+      "name": "urgent",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "boolean",
+       "description": "Only cases at or above the urgent score",
+       "default": false,
+       "title": "Urgent"
+      },
+      "description": "Only cases at or above the urgent score"
+     },
+     {
+      "name": "q",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string",
+         "maxLength": 200
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Search case number, court case number or title",
+       "title": "Q"
+      },
+      "description": "Search case number, court case number or title"
+     },
+     {
+      "name": "month",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string",
+         "pattern": "^\\d{4}-\\d{2}$"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Calendar month YYYY-MM",
+       "title": "Month"
+      },
+      "description": "Calendar month YYYY-MM"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PriorityDashboard"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Unauthorized",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "properties": {
+          "type": {
+           "default": "about:blank",
+           "title": "Type",
+           "type": "string"
+          },
+          "title": {
+           "title": "Title",
+           "type": "string"
+          },
+          "status": {
+           "title": "Status",
+           "type": "integer"
+          },
+          "detail": {
+           "title": "Detail",
+           "type": "string"
+          },
+          "instance": {
+           "title": "Instance",
+           "type": "string"
+          },
+          "request_id": {
+           "title": "Request Id",
+           "type": "string"
+          },
+          "code": {
+           "anyOf": [
+            {
+             "type": "string"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Code"
+          },
+          "params": {
+           "anyOf": [
+            {
+             "additionalProperties": {
+              "type": "string"
+             },
+             "type": "object"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Params"
+          }
+         },
+         "required": [
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "request_id"
+         ],
+         "title": "Problem",
+         "type": "object"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Forbidden",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "properties": {
+          "type": {
+           "default": "about:blank",
+           "title": "Type",
+           "type": "string"
+          },
+          "title": {
+           "title": "Title",
+           "type": "string"
+          },
+          "status": {
+           "title": "Status",
+           "type": "integer"
+          },
+          "detail": {
+           "title": "Detail",
+           "type": "string"
+          },
+          "instance": {
+           "title": "Instance",
+           "type": "string"
+          },
+          "request_id": {
+           "title": "Request Id",
+           "type": "string"
+          },
+          "code": {
+           "anyOf": [
+            {
+             "type": "string"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Code"
+          },
+          "params": {
+           "anyOf": [
+            {
+             "additionalProperties": {
+              "type": "string"
+             },
+             "type": "object"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Params"
+          }
+         },
+         "required": [
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "request_id"
+         ],
+         "title": "Problem",
+         "type": "object"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Unprocessable Entity",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "properties": {
+          "type": {
+           "default": "about:blank",
+           "title": "Type",
+           "type": "string"
+          },
+          "title": {
+           "title": "Title",
+           "type": "string"
+          },
+          "status": {
+           "title": "Status",
+           "type": "integer"
+          },
+          "detail": {
+           "title": "Detail",
+           "type": "string"
+          },
+          "instance": {
+           "title": "Instance",
+           "type": "string"
+          },
+          "request_id": {
+           "title": "Request Id",
+           "type": "string"
+          },
+          "code": {
+           "anyOf": [
+            {
+             "type": "string"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Code"
+          },
+          "params": {
+           "anyOf": [
+            {
+             "additionalProperties": {
+              "type": "string"
+             },
+             "type": "object"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Params"
+          }
+         },
+         "required": [
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "request_id"
+         ],
+         "title": "Problem",
+         "type": "object"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/lawyer/cases/{case_id}/tasks": {
+   "post": {
+    "tags": [
+     "priorities"
+    ],
+    "summary": "Add a task",
+    "description": "A manual task on the case, optionally with a due date. Audit-logged.",
+    "operationId": "add_task_api_v1_lawyer_cases__case_id__tasks_post",
+    "parameters": [
+     {
+      "name": "case_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "description": "Case ID",
+       "title": "Case Id"
+      },
+      "description": "Case ID"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/TaskCreate",
+        "description": "Task text and optional due date"
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TaskOut"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Unauthorized",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "properties": {
+          "type": {
+           "default": "about:blank",
+           "title": "Type",
+           "type": "string"
+          },
+          "title": {
+           "title": "Title",
+           "type": "string"
+          },
+          "status": {
+           "title": "Status",
+           "type": "integer"
+          },
+          "detail": {
+           "title": "Detail",
+           "type": "string"
+          },
+          "instance": {
+           "title": "Instance",
+           "type": "string"
+          },
+          "request_id": {
+           "title": "Request Id",
+           "type": "string"
+          },
+          "code": {
+           "anyOf": [
+            {
+             "type": "string"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Code"
+          },
+          "params": {
+           "anyOf": [
+            {
+             "additionalProperties": {
+              "type": "string"
+             },
+             "type": "object"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Params"
+          }
+         },
+         "required": [
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "request_id"
+         ],
+         "title": "Problem",
+         "type": "object"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Forbidden",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "properties": {
+          "type": {
+           "default": "about:blank",
+           "title": "Type",
+           "type": "string"
+          },
+          "title": {
+           "title": "Title",
+           "type": "string"
+          },
+          "status": {
+           "title": "Status",
+           "type": "integer"
+          },
+          "detail": {
+           "title": "Detail",
+           "type": "string"
+          },
+          "instance": {
+           "title": "Instance",
+           "type": "string"
+          },
+          "request_id": {
+           "title": "Request Id",
+           "type": "string"
+          },
+          "code": {
+           "anyOf": [
+            {
+             "type": "string"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Code"
+          },
+          "params": {
+           "anyOf": [
+            {
+             "additionalProperties": {
+              "type": "string"
+             },
+             "type": "object"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Params"
+          }
+         },
+         "required": [
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "request_id"
+         ],
+         "title": "Problem",
+         "type": "object"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Not Found",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "properties": {
+          "type": {
+           "default": "about:blank",
+           "title": "Type",
+           "type": "string"
+          },
+          "title": {
+           "title": "Title",
+           "type": "string"
+          },
+          "status": {
+           "title": "Status",
+           "type": "integer"
+          },
+          "detail": {
+           "title": "Detail",
+           "type": "string"
+          },
+          "instance": {
+           "title": "Instance",
+           "type": "string"
+          },
+          "request_id": {
+           "title": "Request Id",
+           "type": "string"
+          },
+          "code": {
+           "anyOf": [
+            {
+             "type": "string"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Code"
+          },
+          "params": {
+           "anyOf": [
+            {
+             "additionalProperties": {
+              "type": "string"
+             },
+             "type": "object"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Params"
+          }
+         },
+         "required": [
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "request_id"
+         ],
+         "title": "Problem",
+         "type": "object"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "Conflict",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "properties": {
+          "type": {
+           "default": "about:blank",
+           "title": "Type",
+           "type": "string"
+          },
+          "title": {
+           "title": "Title",
+           "type": "string"
+          },
+          "status": {
+           "title": "Status",
+           "type": "integer"
+          },
+          "detail": {
+           "title": "Detail",
+           "type": "string"
+          },
+          "instance": {
+           "title": "Instance",
+           "type": "string"
+          },
+          "request_id": {
+           "title": "Request Id",
+           "type": "string"
+          },
+          "code": {
+           "anyOf": [
+            {
+             "type": "string"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Code"
+          },
+          "params": {
+           "anyOf": [
+            {
+             "additionalProperties": {
+              "type": "string"
+             },
+             "type": "object"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Params"
+          }
+         },
+         "required": [
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "request_id"
+         ],
+         "title": "Problem",
+         "type": "object"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Unprocessable Entity",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "properties": {
+          "type": {
+           "default": "about:blank",
+           "title": "Type",
+           "type": "string"
+          },
+          "title": {
+           "title": "Title",
+           "type": "string"
+          },
+          "status": {
+           "title": "Status",
+           "type": "integer"
+          },
+          "detail": {
+           "title": "Detail",
+           "type": "string"
+          },
+          "instance": {
+           "title": "Instance",
+           "type": "string"
+          },
+          "request_id": {
+           "title": "Request Id",
+           "type": "string"
+          },
+          "code": {
+           "anyOf": [
+            {
+             "type": "string"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Code"
+          },
+          "params": {
+           "anyOf": [
+            {
+             "additionalProperties": {
+              "type": "string"
+             },
+             "type": "object"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Params"
+          }
+         },
+         "required": [
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "request_id"
+         ],
+         "title": "Problem",
+         "type": "object"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/lawyer/tasks/{task_id}": {
+   "patch": {
+    "tags": [
+     "priorities"
+    ],
+    "summary": "Mark a task done, or undo",
+    "description": "done=true marks the task done; done=false reopens it. Audit-logged. Tasks of closed or archived cases are read-only (404).",
+    "operationId": "patch_task_api_v1_lawyer_tasks__task_id__patch",
+    "parameters": [
+     {
+      "name": "task_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "description": "Task ID",
+       "title": "Task Id"
+      },
+      "description": "Task ID"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/TaskPatch",
+        "description": "Done or undo"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TaskOut"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Unauthorized",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "properties": {
+          "type": {
+           "default": "about:blank",
+           "title": "Type",
+           "type": "string"
+          },
+          "title": {
+           "title": "Title",
+           "type": "string"
+          },
+          "status": {
+           "title": "Status",
+           "type": "integer"
+          },
+          "detail": {
+           "title": "Detail",
+           "type": "string"
+          },
+          "instance": {
+           "title": "Instance",
+           "type": "string"
+          },
+          "request_id": {
+           "title": "Request Id",
+           "type": "string"
+          },
+          "code": {
+           "anyOf": [
+            {
+             "type": "string"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Code"
+          },
+          "params": {
+           "anyOf": [
+            {
+             "additionalProperties": {
+              "type": "string"
+             },
+             "type": "object"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Params"
+          }
+         },
+         "required": [
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "request_id"
+         ],
+         "title": "Problem",
+         "type": "object"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Forbidden",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "properties": {
+          "type": {
+           "default": "about:blank",
+           "title": "Type",
+           "type": "string"
+          },
+          "title": {
+           "title": "Title",
+           "type": "string"
+          },
+          "status": {
+           "title": "Status",
+           "type": "integer"
+          },
+          "detail": {
+           "title": "Detail",
+           "type": "string"
+          },
+          "instance": {
+           "title": "Instance",
+           "type": "string"
+          },
+          "request_id": {
+           "title": "Request Id",
+           "type": "string"
+          },
+          "code": {
+           "anyOf": [
+            {
+             "type": "string"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Code"
+          },
+          "params": {
+           "anyOf": [
+            {
+             "additionalProperties": {
+              "type": "string"
+             },
+             "type": "object"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Params"
+          }
+         },
+         "required": [
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "request_id"
+         ],
+         "title": "Problem",
+         "type": "object"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Not Found",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "properties": {
+          "type": {
+           "default": "about:blank",
+           "title": "Type",
+           "type": "string"
+          },
+          "title": {
+           "title": "Title",
+           "type": "string"
+          },
+          "status": {
+           "title": "Status",
+           "type": "integer"
+          },
+          "detail": {
+           "title": "Detail",
+           "type": "string"
+          },
+          "instance": {
+           "title": "Instance",
+           "type": "string"
+          },
+          "request_id": {
+           "title": "Request Id",
+           "type": "string"
+          },
+          "code": {
+           "anyOf": [
+            {
+             "type": "string"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Code"
+          },
+          "params": {
+           "anyOf": [
+            {
+             "additionalProperties": {
+              "type": "string"
+             },
+             "type": "object"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Params"
+          }
+         },
+         "required": [
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "request_id"
+         ],
+         "title": "Problem",
+         "type": "object"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Unprocessable Entity",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "properties": {
+          "type": {
+           "default": "about:blank",
+           "title": "Type",
+           "type": "string"
+          },
+          "title": {
+           "title": "Title",
+           "type": "string"
+          },
+          "status": {
+           "title": "Status",
+           "type": "integer"
+          },
+          "detail": {
+           "title": "Detail",
+           "type": "string"
+          },
+          "instance": {
+           "title": "Instance",
+           "type": "string"
+          },
+          "request_id": {
+           "title": "Request Id",
+           "type": "string"
+          },
+          "code": {
+           "anyOf": [
+            {
+             "type": "string"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Code"
+          },
+          "params": {
+           "anyOf": [
+            {
+             "additionalProperties": {
+              "type": "string"
+             },
+             "type": "object"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Params"
+          }
+         },
+         "required": [
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "request_id"
+         ],
+         "title": "Problem",
+         "type": "object"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/lawyer/cases/{case_id}/deadlines": {
+   "post": {
+    "tags": [
+     "priorities"
+    ],
+    "summary": "Add a court-order deadline",
+    "description": "A deadline the lawyer enters from a court order; confirmed by that lawyer. The system never computes limitation periods. Requires can_edit_case (lead lawyers have it). Audit-logged.",
+    "operationId": "add_deadline_api_v1_lawyer_cases__case_id__deadlines_post",
+    "parameters": [
+     {
+      "name": "case_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "description": "Case ID",
+       "title": "Case Id"
+      },
+      "description": "Case ID"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DeadlineCreate",
+        "description": "Direction and due date"
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DeadlineOut"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Unauthorized",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "properties": {
+          "type": {
+           "default": "about:blank",
+           "title": "Type",
+           "type": "string"
+          },
+          "title": {
+           "title": "Title",
+           "type": "string"
+          },
+          "status": {
+           "title": "Status",
+           "type": "integer"
+          },
+          "detail": {
+           "title": "Detail",
+           "type": "string"
+          },
+          "instance": {
+           "title": "Instance",
+           "type": "string"
+          },
+          "request_id": {
+           "title": "Request Id",
+           "type": "string"
+          },
+          "code": {
+           "anyOf": [
+            {
+             "type": "string"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Code"
+          },
+          "params": {
+           "anyOf": [
+            {
+             "additionalProperties": {
+              "type": "string"
+             },
+             "type": "object"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Params"
+          }
+         },
+         "required": [
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "request_id"
+         ],
+         "title": "Problem",
+         "type": "object"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Forbidden",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "properties": {
+          "type": {
+           "default": "about:blank",
+           "title": "Type",
+           "type": "string"
+          },
+          "title": {
+           "title": "Title",
+           "type": "string"
+          },
+          "status": {
+           "title": "Status",
+           "type": "integer"
+          },
+          "detail": {
+           "title": "Detail",
+           "type": "string"
+          },
+          "instance": {
+           "title": "Instance",
+           "type": "string"
+          },
+          "request_id": {
+           "title": "Request Id",
+           "type": "string"
+          },
+          "code": {
+           "anyOf": [
+            {
+             "type": "string"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Code"
+          },
+          "params": {
+           "anyOf": [
+            {
+             "additionalProperties": {
+              "type": "string"
+             },
+             "type": "object"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Params"
+          }
+         },
+         "required": [
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "request_id"
+         ],
+         "title": "Problem",
+         "type": "object"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Not Found",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "properties": {
+          "type": {
+           "default": "about:blank",
+           "title": "Type",
+           "type": "string"
+          },
+          "title": {
+           "title": "Title",
+           "type": "string"
+          },
+          "status": {
+           "title": "Status",
+           "type": "integer"
+          },
+          "detail": {
+           "title": "Detail",
+           "type": "string"
+          },
+          "instance": {
+           "title": "Instance",
+           "type": "string"
+          },
+          "request_id": {
+           "title": "Request Id",
+           "type": "string"
+          },
+          "code": {
+           "anyOf": [
+            {
+             "type": "string"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Code"
+          },
+          "params": {
+           "anyOf": [
+            {
+             "additionalProperties": {
+              "type": "string"
+             },
+             "type": "object"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Params"
+          }
+         },
+         "required": [
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "request_id"
+         ],
+         "title": "Problem",
+         "type": "object"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "Conflict",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "properties": {
+          "type": {
+           "default": "about:blank",
+           "title": "Type",
+           "type": "string"
+          },
+          "title": {
+           "title": "Title",
+           "type": "string"
+          },
+          "status": {
+           "title": "Status",
+           "type": "integer"
+          },
+          "detail": {
+           "title": "Detail",
+           "type": "string"
+          },
+          "instance": {
+           "title": "Instance",
+           "type": "string"
+          },
+          "request_id": {
+           "title": "Request Id",
+           "type": "string"
+          },
+          "code": {
+           "anyOf": [
+            {
+             "type": "string"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Code"
+          },
+          "params": {
+           "anyOf": [
+            {
+             "additionalProperties": {
+              "type": "string"
+             },
+             "type": "object"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Params"
+          }
+         },
+         "required": [
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "request_id"
+         ],
+         "title": "Problem",
+         "type": "object"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Unprocessable Entity",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "properties": {
+          "type": {
+           "default": "about:blank",
+           "title": "Type",
+           "type": "string"
+          },
+          "title": {
+           "title": "Title",
+           "type": "string"
+          },
+          "status": {
+           "title": "Status",
+           "type": "integer"
+          },
+          "detail": {
+           "title": "Detail",
+           "type": "string"
+          },
+          "instance": {
+           "title": "Instance",
+           "type": "string"
+          },
+          "request_id": {
+           "title": "Request Id",
+           "type": "string"
+          },
+          "code": {
+           "anyOf": [
+            {
+             "type": "string"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Code"
+          },
+          "params": {
+           "anyOf": [
+            {
+             "additionalProperties": {
+              "type": "string"
+             },
+             "type": "object"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Params"
+          }
+         },
+         "required": [
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "request_id"
+         ],
+         "title": "Problem",
+         "type": "object"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/lawyer/deadlines/{deadline_id}/actions": {
+   "post": {
+    "tags": [
+     "priorities"
+    ],
+    "summary": "Confirm, dismiss, complete or reopen a deadline",
+    "description": "confirm turns a draft (a date found in order text) into a confirmed deadline, optionally with a corrected title and date; dismiss drops it; done / reopen track completion. Requires can_edit_case. Closed or archived cases are read-only (409). The previous title, date and status are kept in the audit log.",
+    "operationId": "deadline_action_api_v1_lawyer_deadlines__deadline_id__actions_post",
+    "parameters": [
+     {
+      "name": "deadline_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "description": "Deadline ID",
+       "title": "Deadline Id"
+      },
+      "description": "Deadline ID"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DeadlineAction",
+        "description": "The action"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DeadlineOut"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Unauthorized",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "properties": {
+          "type": {
+           "default": "about:blank",
+           "title": "Type",
+           "type": "string"
+          },
+          "title": {
+           "title": "Title",
+           "type": "string"
+          },
+          "status": {
+           "title": "Status",
+           "type": "integer"
+          },
+          "detail": {
+           "title": "Detail",
+           "type": "string"
+          },
+          "instance": {
+           "title": "Instance",
+           "type": "string"
+          },
+          "request_id": {
+           "title": "Request Id",
+           "type": "string"
+          },
+          "code": {
+           "anyOf": [
+            {
+             "type": "string"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Code"
+          },
+          "params": {
+           "anyOf": [
+            {
+             "additionalProperties": {
+              "type": "string"
+             },
+             "type": "object"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Params"
+          }
+         },
+         "required": [
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "request_id"
+         ],
+         "title": "Problem",
+         "type": "object"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Forbidden",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "properties": {
+          "type": {
+           "default": "about:blank",
+           "title": "Type",
+           "type": "string"
+          },
+          "title": {
+           "title": "Title",
+           "type": "string"
+          },
+          "status": {
+           "title": "Status",
+           "type": "integer"
+          },
+          "detail": {
+           "title": "Detail",
+           "type": "string"
+          },
+          "instance": {
+           "title": "Instance",
+           "type": "string"
+          },
+          "request_id": {
+           "title": "Request Id",
+           "type": "string"
+          },
+          "code": {
+           "anyOf": [
+            {
+             "type": "string"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Code"
+          },
+          "params": {
+           "anyOf": [
+            {
+             "additionalProperties": {
+              "type": "string"
+             },
+             "type": "object"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Params"
+          }
+         },
+         "required": [
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "request_id"
+         ],
+         "title": "Problem",
+         "type": "object"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Not Found",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "properties": {
+          "type": {
+           "default": "about:blank",
+           "title": "Type",
+           "type": "string"
+          },
+          "title": {
+           "title": "Title",
+           "type": "string"
+          },
+          "status": {
+           "title": "Status",
+           "type": "integer"
+          },
+          "detail": {
+           "title": "Detail",
+           "type": "string"
+          },
+          "instance": {
+           "title": "Instance",
+           "type": "string"
+          },
+          "request_id": {
+           "title": "Request Id",
+           "type": "string"
+          },
+          "code": {
+           "anyOf": [
+            {
+             "type": "string"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Code"
+          },
+          "params": {
+           "anyOf": [
+            {
+             "additionalProperties": {
+              "type": "string"
+             },
+             "type": "object"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Params"
+          }
+         },
+         "required": [
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "request_id"
+         ],
+         "title": "Problem",
+         "type": "object"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "Conflict",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "properties": {
+          "type": {
+           "default": "about:blank",
+           "title": "Type",
+           "type": "string"
+          },
+          "title": {
+           "title": "Title",
+           "type": "string"
+          },
+          "status": {
+           "title": "Status",
+           "type": "integer"
+          },
+          "detail": {
+           "title": "Detail",
+           "type": "string"
+          },
+          "instance": {
+           "title": "Instance",
+           "type": "string"
+          },
+          "request_id": {
+           "title": "Request Id",
+           "type": "string"
+          },
+          "code": {
+           "anyOf": [
+            {
+             "type": "string"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Code"
+          },
+          "params": {
+           "anyOf": [
+            {
+             "additionalProperties": {
+              "type": "string"
+             },
+             "type": "object"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Params"
+          }
+         },
+         "required": [
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "request_id"
+         ],
+         "title": "Problem",
+         "type": "object"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Unprocessable Entity",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "properties": {
+          "type": {
+           "default": "about:blank",
+           "title": "Type",
+           "type": "string"
+          },
+          "title": {
+           "title": "Title",
+           "type": "string"
+          },
+          "status": {
+           "title": "Status",
+           "type": "integer"
+          },
+          "detail": {
+           "title": "Detail",
+           "type": "string"
+          },
+          "instance": {
+           "title": "Instance",
+           "type": "string"
+          },
+          "request_id": {
+           "title": "Request Id",
+           "type": "string"
+          },
+          "code": {
+           "anyOf": [
+            {
+             "type": "string"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Code"
+          },
+          "params": {
+           "anyOf": [
+            {
+             "additionalProperties": {
+              "type": "string"
+             },
+             "type": "object"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Params"
+          }
+         },
+         "required": [
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "request_id"
+         ],
+         "title": "Problem",
+         "type": "object"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/lawyer/notifications": {
+   "get": {
+    "tags": [
+     "priorities"
+    ],
+    "summary": "List in-app notifications",
+    "description": "The lawyer's own notifications (daily digest and others), newest first, with the unread count.",
+    "operationId": "list_notifications_api_v1_lawyer_notifications_get",
+    "parameters": [
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "maximum": 100,
+       "minimum": 1,
+       "description": "Most items to return",
+       "default": 20,
+       "title": "Limit"
+      },
+      "description": "Most items to return"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/NotificationList"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Unauthorized",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "properties": {
+          "type": {
+           "default": "about:blank",
+           "title": "Type",
+           "type": "string"
+          },
+          "title": {
+           "title": "Title",
+           "type": "string"
+          },
+          "status": {
+           "title": "Status",
+           "type": "integer"
+          },
+          "detail": {
+           "title": "Detail",
+           "type": "string"
+          },
+          "instance": {
+           "title": "Instance",
+           "type": "string"
+          },
+          "request_id": {
+           "title": "Request Id",
+           "type": "string"
+          },
+          "code": {
+           "anyOf": [
+            {
+             "type": "string"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Code"
+          },
+          "params": {
+           "anyOf": [
+            {
+             "additionalProperties": {
+              "type": "string"
+             },
+             "type": "object"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Params"
+          }
+         },
+         "required": [
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "request_id"
+         ],
+         "title": "Problem",
+         "type": "object"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Forbidden",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "properties": {
+          "type": {
+           "default": "about:blank",
+           "title": "Type",
+           "type": "string"
+          },
+          "title": {
+           "title": "Title",
+           "type": "string"
+          },
+          "status": {
+           "title": "Status",
+           "type": "integer"
+          },
+          "detail": {
+           "title": "Detail",
+           "type": "string"
+          },
+          "instance": {
+           "title": "Instance",
+           "type": "string"
+          },
+          "request_id": {
+           "title": "Request Id",
+           "type": "string"
+          },
+          "code": {
+           "anyOf": [
+            {
+             "type": "string"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Code"
+          },
+          "params": {
+           "anyOf": [
+            {
+             "additionalProperties": {
+              "type": "string"
+             },
+             "type": "object"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Params"
+          }
+         },
+         "required": [
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "request_id"
+         ],
+         "title": "Problem",
+         "type": "object"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Unprocessable Entity",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "properties": {
+          "type": {
+           "default": "about:blank",
+           "title": "Type",
+           "type": "string"
+          },
+          "title": {
+           "title": "Title",
+           "type": "string"
+          },
+          "status": {
+           "title": "Status",
+           "type": "integer"
+          },
+          "detail": {
+           "title": "Detail",
+           "type": "string"
+          },
+          "instance": {
+           "title": "Instance",
+           "type": "string"
+          },
+          "request_id": {
+           "title": "Request Id",
+           "type": "string"
+          },
+          "code": {
+           "anyOf": [
+            {
+             "type": "string"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Code"
+          },
+          "params": {
+           "anyOf": [
+            {
+             "additionalProperties": {
+              "type": "string"
+             },
+             "type": "object"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Params"
+          }
+         },
+         "required": [
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "request_id"
+         ],
+         "title": "Problem",
+         "type": "object"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/lawyer/notifications/read": {
+   "post": {
+    "tags": [
+     "priorities"
+    ],
+    "summary": "Mark notifications read",
+    "description": "Marks one notification (id) or, without id, all of the lawyer's notifications as read.",
+    "operationId": "mark_read_api_v1_lawyer_notifications_read_post",
+    "parameters": [
+     {
+      "name": "notification_id",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string",
+         "format": "uuid"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "One notification; omit for all",
+       "title": "Notification Id"
+      },
+      "description": "One notification; omit for all"
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "401": {
+      "description": "Unauthorized",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "properties": {
+          "type": {
+           "default": "about:blank",
+           "title": "Type",
+           "type": "string"
+          },
+          "title": {
+           "title": "Title",
+           "type": "string"
+          },
+          "status": {
+           "title": "Status",
+           "type": "integer"
+          },
+          "detail": {
+           "title": "Detail",
+           "type": "string"
+          },
+          "instance": {
+           "title": "Instance",
+           "type": "string"
+          },
+          "request_id": {
+           "title": "Request Id",
+           "type": "string"
+          },
+          "code": {
+           "anyOf": [
+            {
+             "type": "string"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Code"
+          },
+          "params": {
+           "anyOf": [
+            {
+             "additionalProperties": {
+              "type": "string"
+             },
+             "type": "object"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Params"
+          }
+         },
+         "required": [
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "request_id"
+         ],
+         "title": "Problem",
+         "type": "object"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Forbidden",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "properties": {
+          "type": {
+           "default": "about:blank",
+           "title": "Type",
+           "type": "string"
+          },
+          "title": {
+           "title": "Title",
+           "type": "string"
+          },
+          "status": {
+           "title": "Status",
+           "type": "integer"
+          },
+          "detail": {
+           "title": "Detail",
+           "type": "string"
+          },
+          "instance": {
+           "title": "Instance",
+           "type": "string"
+          },
+          "request_id": {
+           "title": "Request Id",
+           "type": "string"
+          },
+          "code": {
+           "anyOf": [
+            {
+             "type": "string"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Code"
+          },
+          "params": {
+           "anyOf": [
+            {
+             "additionalProperties": {
+              "type": "string"
+             },
+             "type": "object"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Params"
+          }
+         },
+         "required": [
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "request_id"
+         ],
+         "title": "Problem",
+         "type": "object"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Unprocessable Entity",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "properties": {
+          "type": {
+           "default": "about:blank",
+           "title": "Type",
+           "type": "string"
+          },
+          "title": {
+           "title": "Title",
+           "type": "string"
+          },
+          "status": {
+           "title": "Status",
+           "type": "integer"
+          },
+          "detail": {
+           "title": "Detail",
+           "type": "string"
+          },
+          "instance": {
+           "title": "Instance",
+           "type": "string"
+          },
+          "request_id": {
+           "title": "Request Id",
+           "type": "string"
+          },
+          "code": {
+           "anyOf": [
+            {
+             "type": "string"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Code"
+          },
+          "params": {
+           "anyOf": [
+            {
+             "additionalProperties": {
+              "type": "string"
+             },
+             "type": "object"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Params"
+          }
+         },
+         "required": [
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "request_id"
+         ],
+         "title": "Problem",
+         "type": "object"
+        }
+       }
+      }
+     }
+    }
+   }
   }
  },
  "components": {
@@ -46449,6 +48802,25 @@
     "type": "object",
     "title": "ClientPatch"
    },
+   "ClientRef": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Id"
+     },
+     "name": {
+      "type": "string",
+      "title": "Name"
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "name"
+    ],
+    "title": "ClientRef"
+   },
    "ClientResponse": {
     "properties": {
      "id": {
@@ -47052,6 +49424,217 @@
      "facts"
     ],
     "title": "ConfirmedFactSet"
+   },
+   "DeadlineAction": {
+    "properties": {
+     "action": {
+      "type": "string",
+      "enum": [
+       "confirm",
+       "dismiss",
+       "done",
+       "reopen"
+      ],
+      "title": "Action"
+     },
+     "title": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 300,
+        "minLength": 1
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Title",
+      "description": "Optional, on confirm"
+     },
+     "due_date": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Due Date",
+      "description": "Optional corrected date, on confirm"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "action"
+    ],
+    "title": "DeadlineAction"
+   },
+   "DeadlineCreate": {
+    "properties": {
+     "title": {
+      "type": "string",
+      "maxLength": 300,
+      "minLength": 1,
+      "title": "Title",
+      "description": "The court's direction, as the lawyer enters it"
+     },
+     "due_date": {
+      "type": "string",
+      "format": "date",
+      "title": "Due Date"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "title",
+     "due_date"
+    ],
+    "title": "DeadlineCreate"
+   },
+   "DeadlineItem": {
+    "properties": {
+     "case_id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Case Id"
+     },
+     "reference_no": {
+      "type": "string",
+      "title": "Reference No"
+     },
+     "title": {
+      "type": "string",
+      "title": "Title"
+     },
+     "court": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Court"
+     },
+     "case_type": {
+      "type": "string",
+      "title": "Case Type"
+     },
+     "id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Id"
+     },
+     "kind": {
+      "type": "string",
+      "enum": [
+       "deadline",
+       "task"
+      ],
+      "title": "Kind",
+      "description": "A court-order deadline or a task with a due date"
+     },
+     "due_date": {
+      "type": "string",
+      "format": "date",
+      "title": "Due Date"
+     },
+     "days_remaining": {
+      "type": "integer",
+      "title": "Days Remaining",
+      "description": "Negative when overdue (Dhaka days)"
+     },
+     "overdue": {
+      "type": "boolean",
+      "title": "Overdue"
+     },
+     "source": {
+      "type": "string",
+      "title": "Source"
+     },
+     "status": {
+      "type": "string",
+      "enum": [
+       "draft",
+       "confirmed",
+       "open"
+      ],
+      "title": "Status",
+      "description": "draft = found in order text by code, not counted until the lawyer confirms it"
+     }
+    },
+    "type": "object",
+    "required": [
+     "case_id",
+     "reference_no",
+     "title",
+     "court",
+     "case_type",
+     "id",
+     "kind",
+     "due_date",
+     "days_remaining",
+     "overdue",
+     "source",
+     "status"
+    ],
+    "title": "DeadlineItem"
+   },
+   "DeadlineOut": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Id"
+     },
+     "case_id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Case Id"
+     },
+     "title": {
+      "type": "string",
+      "title": "Title"
+     },
+     "due_date": {
+      "type": "string",
+      "format": "date",
+      "title": "Due Date"
+     },
+     "source": {
+      "type": "string",
+      "enum": [
+       "court_order",
+       "order_text_suggestion"
+      ],
+      "title": "Source"
+     },
+     "status": {
+      "type": "string",
+      "enum": [
+       "draft",
+       "confirmed",
+       "done",
+       "dismissed"
+      ],
+      "title": "Status"
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "case_id",
+     "title",
+     "due_date",
+     "source",
+     "status"
+    ],
+    "title": "DeadlineOut"
    },
    "DocumentExtractionInfo": {
     "properties": {
@@ -48580,6 +51163,38 @@
      "lawyer_entered"
     ],
     "title": "FactsByDocument"
+   },
+   "FilterOptions": {
+    "properties": {
+     "courts": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "title": "Courts"
+     },
+     "case_types": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "title": "Case Types"
+     },
+     "clients": {
+      "items": {
+       "$ref": "#/components/schemas/ClientRef"
+      },
+      "type": "array",
+      "title": "Clients"
+     }
+    },
+    "type": "object",
+    "required": [
+     "courts",
+     "case_types",
+     "clients"
+    ],
+    "title": "FilterOptions"
    },
    "FindingChange": {
     "properties": {
@@ -50938,6 +53553,101 @@
     ],
     "title": "NotableCaseEntry"
    },
+   "NotificationList": {
+    "properties": {
+     "unread_count": {
+      "type": "integer",
+      "title": "Unread Count"
+     },
+     "items": {
+      "items": {
+       "$ref": "#/components/schemas/NotificationOut"
+      },
+      "type": "array",
+      "title": "Items"
+     }
+    },
+    "type": "object",
+    "required": [
+     "unread_count",
+     "items"
+    ],
+    "title": "NotificationList"
+   },
+   "NotificationOut": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Id"
+     },
+     "kind": {
+      "type": "string",
+      "title": "Kind"
+     },
+     "title": {
+      "type": "string",
+      "title": "Title"
+     },
+     "body": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Body"
+     },
+     "data": {
+      "additionalProperties": true,
+      "type": "object",
+      "title": "Data"
+     },
+     "case_id": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "uuid"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Case Id"
+     },
+     "read_at": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date-time"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Read At"
+     },
+     "created_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Created At"
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "kind",
+     "title",
+     "body",
+     "data",
+     "case_id",
+     "read_at",
+     "created_at"
+    ],
+    "title": "NotificationOut"
+   },
    "NumberCheck": {
     "properties": {
      "ok": {
@@ -51337,6 +54047,273 @@
      "photo_id"
     ],
     "title": "PhotoResponse"
+   },
+   "PriorityDashboard": {
+    "properties": {
+     "today": {
+      "type": "string",
+      "format": "date",
+      "title": "Today",
+      "description": "Today in Asia/Dhaka"
+     },
+     "month": {
+      "type": "string",
+      "title": "Month",
+      "description": "Calendar month shown, YYYY-MM"
+     },
+     "generated_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Generated At"
+     },
+     "priorities": {
+      "items": {
+       "$ref": "#/components/schemas/PriorityRow"
+      },
+      "type": "array",
+      "title": "Priorities"
+     },
+     "hearings": {
+      "items": {
+       "$ref": "#/components/schemas/UpcomingHearing"
+      },
+      "type": "array",
+      "title": "Hearings",
+      "description": "Confirmed hearings: next 7 days and the chosen month"
+     },
+     "deadlines": {
+      "items": {
+       "$ref": "#/components/schemas/DeadlineItem"
+      },
+      "type": "array",
+      "title": "Deadlines",
+      "description": "Confirmed deadlines and dated open tasks, soonest first"
+     },
+     "draft_deadlines": {
+      "items": {
+       "$ref": "#/components/schemas/DeadlineItem"
+      },
+      "type": "array",
+      "title": "Draft Deadlines",
+      "description": "Dates found in order text; confirm or dismiss"
+     },
+     "tasks": {
+      "items": {
+       "$ref": "#/components/schemas/TaskItem"
+      },
+      "type": "array",
+      "title": "Tasks",
+      "description": "Open tasks, and tasks done in the last 7 days (for undo)"
+     },
+     "filters": {
+      "$ref": "#/components/schemas/FilterOptions"
+     },
+     "total_cases": {
+      "type": "integer",
+      "title": "Total Cases",
+      "description": "Active cases before filters"
+     }
+    },
+    "type": "object",
+    "required": [
+     "today",
+     "month",
+     "generated_at",
+     "priorities",
+     "hearings",
+     "deadlines",
+     "draft_deadlines",
+     "tasks",
+     "filters",
+     "total_cases"
+    ],
+    "title": "PriorityDashboard"
+   },
+   "PriorityReason": {
+    "properties": {
+     "code": {
+      "type": "string",
+      "enum": [
+       "hearing_soon",
+       "deadline_overdue",
+       "deadline_soon",
+       "facts_to_confirm",
+       "documents_failed",
+       "documents_processing",
+       "analysis_missing",
+       "analysis_outdated",
+       "strategy_missing",
+       "strategy_outdated",
+       "open_tasks",
+       "client_not_updated",
+       "inactive"
+      ],
+      "title": "Code",
+      "description": "Stable code; the UI renders it in Bangla or English"
+     },
+     "points": {
+      "type": "integer",
+      "title": "Points",
+      "description": "Points this reason adds (weights from configuration)"
+     },
+     "count": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Count",
+      "description": "How many items, e.g. facts to confirm"
+     },
+     "days": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Days",
+      "description": "Days until (or, for inactive, since) the event"
+     }
+    },
+    "type": "object",
+    "required": [
+     "code",
+     "points"
+    ],
+    "title": "PriorityReason"
+   },
+   "PriorityRow": {
+    "properties": {
+     "case_id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Case Id"
+     },
+     "reference_no": {
+      "type": "string",
+      "title": "Reference No"
+     },
+     "title": {
+      "type": "string",
+      "title": "Title"
+     },
+     "court": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Court"
+     },
+     "case_type": {
+      "type": "string",
+      "title": "Case Type"
+     },
+     "score": {
+      "type": "integer",
+      "title": "Score",
+      "description": "Sum of the reasons' points; deterministic, never an LLM output"
+     },
+     "urgent": {
+      "type": "boolean",
+      "title": "Urgent"
+     },
+     "reasons": {
+      "items": {
+       "$ref": "#/components/schemas/PriorityReason"
+      },
+      "type": "array",
+      "title": "Reasons",
+      "description": "Highest points first"
+     },
+     "next_action": {
+      "type": "string",
+      "enum": [
+       "review_deadlines",
+       "retry_documents",
+       "confirm_facts",
+       "run_analysis",
+       "run_strategy",
+       "review_tasks",
+       "update_client",
+       "check_documents",
+       "set_hearing_date",
+       "prepare_hearing",
+       "open_matter"
+      ],
+      "title": "Next Action"
+     },
+     "next_action_tab": {
+      "type": "string",
+      "enum": [
+       "hearings",
+       "documents",
+       "facts",
+       "analysis",
+       "summary"
+      ],
+      "title": "Next Action Tab",
+      "description": "Matter page tab where the next action is done"
+     },
+     "next_hearing_at": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date-time"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Next Hearing At",
+      "description": "Next lawyer-confirmed hearing"
+     },
+     "clients": {
+      "items": {
+       "$ref": "#/components/schemas/ClientRef"
+      },
+      "type": "array",
+      "title": "Clients"
+     },
+     "last_activity": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date-time"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Last Activity"
+     }
+    },
+    "type": "object",
+    "required": [
+     "case_id",
+     "reference_no",
+     "title",
+     "court",
+     "case_type",
+     "score",
+     "urgent",
+     "reasons",
+     "next_action",
+     "next_action_tab",
+     "next_hearing_at",
+     "clients",
+     "last_activity"
+    ],
+    "title": "PriorityRow"
    },
    "Problem": {
     "properties": {
@@ -53108,6 +56085,215 @@
     ],
     "title": "SummaryVersionOut"
    },
+   "TaskCreate": {
+    "properties": {
+     "title": {
+      "type": "string",
+      "maxLength": 500,
+      "minLength": 1,
+      "title": "Title"
+     },
+     "due_date": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Due Date"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "title"
+    ],
+    "title": "TaskCreate"
+   },
+   "TaskItem": {
+    "properties": {
+     "case_id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Case Id"
+     },
+     "reference_no": {
+      "type": "string",
+      "title": "Reference No"
+     },
+     "title": {
+      "type": "string",
+      "title": "Title"
+     },
+     "court": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Court"
+     },
+     "case_type": {
+      "type": "string",
+      "title": "Case Type"
+     },
+     "id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Id"
+     },
+     "due_date": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Due Date"
+     },
+     "source": {
+      "type": "string",
+      "enum": [
+       "reassessment",
+       "manual"
+      ],
+      "title": "Source"
+     },
+     "status": {
+      "type": "string",
+      "enum": [
+       "open",
+       "done"
+      ],
+      "title": "Status"
+     },
+     "overdue": {
+      "type": "boolean",
+      "title": "Overdue"
+     },
+     "completed_at": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date-time"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Completed At"
+     }
+    },
+    "type": "object",
+    "required": [
+     "case_id",
+     "reference_no",
+     "title",
+     "court",
+     "case_type",
+     "id",
+     "due_date",
+     "source",
+     "status",
+     "overdue",
+     "completed_at"
+    ],
+    "title": "TaskItem"
+   },
+   "TaskOut": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Id"
+     },
+     "case_id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Case Id"
+     },
+     "title": {
+      "type": "string",
+      "title": "Title"
+     },
+     "due_date": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Due Date"
+     },
+     "source": {
+      "type": "string",
+      "enum": [
+       "reassessment",
+       "manual"
+      ],
+      "title": "Source"
+     },
+     "status": {
+      "type": "string",
+      "enum": [
+       "open",
+       "done",
+       "superseded"
+      ],
+      "title": "Status"
+     },
+     "completed_at": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date-time"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Completed At"
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "case_id",
+     "title",
+     "due_date",
+     "source",
+     "status",
+     "completed_at"
+    ],
+    "title": "TaskOut"
+   },
+   "TaskPatch": {
+    "properties": {
+     "done": {
+      "type": "boolean",
+      "title": "Done",
+      "description": "true marks the task done; false undoes it"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "done"
+    ],
+    "title": "TaskPatch"
+   },
    "TimelineEntry": {
     "properties": {
      "hearing_update_id": {
@@ -53218,6 +56404,95 @@
      "to"
     ],
     "title": "Unavailable"
+   },
+   "UpcomingHearing": {
+    "properties": {
+     "case_id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Case Id"
+     },
+     "reference_no": {
+      "type": "string",
+      "title": "Reference No"
+     },
+     "title": {
+      "type": "string",
+      "title": "Title"
+     },
+     "court": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Court"
+     },
+     "case_type": {
+      "type": "string",
+      "title": "Case Type"
+     },
+     "hearing_id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Hearing Id"
+     },
+     "scheduled_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Scheduled At"
+     },
+     "court_room": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Court Room"
+     },
+     "purpose": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Purpose"
+     },
+     "bucket": {
+      "type": "string",
+      "enum": [
+       "today",
+       "tomorrow",
+       "this_week",
+       "later"
+      ],
+      "title": "Bucket",
+      "description": "Dhaka-day bucket: today, tomorrow, within 7 days, or later in the range"
+     }
+    },
+    "type": "object",
+    "required": [
+     "case_id",
+     "reference_no",
+     "title",
+     "court",
+     "case_type",
+     "hearing_id",
+     "scheduled_at",
+     "court_room",
+     "purpose",
+     "bucket"
+    ],
+    "title": "UpcomingHearing"
    },
    "UploadIntentRequest": {
     "properties": {

@@ -26,6 +26,7 @@ const en = {
   nav: {
     workspace: "Workspace",
     dashboard: "Dashboard",
+    today: "Today",
     matters: "My Matters",
     clients: "Clients",
     settings: "Settings",
@@ -1328,6 +1329,7 @@ const bn: Dictionary = {
   nav: {
     workspace: "কর্মক্ষেত্র",
     dashboard: "ড্যাশবোর্ড",
+    today: "আজকের কাজ",
     matters: "আমার মামলা",
     clients: "মক্কেল",
     settings: "সেটিংস",

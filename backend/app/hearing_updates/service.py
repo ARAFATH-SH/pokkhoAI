@@ -20,6 +20,7 @@ from app.case_analysis import service as analysis_service
 from app.client_summaries.sections import format_date, is_junk_order
 from app.database import user_transaction
 from app.facts import repository as facts_repo
+from app.priorities import tasks as priority_tasks
 from app.strategy_tree import service as strategy_service
 
 _BN_DIGITS = str.maketrans("০১২৩৪৫৬৭৮৯", "0123456789")
@@ -191,6 +192,17 @@ async def submit_update(session_factory: async_sessionmaker[AsyncSession], *, ca
                    "pa": previous_analysis["id"] if previous_analysis else None, "a": analysis_id,
                    "pt": previous_tree["id"] if previous_tree else None, "t": tree_id,
                    "d": json.dumps(diff, ensure_ascii=False), "cu": client_update_id, "u": user_id})
+        task_counts = await priority_tasks.record_reassessment_tasks(
+            session, case_id=case_id, organization_id=organization_id, reassessment_id=reassessment_id,
+            user_id=user_id, tasks=diff["tasks"])
+        if suggested:
+            await priority_tasks.record_draft_deadline(
+                session, case_id=case_id, organization_id=organization_id, hearing_update_id=update_id,
+                user_id=user_id, day=suggested)
+        await write_audit_event(session, action="tasks.synced_from_reassessment", actor_user_id=user_id,
+                                actor_role="lawyer", object_type="case_reassessment", object_id=reassessment_id,
+                                case_id=case_id, ip_address=None, user_agent=None, request_id=None,
+                                details={**task_counts, "draft_deadline": bool(suggested)})
         await write_audit_event(session, action="hearing.reassessed", actor_user_id=user_id, actor_role="lawyer",
                                 object_type="case_reassessment", object_id=reassessment_id, case_id=case_id,
                                 ip_address=None, user_agent=None, request_id=None,

@@ -12,6 +12,7 @@ import { SaveResult } from "@/components/profile/SaveResult";
 import { VerificationTab } from "@/components/profile/VerificationTab";
 import { VisibilityTab } from "@/components/profile/VisibilityTab";
 import { getLawyerProfile, listMatters } from "@/lib/api/lawyer";
+import { listNotifications } from "@/lib/api/priorities";
 import { getOwnProfile, getVerificationOverview, type OwnProfile } from "@/lib/api/profileV2";
 import { tabFrom, type ProfileTab } from "@/lib/profile/options";
 import { dictionaries, titleFor, type Language } from "@/lib/i18n";
@@ -49,10 +50,20 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
   const copy = dictionaries[language].profileV2;
   const params = await searchParams;
   const tab = tabFrom(params.tab);
-  const [shellProfile, matters, profile] = await Promise.all([getLawyerProfile(), listMatters(), getOwnProfile()]);
+  const [shellProfile, matters, profile, notifications] = await Promise.all([
+    getLawyerProfile(),
+    listMatters(),
+    getOwnProfile(),
+    listNotifications(),
+  ]);
 
   return (
-    <LawyerShell language={language} profile={shellProfile} matterCount={matters.length}>
+    <LawyerShell
+      language={language}
+      profile={shellProfile}
+      matterCount={matters.length}
+      notifications={notifications}
+    >
       <PageHeading eyebrow={copy.eyebrow} title={copy.title} subtitle={copy.subtitle} />
       {profile ? (
         <div className="profile-v2">

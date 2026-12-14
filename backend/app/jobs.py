@@ -11,6 +11,7 @@ entry points can be called from an ARQ worker later (DOCS/TRD.md); nothing here 
 import asyncio
 import logging
 import time
+from datetime import UTC, datetime
 
 from app.admin.storage import check_database_size
 from app.ai.llm import LLMNotConfigured
@@ -22,6 +23,7 @@ from app.documents.storage import StorageNotConfigured, get_store
 from app.facts import repository as facts_repo
 from app.facts import service as facts
 from app.facts.factory import build_extractor
+from app.priorities.digest import digest_tick
 
 logger = logging.getLogger("app.jobs")
 
@@ -161,6 +163,11 @@ async def worker_loop(app) -> None:
             except Exception as error:
                 logger.warning("storage.check_failed", extra={"event": "storage.check_failed",
                                                               "error_type": type(error).__name__})
+        try:  # daily in-app digest (08:00 Asia/Dhaka), once per day
+            await digest_tick(app, datetime.now(UTC))
+        except Exception as error:
+            logger.warning("digest.tick_failed", extra={"event": "digest.tick_failed",
+                                                        "error_type": type(error).__name__})
         if time.monotonic() >= next_upload_sweep:
             next_upload_sweep = time.monotonic() + 600
             try:

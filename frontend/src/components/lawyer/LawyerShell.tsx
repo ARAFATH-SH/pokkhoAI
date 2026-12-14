@@ -8,7 +8,9 @@ import { Icon, type IconName } from "@/components/Icon";
 import { LanguageToggle } from "@/components/LanguageToggle";
 import { Avatar, lawyerPhotoUrl } from "@/components/Avatar";
 import { Logo } from "@/components/Logo";
+import { NotificationBell } from "@/components/lawyer/NotificationBell";
 import type { LawyerProfile } from "@/lib/api/lawyer";
+import type { NotificationList } from "@/lib/api/priorities";
 import {
   dictionaries,
   numberFor,
@@ -16,10 +18,11 @@ import {
   type Language,
 } from "@/lib/i18n";
 
-type NavKey = "dashboard" | "matters" | "clients" | "settings";
+type NavKey = "dashboard" | "today" | "matters" | "clients" | "settings";
 
 const items: { key: NavKey; href: string; icon: IconName }[] = [
   { key: "dashboard", href: "/lawyer/dashboard", icon: "dashboard" },
+  { key: "today", href: "/lawyer/today", icon: "calendar" },
   { key: "matters", href: "/lawyer/matters", icon: "briefcase" },
   { key: "clients", href: "/lawyer/clients", icon: "clients" },
   { key: "settings", href: "/lawyer/settings", icon: "settings" },
@@ -29,11 +32,13 @@ export function LawyerShell({
   language,
   profile,
   matterCount,
+  notifications,
   children,
 }: {
   language: Language;
   profile: LawyerProfile;
   matterCount: number;
+  notifications: NotificationList;
   children: ReactNode;
 }) {
   const pathname = usePathname();
@@ -112,6 +117,7 @@ export function LawyerShell({
           </div>
           <div className="topbar-right">
             <LanguageToggle language={language} compact />
+            <NotificationBell language={language} notifications={notifications} />
             <div className="user-meta">
               <div className="relative" ref={menuRef}>
                 <button

@@ -38,6 +38,7 @@ from app.hearing_updates.router import router as hearing_updates_router
 from app.hearing_updates.summary_router import router as hearing_summary_router
 from app.client_summaries.router import router as client_summaries_router
 from app.ai.usage_router import router as ai_usage_router
+from app.priorities.router import router as priorities_router
 from app.logging_config import configure_logging
 
 
@@ -172,6 +173,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(hearing_summary_router)
     app.include_router(client_summaries_router)
     app.include_router(ai_usage_router)
+    app.include_router(priorities_router)
     return app
 
 
