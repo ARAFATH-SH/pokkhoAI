@@ -2065,7 +2065,7 @@ export interface paths {
         put?: never;
         /**
          * Approve & share with the client
-         * @description Publishes this version (the latest) to the client: it appears in the client's Summaries with a Bangla PDF; the summary shared before it is withdrawn. share_english also shows the generated English text to clients whose language is English. Audit-logged.
+         * @description Publishes this version (the latest) to the client: it appears in the client's Summaries with a Bangla PDF; the summary shared before it is withdrawn. share_english also shows the generated English text to clients whose language is English. When the case changed since the analysis or strategy the summary was built from (facts, documents, hearings, or a newer version), 409 SUMMARY_OUTDATED unless confirm_outdated is true; the confirmation is audit-logged.
          */
         post: operations["approve_summary_api_v1_lawyer_cases__case_id__client_summaries__summary_id__approve_post"];
         delete?: never;
@@ -3342,6 +3342,17 @@ export interface components {
              * @constant
              */
             review_status: "draft";
+            /**
+             * Outdated
+             * @description The case changed since the analysis/strategy this was built from
+             * @default false
+             */
+            outdated: boolean;
+            /**
+             * Outdated Reasons
+             * @description Why it is outdated; re-run analysis and strategy, then regenerate
+             */
+            outdated_reasons?: ("facts_changed" | "documents_changed" | "hearing_changed" | "analysis_newer" | "strategy_newer")[];
         };
         /** ClientTaskCreate */
         ClientTaskCreate: {
@@ -4928,11 +4939,11 @@ export interface components {
             selection: components["schemas"]["FactSelection"] | null;
             /**
              * Outdated
-             * @description Facts or hearings changed since this version
+             * @description Facts, documents or hearings changed since this version
              */
             outdated: boolean;
             /** Outdated Reasons */
-            outdated_reasons: ("facts_changed" | "hearing_changed" | "analysis_newer")[];
+            outdated_reasons: ("facts_changed" | "documents_changed" | "hearing_changed" | "analysis_newer")[];
             /**
              * Legacy Mock
              * @description Old mock output (origin ai_mock): re-run to replace it; kept as history
@@ -5528,6 +5539,12 @@ export interface components {
              * @default false
              */
             share_english: boolean;
+            /**
+             * Confirm Outdated
+             * @description Share even though the case changed since this summary was built (audit-logged)
+             * @default false
+             */
+            confirm_outdated: boolean;
         };
         /** SummaryClaim */
         SummaryClaim: {

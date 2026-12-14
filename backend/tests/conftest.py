@@ -112,10 +112,13 @@ def local_app_user_database_url() -> str:
 
 
 @pytest.fixture(autouse=True, scope="function")
-def _clear_login_rate_limits():
+def _clear_login_rate_limits(request: pytest.FixtureRequest):
     """Clear the IP-based login rate limit table before each test so tests
     running through Starlette TestClient (all from the same host) do not
     exhaust the per-IP attempt counter."""
+    if request.node.get_closest_marker("no_database"):
+        yield
+        return
     with connect(
         host="localhost", port=5433, user="postgres",
         password="local-development-placeholder", dbname="legal_copilot_test"

@@ -96,3 +96,38 @@ export function sharedLabel(
   if (summary.status !== "shared" || !summary.approved_at) return null;
   return fill(template, { date: dateLabel(summary.approved_at, language) });
 }
+
+export type OutdatedReason =
+  | "facts_changed"
+  | "documents_changed"
+  | "hearing_changed"
+  | "analysis_newer"
+  | "strategy_newer";
+
+export type OutdatedCopy = {
+  outdatedTitle: string; // "Facts changed since this summary — re-run analysis and strategy, then regenerate"
+  outdatedReasons: Record<OutdatedReason, string>;
+};
+
+/** The staleness warning: null when the summary still matches the case. */
+export function outdatedWarning(
+  summary: { outdated?: boolean; outdated_reasons?: readonly string[] },
+  copy: OutdatedCopy,
+): SummaryWarning | null {
+  if (!summary.outdated) return null;
+  const lines = (summary.outdated_reasons ?? [])
+    .map((reason) => copy.outdatedReasons[reason as OutdatedReason])
+    .filter((line): line is string => Boolean(line));
+  return { title: copy.outdatedTitle, lines };
+}
+
+/** Approve & share is blocked while editing, and for an outdated summary until the lawyer confirms. */
+export function canApprove(state: {
+  disabled: boolean;
+  dirty: boolean;
+  busy: boolean;
+  outdated: boolean;
+  confirmOutdated: boolean;
+}): boolean {
+  return !state.disabled && !state.dirty && !state.busy && (!state.outdated || state.confirmOutdated);
+}

@@ -43,6 +43,10 @@ class ClientSummaryOut(BaseModel):
     created_by: UUID
     created_at: datetime
     review_status: Literal["draft"] = Field(default="draft", description="AI output is a draft (Rule 5)")
+    outdated: bool = Field(default=False, description="The case changed since the analysis/strategy this was built from")
+    outdated_reasons: list[Literal["facts_changed", "documents_changed", "hearing_changed", "analysis_newer",
+                                   "strategy_newer"]] = Field(
+        default_factory=list, description="Why it is outdated; re-run analysis and strategy, then regenerate")
 
 
 class SummaryEdit(BaseModel):
@@ -55,3 +59,5 @@ class SummaryEdit(BaseModel):
 class SummaryApprove(BaseModel):
     model_config = ConfigDict(extra="forbid")
     share_english: bool = Field(default=False, description="Also show the generated English text to the client")
+    confirm_outdated: bool = Field(
+        default=False, description="Share even though the case changed since this summary was built (audit-logged)")

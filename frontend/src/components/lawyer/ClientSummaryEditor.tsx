@@ -7,7 +7,9 @@ import { NumberWarning, type SummaryCopy } from "@/components/lawyer/clientSumma
 import { LongActionButton } from "@/components/ui/LongActionButton";
 import type { ClientSummaryVersion } from "@/lib/api/clientSummaries";
 import {
+  canApprove,
   englishCheck,
+  outdatedWarning,
   hasEnglish,
   numberCheckWarning,
   replyMessage,
@@ -48,6 +50,7 @@ export function ClientSummaryEditor({
   const [title, setTitle] = useState(summary.title_bn);
   const [body, setBody] = useState(summary.body_bn);
   const [shareEnglish, setShareEnglish] = useState(false);
+  const [confirmOutdated, setConfirmOutdated] = useState(false);
   const [busy, setBusy] = useState<Busy>(null);
   const [error, setError] = useState("");
   const dirty = title !== summary.title_bn || body !== summary.body_bn;
@@ -74,11 +77,12 @@ export function ClientSummaryEditor({
     run("save", "/api/client-summaries/edit", { baseVersion: summary.version, titleBn: title, bodyBn: body },
       { HTTP_409: copy.stale, INVALID_INPUT: copy.saveError }, copy.saveError);
   const approve = () =>
-    run("approve", "/api/client-summaries/approve", { shareEnglish: english && shareEnglish },
-      { HTTP_409: copy.approveConflict, ...aiMessages }, copy.approveError);
+    run("approve", "/api/client-summaries/approve", { shareEnglish: english && shareEnglish, confirmOutdated },
+      { SUMMARY_OUTDATED: copy.approveOutdated, HTTP_409: copy.approveConflict, ...aiMessages }, copy.approveError);
 
   return (
     <>
+      <NumberWarning warning={outdatedWarning(summary, copy)} />
       <NumberWarning warning={numberCheckWarning(summary.number_check, copy)} />
       {summary.number_check.regenerated ? <p className="summary-hint">{copy.regenerated}</p> : null}
       {shared ? <p className="summary-hint" role="status">{copy.editAfterShare}</p> : null}
@@ -159,10 +163,21 @@ export function ClientSummaryEditor({
             <span>{copy.shareEnglish}</span>
           </label>
           {!english ? <small>{copy.shareEnglishDisabled}</small> : null}
+          {summary.outdated ? (
+            <label>
+              <input
+                type="checkbox"
+                checked={confirmOutdated}
+                disabled={disabled}
+                onChange={(event) => setConfirmOutdated(event.target.checked)}
+              />
+              <span>{copy.confirmOutdated}</span>
+            </label>
+          ) : null}
           <button
             type="button"
             className="primary-button fit"
-            disabled={disabled || dirty || busy !== null}
+            disabled={!canApprove({ disabled, dirty, busy: busy !== null, outdated: Boolean(summary.outdated), confirmOutdated })}
             onClick={() => void approve()}
           >
             {busy === "approve" ? copy.approving : copy.approve}

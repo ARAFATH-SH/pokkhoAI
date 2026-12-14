@@ -2,7 +2,8 @@
 
 Stored per analysis version: the confirmed fact ids and their hash, the documents those facts came
 from, the latest hearing (and its update) taken into account, and the lawyer's optional selection.
-"Outdated" means the confirmed facts (under the same selection) or the latest hearing differ now.
+"Outdated" means the confirmed facts (under the same selection), the case's documents (one it used was deleted,
+or a new one was added after the version) or the latest hearing differ now.
 A strategy version reads all of this through its analysis_id.
 """
 
@@ -74,17 +75,31 @@ class CurrentState:
     facts: list[dict]
     hearing_update_id: UUID | None
     hearing_update_at: datetime | None = None
+    documents: tuple[tuple[UUID, datetime, datetime | None], ...] = ()  # (id, uploaded_at, deleted_at)
 
 
 async def current_state(session: AsyncSession, case_id: UUID) -> CurrentState:
     latest = await _latest_update(session, case_id)
+    documents = await session.execute(text(
+        "SELECT id, uploaded_at, deleted_at FROM public.documents WHERE case_id = :c AND uploaded_at IS NOT NULL"),
+        {"c": case_id})  # an upload that never finished is not a document of the case yet
     return CurrentState(await facts_repo.facts_for_analysis(session, case_id),
-                        latest[1] if latest else None, latest[2] if latest else None)
+                        latest[1] if latest else None, latest[2] if latest else None,
+                        tuple((r[0], r[1], r[2]) for r in documents))
+
+
+def documents_changed(stored_document_ids, created_at: datetime | None, now: CurrentState) -> bool:
+    """A document the version used was deleted, or a document was added after the version was made."""
+    used = {str(d) for d in stored_document_ids or []}
+    if any(deleted is not None and str(doc_id) in used for doc_id, _, deleted in now.documents):
+        return True
+    return created_at is not None and any(deleted is None and added > created_at
+                                          for _, added, deleted in now.documents)
 
 
 def outdated_reasons(stored_hash: str, stored_selection: dict | None, stored_update_id: UUID | None,
-                     created_at: datetime | None, now: CurrentState) -> list[str]:
-    """Why a version no longer matches the case: facts_changed and/or hearing_changed.
+                     created_at: datetime | None, now: CurrentState, document_ids=None) -> list[str]:
+    """Why a version no longer matches the case: facts_changed, documents_changed and/or hearing_changed.
 
     A version that recorded no hearing update (none existed then, or it predates this record) is
     outdated by a hearing only if an update was entered after the version was created.
@@ -93,6 +108,8 @@ def outdated_reasons(stored_hash: str, stored_selection: dict | None, stored_upd
     selection = FactSelection(**stored_selection) if stored_selection else None
     if facts_hash(select_facts(now.facts, selection)) != stored_hash:
         reasons.append("facts_changed")
+    if documents_changed(document_ids, created_at, now):
+        reasons.append("documents_changed")
     if stored_update_id is not None:
         changed = now.hearing_update_id != stored_update_id
     else:

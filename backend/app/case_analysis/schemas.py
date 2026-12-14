@@ -120,8 +120,8 @@ class Provenance(BaseModel):
     provider: str = Field(description="Provider that answered, or 'none' when no model call was needed")
     model: str | None = Field(description="Model that answered, null for legacy rows and no-call abstentions")
     selection: FactSelection | None = Field(description="The lawyer's document/hearing filter; null = all confirmed facts")
-    outdated: bool = Field(description="Facts or hearings changed since this version")
-    outdated_reasons: list[Literal["facts_changed", "hearing_changed", "analysis_newer"]]
+    outdated: bool = Field(description="Facts, documents or hearings changed since this version")
+    outdated_reasons: list[Literal["facts_changed", "documents_changed", "hearing_changed", "analysis_newer"]]
     legacy_mock: bool = Field(description="Old mock output (origin ai_mock): re-run to replace it; kept as history")
 
 

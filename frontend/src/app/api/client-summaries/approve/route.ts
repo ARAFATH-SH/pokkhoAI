@@ -12,8 +12,10 @@ export async function POST(request: Request) {
   if (!caseId) return badRequest("caseId");
   if (!summaryId) return badRequest("summaryId");
   if (typeof shareEnglish !== "boolean") return badRequest("shareEnglish");
+  const confirmOutdated = payload.body.confirmOutdated ?? false;
+  if (typeof confirmOutdated !== "boolean") return badRequest("confirmOutdated");
   try {
-    return NextResponse.json(await approveClientSummary(caseId, summaryId, shareEnglish));
+    return NextResponse.json(await approveClientSummary(caseId, summaryId, shareEnglish, confirmOutdated));
   } catch {
     return NextResponse.json({ status: "error", code: "UNAVAILABLE" }, { status: 502 });
   }

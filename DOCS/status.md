@@ -762,4 +762,16 @@ Migration `0042_lawyer_profile_v2` (after `0041_client_summaries`; single Alembi
   `/lawyer/profile` (`resolve_actor_organization`).
 - Tests: `backend/tests/test_lawyer_profile_v2.py`, plus updates to `test_lawyer_profile.py` for the v2 bio fields and
   defaults.
+### Client summary staleness (2026-12-14, same branch)
+
+- A summary is **outdated** when, since the analysis it was built from, the confirmed facts, the case's documents (a
+  used document deleted, or a new one uploaded) or the hearings changed, or when a newer analysis or strategy exists.
+  This reuses the analysis provenance check, which gains a `documents_changed` reason. The same "Outdated" badge shows
+  on analysis, strategy and summary versions.
+- The summary shows "Facts changed since this summary — re-run analysis and strategy, then regenerate" with the
+  reasons. "Approve & share" is blocked (409 `SUMMARY_OUTDATED`) until the lawyer regenerates, or ticks "share this
+  older version anyway" (`confirm_outdated`). The confirmation and reasons are recorded in the `client_summary.shared`
+  audit event.
+- No migration. Tests: `test_client_summary.py` (the 3 staleness tests), `test_provenance.py`
+  (`documents_changed`), `frontend/tests/clientSummaryView.test.mjs`.
 

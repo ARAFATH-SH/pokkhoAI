@@ -12,6 +12,7 @@ from app.auth.dependencies import LawyerDep, SessionFactoryDep, UserSessionDep, 
 from app.auth.repository import write_audit_event
 from app.cases.dependencies import CaseAccessDep, CaseAccessShortDep, require_case_permission
 from app.client_summaries import service
+from app.client_summaries.staleness import CaseNow, outdated_reasons
 from app.client_summaries.schemas import ClientSummaryOut, SummaryApprove, SummaryEdit
 from app.client_summaries.text import check_text
 from app.database import user_transaction
@@ -21,12 +22,14 @@ router = APIRouter(prefix="/api/v1/lawyer/cases/{case_id}/client-summaries", tag
 SummaryIdPath = Annotated[UUID, Path(description="Client summary version ID")]
 
 
-async def _out(session: AsyncSession, row: dict) -> ClientSummaryOut:
+async def _out(session: AsyncSession, row: dict, now: CaseNow | None = None) -> ClientSummaryOut:
     versions = (await session.execute(text(
         "SELECT (SELECT version FROM public.case_analyses WHERE id = :a), "
         "(SELECT version FROM public.strategy_trees WHERE id = :t)"),
         {"a": row["analysis_id"], "t": row["strategy_tree_id"]})).one()
-    return ClientSummaryOut(**row, analysis_version=versions[0], strategy_version=versions[1])
+    reasons = await outdated_reasons(session, row, now)
+    return ClientSummaryOut(**row, analysis_version=versions[0], strategy_version=versions[1],
+                            outdated=bool(reasons), outdated_reasons=reasons)
 
 
 async def _audit(session, request: Request, user, action: str, row: dict, details: dict | None = None) -> None:
@@ -106,7 +109,8 @@ async def create_summary(request: Request, access: CaseAccessShortDep, user: Law
 @router.get("", summary="List client summary versions", description="All versions, newest first.",
             response_model=list[ClientSummaryOut], responses=problem_responses(401, 403, 404))
 async def list_summaries(access: CaseAccessDep, session: UserSessionDep) -> list[ClientSummaryOut]:
-    return [await _out(session, row) for row in await service.versions(session, access.case_id)]
+    now = CaseNow(session, access.case_id)
+    return [await _out(session, row, now) for row in await service.versions(session, access.case_id)]
 
 
 @router.get("/latest", summary="Latest client summary version", description="404 when none exists yet.",
@@ -208,7 +212,9 @@ async def english_summary(request: Request, access: CaseAccessShortDep, user: La
     summary="Approve & share with the client",
     description=("Publishes this version (the latest) to the client: it appears in the client's Summaries with a "
                  "Bangla PDF; the summary shared before it is withdrawn. share_english also shows the generated "
-                 "English text to clients whose language is English. Audit-logged."),
+                 "English text to clients whose language is English. When the case changed since the analysis or "
+                 "strategy the summary was built from (facts, documents, hearings, or a newer version), 409 "
+                 "SUMMARY_OUTDATED unless confirm_outdated is true; the confirmation is audit-logged."),
     response_model=ClientSummaryOut,
     responses=problem_responses(401, 403, 404, 409, 422),
     dependencies=[Depends(require_same_origin)],
@@ -226,9 +232,16 @@ async def approve_summary(request: Request, access: CaseAccessDep, user: LawyerD
         raise HTTPException(status_code=409, detail="This version is already shared.")
     if payload.share_english and not row["body_en"]:
         raise HTTPException(status_code=409, detail="Generate the English text before sharing it.")
+    reasons = await outdated_reasons(session, row)
+    if reasons and not payload.confirm_outdated:
+        raise HTTPException(status_code=409, detail={
+            "code": "SUMMARY_OUTDATED", "params": {"reasons": ",".join(reasons)},
+            "message": "Facts changed since this summary. Re-run analysis and strategy, then regenerate, "
+                       "or confirm sharing this older version."})
     shared = await service.share(session, row, user.id, payload.share_english)
     if shared is None:
         raise HTTPException(status_code=409, detail="This version is already shared.")
     await _audit(session, request, user, "client_summary.shared", shared,
-                 {"client_update_id": str(shared["client_update_id"]), "english": shared["share_english"]})
+                 {"client_update_id": str(shared["client_update_id"]), "english": shared["share_english"],
+                  "outdated_reasons": reasons, "confirmed_outdated": bool(reasons)})
     return await _out(session, shared)

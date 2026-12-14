@@ -39,7 +39,7 @@ export function ProvenanceBlock({
     language,
   );
   const reasons = provenance.outdatedReasons;
-  const stale = reasons.includes("facts_changed") || reasons.includes("hearing_changed");
+  const stale = reasons.some((reason) => reason !== "analysis_newer");
   const selection = provenance.selection;
   return (
     <div className="provenance mt-3">
