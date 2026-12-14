@@ -2,9 +2,6 @@
 
 **AI decision support for lawyers in Bangladesh.** A lawyer uploads case documents. PokkhoAI extracts the facts, finds the relevant Bangladeshi law with citations, maps out strategy and likely opposing moves, and prepares a plain Bangla summary the client sees only after the lawyer approves it.
 
-Team Alu.exe · AI Builders Congress 2026 · JusticeSphere
-Live app: https://pokkhoai.vercel.app · Code: https://github.com/PaulAka5h/pokkho-ai
-
 ## Problem
 
 - A case file can run to hundreds of scanned pages in Bangla and English.
@@ -155,7 +152,7 @@ Break-even is about **216 paying lawyers**. Five on-premise firms paying the mon
 | Photo | Name | Role |
 |---|---|---|
 | ![Madhab Krishna Paul Akash](/team/akash.jpg) | Madhab Krishna Paul Akash | Team Leader |
-| ![Shifat Al Mamun](/team/shifat.jpg) | Shifat Al Mamun | Team Lead |
+| ![Shifat Al Mamun](/team/shifat.jpg) | Shifat Al Mamun | Documentation Expert |
 | ![S.M Danial](/team/danial.jpg) | S.M Danial | Domain Expert |
 | ![Zinain Afrin Elma](/team/elma.jpg) | Zinain Afrin Elma | Product/UX Designer |
 | ![MD. All Arafath Sojib](/team/arafath.jpg) | MD. All Arafath Sojib | Full-Stack Developer |
