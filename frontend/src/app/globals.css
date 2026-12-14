@@ -3205,8 +3205,10 @@ html[lang="en"] .calendar-large {
 
 .landing-header {
   display: flex;
+  width: 100%;
   align-items: center;
   justify-content: space-between;
+  gap: 16px;
   max-width: 1180px;
   margin: 0 auto;
 }
@@ -3280,6 +3282,10 @@ html[lang="en"] .calendar-large {
 }
 
 @media (max-width: 820px) {
+  .landing-header .brand-logo {
+    width: clamp(72px, 30vw, 132px);
+  }
+
   .landing-grid {
     grid-template-columns: 1fr;
     padding: 52px 0;
