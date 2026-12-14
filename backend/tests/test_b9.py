@@ -1,7 +1,9 @@
 import secrets
 
 from fastapi.testclient import TestClient
+from pydantic import SecretStr
 
+from app.auth.sender import ResendPasswordResetSender
 from app.main import create_app
 
 ORIGIN = {"Origin": "http://localhost:3000"}
@@ -43,8 +45,16 @@ def create_case(client: TestClient) -> str:
     return response.json()["id"]
 
 
-def test_password_forgot_is_generic_and_reset_is_single_use(api_client) -> None:
+def test_password_forgot_is_generic_and_reset_is_single_use(api_client, monkeypatch) -> None:
     email = register_and_login(api_client)
+    api_client.app.state.settings.resend_api_key = SecretStr("test-resend-key")
+    api_client.app.state.settings.email_from = "PokkhoAI <auth@example.com>"
+    sent_to: list[str] = []
+    monkeypatch.setattr(
+        ResendPasswordResetSender,
+        "send_reset",
+        lambda _sender, recipient, _token: sent_to.append(recipient),
+    )
 
     unknown = api_client.post(
         "/api/v1/auth/password/forgot",
@@ -56,9 +66,22 @@ def test_password_forgot_is_generic_and_reset_is_single_use(api_client) -> None:
         headers=ORIGIN,
         json={"email": email},
     )
+    client_email = f"b9-client-{secrets.token_hex(8)}@example.com"
+    created_client = api_client.post(
+        "/api/v1/clients",
+        headers=ORIGIN,
+        json={"display_name": "SAMPLE_DATA_NOT_REAL_LAW Client", "email": client_email},
+    )
+    assert created_client.status_code == 201
+    client_reset = api_client.post(
+        "/api/v1/auth/password/forgot",
+        headers=ORIGIN,
+        json={"email": client_email},
+    )
 
-    assert unknown.status_code == known.status_code == 200
-    assert unknown.json() == known.json()
+    assert unknown.status_code == known.status_code == client_reset.status_code == 200
+    assert unknown.json() == known.json() == client_reset.json()
+    assert sent_to == [email]
 
     bad_reset = api_client.post(
         "/api/v1/auth/password/reset",

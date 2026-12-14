@@ -26,7 +26,7 @@ APP_ORIGIN = "http://localhost:3000"
 
 load_dotenv(BACKEND_DIR / ".env")
 # Tests never reach external providers and never see provider keys, whatever .env says.
-for _secret in ("GEMINI_API_KEY",):
+for _secret in ("GEMINI_API_KEY", "RESEND_API_KEY", "EMAIL_FROM"):
     os.environ.pop(_secret, None)
 # The suite runs with TEST_EMBEDDING_PROVIDER (default e5_small_onnx, the product default;
 # legal_copilot_test must be embedded with that model). TEST_EMBEDDING_PROVIDER=hf_api runs

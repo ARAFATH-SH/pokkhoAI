@@ -2,7 +2,7 @@
 
 This file is the single list of external services that may receive project data. The LLM gateway reads the approved list from configuration (`LLM_APPROVED_PROVIDERS`) and refuses to send case content to anything not on it.
 
-Last updated: 2026-11-23
+Last updated: 2026-12-14
 
 ## Current state
 
@@ -24,6 +24,7 @@ Last updated: 2026-11-23
 | Neon (managed Postgres, free plan) | Database for the Render demo | Synthetic only (demo lawyer, `SAMPLE_DATA_NOT_REAL_LAW` case, public statute text) | Directed by the project owner 2026-11-21 for the demo; review checklist not completed. RLS stays forced (see `deploy/neon_setup.md`) |
 | Backblaze B2 (S3-compatible, free tier) | Original uploaded documents for the Render demo | Synthetic only | Directed by the project owner 2026-11-21 for the demo; review checklist not completed |
 | Render (free web service) | Hosts the demo API container | Synthetic only (processes all demo requests in memory) | Directed by the project owner 2026-11-21 for the demo; review checklist not completed |
+| Resend API (`https://api.resend.com/emails`) | Lawyer password-reset email delivery | Recipient email address and single-use password-reset link only; no case or document content | Used only when `RESEND_API_KEY` and `EMAIL_FROM` are configured; delivery is limited to active lawyer accounts |
 
 ### LLM fallback chain
 

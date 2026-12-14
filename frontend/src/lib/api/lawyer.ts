@@ -1386,9 +1386,9 @@ function toClient(row: Api["ClientResponse"]) {
 export async function listClients(): Promise<ClientSummary[]> {
   return withDemoFallback(
     async () =>
-      (await backend<Api["ClientResponse"][]>("/api/v1/clients")).map((row) => ({
+      (await backend<Api["ClientSummaryResponse"][]>("/api/v1/clients")).map((row) => ({
         ...toClient(row),
-        caseCount: 0,
+        caseCount: row.case_count,
       })),
     () => demo.listClients(),
   );
@@ -1398,7 +1398,11 @@ export async function getClientDetail(clientId: string): Promise<ClientDetail | 
   return withDemoFallback(
     async () => {
       const row = await backendOrNull<Api["ClientResponse"]>(`/api/v1/clients/${encodeURIComponent(clientId)}`);
-      return row ? { ...toClient(row), cases: [] } : null;
+      if (!row) return null;
+      const cases = await backend<Api["CaseListResponse"][]>(
+        `/api/v1/clients/${encodeURIComponent(clientId)}/cases`,
+      );
+      return { ...toClient(row), cases: cases.map((matter) => toMatter(matter)) };
     },
     () => demo.getClientDetail(clientId),
   );

@@ -58,6 +58,8 @@ class Settings(BaseSettings):
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
     database_url: str | None = Field(default=None, min_length=1)
     app_origin: AnyHttpUrl = "http://localhost:3000"
+    resend_api_key: SecretStr | None = None
+    email_from: str | None = None
     session_cookie_secure: bool | None = None
     session_idle_minutes: int = Field(default=30, gt=0)
     session_absolute_hours: int = Field(default=12, gt=0)
