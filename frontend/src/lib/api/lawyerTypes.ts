@@ -514,6 +514,8 @@ export type Reassessment = {
   analysisId: string;
   treeId: string | null;
   tasks: string[];
+  /** Legal elements and open facts from the reassessment: analysis content, never tasks. */
+  analysisNotes: string[];
   suggestedNextDate: string | null;
   nextHearingId: string | null;
   clientUpdateId: string | null;

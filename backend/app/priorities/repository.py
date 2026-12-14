@@ -101,13 +101,21 @@ LEFT JOIN LATERAL (
 LEFT JOIN LATERAL (
   SELECT count(*) FILTER (WHERE t.status = 'open')::int AS open_tasks,
          max(t.updated_at) AS last_task_change,
-         COALESCE(json_agg(json_build_object('id', t.id, 'title', t.title, 'due_date', t.due_date,
-                                             'source', t.source, 'status', t.status,
-                                             'completed_at', t.completed_at, 'created_at', t.created_at)
+         COALESCE(json_agg(json_build_object('id', t.id, 'title', t.title, 'description', t.description,
+                                             'due_date', t.due_date, 'source', t.source, 'status', t.status,
+                                             'completed_at', t.completed_at, 'created_at', t.created_at,
+                                             'reassessment_number', r.number, 'hearing_at', h.scheduled_at)
                            ORDER BY t.due_date NULLS LAST, t.created_at, t.id)
-                  FILTER (WHERE t.status = 'open' OR t.completed_at >= :today_start - interval '7 days'),
+                  FILTER (WHERE t.status = 'open' OR t.completed_at >= :today_start - interval '30 days'),
                   '[]'::json) AS tasks
-  FROM public.lawyer_tasks t WHERE t.case_id = c.id AND t.status <> 'superseded'
+  FROM public.lawyer_tasks t
+  LEFT JOIN LATERAL (
+    SELECT x.hearing_id, (SELECT count(*) FROM public.case_reassessments y
+                          WHERE y.case_id = x.case_id AND (y.created_at, y.id) <= (x.created_at, x.id))::int AS number
+    FROM public.case_reassessments x WHERE x.id = t.reassessment_id
+  ) r ON true
+  LEFT JOIN public.hearings h ON h.id = r.hearing_id
+  WHERE t.case_id = c.id AND t.status IN ('open','done')
 ) tk ON true
 LEFT JOIN LATERAL (
   SELECT COALESCE(json_agg(json_build_object('id', d.id, 'title', d.title, 'due_date', d.due_date,

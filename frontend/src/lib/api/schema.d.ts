@@ -2169,7 +2169,7 @@ export interface paths {
         put?: never;
         /**
          * Add a task
-         * @description A manual task on the case, optionally with a due date. Audit-logged.
+         * @description A manual task on the case, optionally with a due date and a description (kept only when it adds to the title). Audit-logged.
          */
         post: operations["add_task_api_v1_lawyer_cases__case_id__tasks_post"];
         delete?: never;
@@ -4506,8 +4506,16 @@ export interface components {
              * @description The strategy version this reassessment created
              */
             tree_id: string | null;
-            /** Tasks */
+            /**
+             * Tasks
+             * @description Actions for the lawyer or team (each starts with a verb)
+             */
             tasks: string[];
+            /**
+             * Analysis Notes
+             * @description Legal elements and open facts from this reassessment; analysis content, never tasks
+             */
+            analysis_notes?: string[];
             /**
              * Suggested Next Date
              * @description Found in the order text by code; a draft only (Rule 5)
@@ -5283,9 +5291,14 @@ export interface components {
             draft_deadlines: components["schemas"]["DeadlineItem"][];
             /**
              * Tasks
-             * @description Open tasks, and tasks done in the last 7 days (for undo)
+             * @description Open tasks, and tasks done in the last 30 days (for undo)
              */
             tasks: components["schemas"]["TaskItem"][];
+            /**
+             * Task Groups
+             * @description Tasks grouped by case, groups in priority order, after the task filters
+             */
+            task_groups: components["schemas"]["TaskGroup"][];
             filters: components["schemas"]["FilterOptions"];
             /**
              * Total Cases
@@ -6179,8 +6192,54 @@ export interface components {
         TaskCreate: {
             /** Title */
             title: string;
+            /**
+             * Description
+             * @description Kept only if it adds to the title
+             */
+            description?: string | null;
             /** Due Date */
             due_date?: string | null;
+        };
+        /** TaskGroup */
+        TaskGroup: {
+            /**
+             * Case Id
+             * Format: uuid
+             */
+            case_id: string;
+            /** Reference No */
+            reference_no: string;
+            /** Title */
+            title: string;
+            /** Court */
+            court: string | null;
+            /** Case Type */
+            case_type: string;
+            /** Clients */
+            clients: components["schemas"]["ClientRef"][];
+            /** Next Hearing At */
+            next_hearing_at: string | null;
+            /**
+             * Days To Hearing
+             * @description Dhaka days until the next confirmed hearing
+             */
+            days_to_hearing: number | null;
+            /**
+             * Score
+             * @description The case's priority score (same as the priority list)
+             */
+            score: number;
+            /** Urgent */
+            urgent: boolean;
+            /** Open Count */
+            open_count: number;
+            /** Done Count */
+            done_count: number;
+            /**
+             * Tasks
+             * @description Open tasks by due date then creation; done tasks last
+             */
+            tasks: components["schemas"]["TaskItem"][];
         };
         /** TaskItem */
         TaskItem: {
@@ -6202,6 +6261,11 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            /**
+             * Description
+             * @description Only when it adds to the title; otherwise null
+             */
+            description: string | null;
             /** Due Date */
             due_date: string | null;
             /**
@@ -6210,12 +6274,27 @@ export interface components {
              */
             source: "reassessment" | "manual";
             /**
+             * Reassessment Number
+             * @description Which reassessment of the case (1, 2, ...) created it
+             */
+            reassessment_number: number | null;
+            /**
+             * Hearing At
+             * @description The hearing whose update led to that reassessment
+             */
+            hearing_at: string | null;
+            /**
              * Status
              * @enum {string}
              */
             status: "open" | "done";
             /** Overdue */
             overdue: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
             /** Completed At */
             completed_at: string | null;
         };
@@ -6233,6 +6312,8 @@ export interface components {
             case_id: string;
             /** Title */
             title: string;
+            /** Description */
+            description: string | null;
             /** Due Date */
             due_date: string | null;
             /**
@@ -6244,7 +6325,7 @@ export interface components {
              * Status
              * @enum {string}
              */
-            status: "open" | "done" | "superseded";
+            status: "open" | "done" | "superseded" | "moved_to_analysis";
             /** Completed At */
             completed_at: string | null;
         };
@@ -26958,6 +27039,14 @@ export interface operations {
                 q?: string | null;
                 /** @description Calendar month YYYY-MM */
                 month?: string | null;
+                /** @description Task groups: only this case */
+                task_case_id?: string | null;
+                /** @description Task groups: open (default) or done */
+                task_status?: "open" | "done";
+                /** @description Task groups: due within 7 days, or overdue */
+                task_due?: ("week" | "overdue") | null;
+                /** @description Task groups: also list done tasks (last in each group) */
+                show_done?: boolean;
             };
             header?: never;
             path?: never;

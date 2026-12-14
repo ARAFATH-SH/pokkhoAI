@@ -847,13 +847,3 @@ Migration `0044_priority_dashboard` (after `0043_client_summary_sections`; singl
   (ordering and reasons via the API, only own cases visible, another lawyer's cases/tasks hidden or 404, deadlines
   and overdue, task done/undo audit log, reassessment → tasks + draft deadline, digest once per day with only own
   cases).
-
-## Password reset email delivery (2026-12-14)
-
-- Implemented Resend delivery for active lawyer accounts only. The existing single-use token table and 30-minute
-  expiry remain unchanged; email content contains only the recipient address and reset link.
-- Forgot-password requests use the existing IP and per-user rate limiters and keep a generic response for unknown,
-  client, inactive, and rate-limited accounts. Missing email configuration returns `NOT_CONFIGURED`.
-- Frontend reset form is public and supports English and Bangla.
-- Mocked sender and route tests pass; frontend tests, lint, and TypeScript check pass. PostgreSQL-backed auth
-  integration tests were not run because the local test database is unavailable.

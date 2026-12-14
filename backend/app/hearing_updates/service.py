@@ -21,6 +21,7 @@ from app.client_summaries.sections import format_date, is_junk_order
 from app.database import user_transaction
 from app.facts import repository as facts_repo
 from app.priorities import tasks as priority_tasks
+from app.priorities.task_quality import split_actions
 from app.strategy_tree import service as strategy_service
 
 _BN_DIGITS = str.maketrans("০১২৩৪৫৬৭৮৯", "0123456789")
@@ -62,18 +63,20 @@ def _finding_changes(before: dict | None, after: dict) -> list[dict]:
             for name in sorted(old.keys() | new.keys()) if old.get(name) != new.get(name)]
 
 
-def _tasks(tree: dict | None, analysis: dict, suggested: date | None, confirmed: bool) -> list[str]:
-    tasks: list[str] = []
+def _tasks(tree: dict | None, analysis: dict, suggested: date | None, confirmed: bool) -> tuple[list[str], list[str]]:
+    """(tasks, analysis notes). Only actions the lawyer or team does become tasks ("File ...", "নোটিশ জারি
+    করুন"); legal elements and open facts ("The petitioner must be aggrieved") stay as analysis notes."""
+    items: list[str] = []
     if tree:
         for move in tree["root"]["children"]:
-            tasks.extend(move["requirements"])
-    tasks.extend(analysis["missing_information"])
+            items.extend(move["requirements"])
+    items.extend(analysis["missing_information"])
     if suggested and not confirmed:
-        tasks.append(f"Confirm the next hearing date (order text mentions {suggested.isoformat()}; draft only).")
+        items.append(f"Confirm the next hearing date (order text mentions {suggested.isoformat()}; draft only).")
     if not confirmed and not suggested:
-        tasks.append("Enter and confirm the next hearing date.")
-    seen: set[str] = set()
-    return [t for t in tasks if not (t in seen or seen.add(t))][:15]
+        items.append("Enter and confirm the next hearing date.")
+    tasks, notes = split_actions(items)
+    return tasks[:15], notes[:15]
 
 
 def _day(value, language: str) -> str:
@@ -172,12 +175,13 @@ async def submit_update(session_factory: async_sessionmaker[AsyncSession], *, ca
               drafted_by_ai)
             VALUES (:c, :o, :t, :b, :l, 'draft', true) RETURNING id
             """), {"c": case_id, "o": organization_id, "t": title, "b": body, "l": language})
+        tasks, analysis_notes = _tasks(tree, analysis, suggested, payload.next_hearing_confirmed)
         diff = {
             "changes": _finding_changes(analysis_service.to_out(previous_analysis) if previous_analysis else None,
                                         analysis),
             "closed_options": comparison["closed_options"], "new_options": comparison["new_options"],
             "tree_version": tree["version"], "analysis_version": analysis["version"],
-            "tasks": _tasks(tree, analysis, suggested, payload.next_hearing_confirmed),
+            "tasks": tasks, "analysis_notes": analysis_notes,
             "suggested_next_date": suggested.isoformat() if suggested else None,
             "next_hearing_id": str(next_hearing_id) if next_hearing_id else None,
         }
@@ -224,6 +228,7 @@ def reassessment_out(row: dict) -> dict:
     return {"id": row["id"], "hearing_id": row["hearing_id"], "hearing_update_id": row["hearing_update_id"],
             "changes": diff["changes"], "closed_options": diff["closed_options"], "new_options": diff["new_options"],
             "tree_version": diff["tree_version"], "analysis_version": diff["analysis_version"], "tasks": diff["tasks"],
+            "analysis_notes": diff.get("analysis_notes", []),
             "analysis_id": row["analysis_id"], "tree_id": row["tree_id"],
             "suggested_next_date": diff["suggested_next_date"], "next_hearing_id": diff["next_hearing_id"],
             "client_update_id": row["client_update_id"], "client_update_status": row["client_update_status"],

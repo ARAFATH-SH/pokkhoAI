@@ -123,6 +123,7 @@ export function ReassessmentCard({
       <TextList title={copy.closedOptions} items={reassessment.closedOptions} />
       <TextList title={copy.newOptions} items={reassessment.newOptions} />
       <TextList title={copy.tasks} items={reassessment.tasks} />
+      <TextList title={copy.analysisNotes} items={reassessment.analysisNotes} />
     </div>
   );
 }

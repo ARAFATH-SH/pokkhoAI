@@ -56,8 +56,9 @@ export async function addTaskAction(form: FormData) {
   const caseId = id(form, "caseId");
   const title = field(form, "title", 500);
   const due = field(form, "dueDate", 10);
+  const description = field(form, "description", 2000);
   if (!caseId || !title || (due && !DAY.test(due))) redirect(`${TODAY}?error=1`);
-  await run(() => addTask(caseId, title, due || null));
+  await run(() => addTask(caseId, title, due || null, description || null));
 }
 
 export async function addDeadlineAction(form: FormData) {

@@ -13,6 +13,7 @@ export type PriorityRow = Api["PriorityRow"];
 export type UpcomingHearing = Api["UpcomingHearing"];
 export type DeadlineItem = Api["DeadlineItem"];
 export type TaskItem = Api["TaskItem"];
+export type TaskGroup = Api["TaskGroup"];
 export type NotificationList = Api["NotificationList"];
 export type LawyerNotification = Api["NotificationOut"];
 
@@ -23,6 +24,10 @@ export type PriorityFilters = {
   urgent?: boolean;
   q?: string;
   month?: string;
+  taskCaseId?: string;
+  taskStatus?: "open" | "done";
+  taskDue?: "week" | "overdue";
+  showDone?: boolean;
 };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -38,6 +43,10 @@ export function priorityQuery(filters: PriorityFilters): string {
   if (filters.urgent) params.set("urgent", "true");
   if (text(filters.q, 200)) params.set("q", text(filters.q, 200));
   if (filters.month && MONTH.test(filters.month)) params.set("month", filters.month);
+  if (filters.taskCaseId && UUID.test(filters.taskCaseId)) params.set("task_case_id", filters.taskCaseId);
+  if (filters.taskStatus === "done") params.set("task_status", "done");
+  if (filters.taskDue === "week" || filters.taskDue === "overdue") params.set("task_due", filters.taskDue);
+  if (filters.showDone) params.set("show_done", "true");
   const query = params.toString();
   return query ? `?${query}` : "";
 }
@@ -53,6 +62,7 @@ function emptyDashboard(month?: string): PriorityDashboard {
     deadlines: [],
     draft_deadlines: [],
     tasks: [],
+    task_groups: [],
     filters: { courts: [], case_types: [], clients: [] },
     total_cases: 0,
   };
@@ -76,10 +86,10 @@ export async function markNotificationsRead(): Promise<void> {
   await backend<void>("/api/v1/lawyer/notifications/read", { method: "POST" });
 }
 
-export async function addTask(caseId: string, title: string, dueDate: string | null) {
+export async function addTask(caseId: string, title: string, dueDate: string | null, description: string | null) {
   return backend<Api["TaskOut"]>(caseUrl(caseId, "/tasks"), {
     method: "POST",
-    json: { title, due_date: dueDate },
+    json: { title, due_date: dueDate, description },
   });
 }
 

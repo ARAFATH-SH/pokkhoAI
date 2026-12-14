@@ -25,7 +25,9 @@ class _NodeDraft(BaseModel):
 
     move: str = Field(min_length=1, max_length=400)
     legal_basis: list[LegalBasisDraft] = Field(max_length=3)
-    requirements: list[str] = Field(max_length=5)
+    requirements: list[str] = Field(max_length=5, description=(
+        "Concrete steps for the lawyer or team, each starting with a verb (file, bring, request ...); "
+        "never a legal element or condition"))
     risk: Level
     cost: Level
     time: Level

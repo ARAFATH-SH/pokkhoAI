@@ -40,7 +40,7 @@ from app.strategy_tree.schemas import (
     StrategyFlatDraft,
 )
 
-PROMPT_VERSION = "strategy-tree-v3-compact"  # v3: input = compact findings JSON only
+PROMPT_VERSION = "strategy-tree-v4-actions"  # v4: requirements are actions; v3: compact findings JSON
 logger = logging.getLogger("pokkhoai")
 # Strategy's own LLM deadline (analysis has its own); still capped by the request deadline,
 # so POST /strategy answers within the frontend's 120 s timeout.
@@ -64,7 +64,10 @@ Return the game tree as a FLAT list of nodes; each node names its parent:
   ids like m1r1c1.
 For every node give: move (one or two sentences), legal_basis (the chunk_id of a finding and a quote
 copied exactly from that finding's quote or one of its element quotes), requirements, risk, cost, time (low/medium/high/unknown), strength
-(strong/moderate/weak/insufficient) and reasons (1 to 4 short sentences)."""
+(strong/moderate/weak/insufficient) and reasons (1 to 4 short sentences).
+requirements are concrete steps the lawyer or the team must take for that move, each starting with a verb
+(file, bring, prepare, request, serve, obtain, collect ...), e.g. "Request the certified copy of the order".
+Legal elements or conditions ("The petitioner must be aggrieved") are not requirements: put them in reasons."""
 
 
 class StrategyError(Exception):

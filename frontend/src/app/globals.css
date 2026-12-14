@@ -3983,3 +3983,120 @@ html[lang="en"] .calendar-large {
     align-items: flex-start;
   }
 }
+
+/* ---------- Tasks grouped by case ---------- */
+.case-code {
+  margin-left: 4px;
+  padding: 1px 6px;
+  color: var(--color-muted);
+  background: #eef0f2;
+  border-radius: 99px;
+  font-size: max(var(--text-floor, 0px), calc(7.5px * var(--type-scale, 1)));
+  font-weight: 600;
+}
+
+.task-filters {
+  margin-top: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: flex-end;
+}
+
+.task-filters label {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: max(var(--text-floor, 0px), calc(8px * var(--type-scale, 1)));
+  font-weight: 600;
+}
+
+.task-filters select {
+  max-width: 220px;
+  height: 36px;
+  padding: 0 8px;
+  background: #fff;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+}
+
+.task-filters .urgent-toggle {
+  flex-direction: row;
+  align-self: center;
+}
+
+.task-groups {
+  margin-top: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.task-group {
+  padding: 10px 14px;
+  background: #fff;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+}
+
+.task-group.urgent {
+  border-left: 3px solid #b42318;
+}
+
+.task-group > summary {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  cursor: pointer;
+  list-style: none;
+}
+
+.task-group > summary::-webkit-details-marker {
+  display: none;
+}
+
+.task-group-title {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.task-group-title small {
+  color: var(--color-muted);
+  font-size: max(var(--text-floor, 0px), calc(8.5px * var(--type-scale, 1)));
+}
+
+.urgent-tag {
+  padding: 2px 7px;
+  color: #fff;
+  background: #b42318;
+  border-radius: 99px;
+  font-size: max(var(--text-floor, 0px), calc(7.5px * var(--type-scale, 1)));
+  font-style: normal;
+  font-weight: 700;
+}
+
+.task-description {
+  margin: 2px 0;
+  color: var(--color-text);
+  font-size: max(var(--text-floor, 0px), calc(9px * var(--type-scale, 1)));
+}
+
+.done-tasks,
+.add-in-group {
+  margin-top: 8px;
+}
+
+.done-tasks > summary,
+.add-in-group > summary {
+  color: var(--color-muted);
+  cursor: pointer;
+  font-size: max(var(--text-floor, 0px), calc(8.5px * var(--type-scale, 1)));
+  font-weight: 600;
+}
+
+.task-group > .text-link {
+  margin-top: 8px;
+  display: inline-block;
+}

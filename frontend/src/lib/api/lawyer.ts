@@ -831,6 +831,7 @@ function toReassessment(row: ReassessmentRow): Reassessment {
     analysisId: row.analysis_id,
     treeId: row.tree_id ?? null,
     tasks: row.tasks,
+    analysisNotes: row.analysis_notes ?? [],
     suggestedNextDate: row.suggested_next_date ?? null,
     nextHearingId: row.next_hearing_id,
     clientUpdateId: row.client_update_id,
