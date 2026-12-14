@@ -8,13 +8,7 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: titleFor(language, "lawyerSettings") };
 }
 
-export default async function SettingsPage({
-  searchParams,
-}: {
-  searchParams: Promise<{ edit?: string; profile?: string; photo?: string }>;
-}) {
-  const { edit, profile: profileResult, photo: photoResult } = await searchParams;
+export default async function SettingsPage() {
   const language = await getLanguage();
-  const params = { edit, profile: profileResult, photo: photoResult };
-  return <LawyerSettingsContent language={language} variant="settings" searchParams={params} />;
+  return <LawyerSettingsContent language={language} />;
 }

@@ -733,3 +733,46 @@ Migrations `0040_llm_usage_and_cache` (usage log, result cache, organization bud
 - No migration. Tests: `test_client_summary.py` (the 3 staleness tests), `test_provenance.py`
   (`documents_changed`), `frontend/tests/clientSummaryView.test.mjs`.
 
+## Lawyer profile v2 (2026-12-14, branch `feat/lawyer-profile-v2`)
+
+Migration `0042_lawyer_profile_v2` (after `0041_client_summaries`; single Alembic head).
+
+- **Profile.** Designation, Bar Association, Bar Council / High Court Division / Appellate Division enrollment,
+  chamber, location, languages, bio in Bangla and/or English (≤1,000 characters each), practice areas + other, court
+  practice, and the repeatable sections: education, experience, memberships, expertise, notable cases (public or
+  reported, or anonymized), achievements (awards, publications, research, contributions). Also specializations,
+  availability (weekly Asia/Dhaka slots, notes, unavailable dates) and chamber address. Years of experience come from
+  the enrollment year when there is one, otherwise from the lawyer's own number. A completeness meter is shown to
+  the lawyer only. Every change is audit-logged (field names only).
+- **No outcome claims.** There is no win-rate, success-percentage or guarantee field. Free text claiming one
+  (percentages, "guaranteed", "success rate", শতভাগ, নিশ্চিত জয় …) is refused with 422 `PROFILE_CONDUCT_WORDING`,
+  which lists the phrases.
+- **Verification.** Items: Bar Council enrollment, identity, professional credentials, chamber information. The
+  lawyer uploads evidence (PDF/PNG/JPEG, private storage, never shown to clients), which creates a PENDING submission.
+  Only an active platform admin can verify or reject, through SECURITY DEFINER functions that check again in the
+  database. An admin never reviews their own submission, and decisions and evidence views are audit-logged. The
+  lawyer has no status endpoint, no UPDATE grant, and RLS allows only pending inserts. A verified item expires after
+  `LAWYER_VERIFICATION_VALID_MONTHS` (default 12). Badges appear only for verified, unexpired items; "Verified
+  lawyer" needs Bar Council enrollment and identity.
+- **Client visibility.** There is a "Show to my clients" toggle per section. Defaults ON: photo, designation,
+  chamber, practice areas, courts, languages, availability, verified badges, phone. Everything else is OFF.
+  Existing explicit choices are kept, and only the new default-on sections are added. Clients see the profiles of
+  the active lead/team lawyers on their own open case (`/api/v1/client/cases/{id}/lawyers…`). Any other lawyer,
+  case or client gets a 404. There is no public profile.
+- **Security review follow-ups (fixed):**
+  - The migration adds the `app_owner` policies for Neon (`ensure_owner_policies`); without them the admin queue and the badges would see no rows in production.
+  - Evidence uploads get their own body limit (51 MB, session only) instead of the 2 MB default.
+  - A team lawyer's login phone is never shown to clients; only a public phone is.
+  - Inactive or non-lawyer accounts are hidden from clients.
+  - INSERT grants are per column, and back-dated submissions are refused.
+  - Upload validation runs off the event loop.
+  - Evidence objects are removed if the request fails or is cancelled.
+  - Admins can revoke a verified item; a reason is required.
+  - Listing evidence files is audit-logged.
+- **Not yet configured:** evidence upload needs the malware scanner in production. Without it the endpoint
+  returns 503 NOT_CONFIGURED, failing closed like document uploads.
+- **Known limitation (predates this branch):** a lawyer who belongs to two organizations gets 409 from
+  `/lawyer/profile` (`resolve_actor_organization`).
+- Tests: `backend/tests/test_lawyer_profile_v2.py`, plus updates to `test_lawyer_profile.py` for the v2 bio fields and
+  defaults.
+

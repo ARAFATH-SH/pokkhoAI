@@ -5,6 +5,7 @@ import { AuthLayout } from "@/components/AuthLayout";
 import { SetPasswordForm } from "@/components/SetPasswordForm";
 import { dictionaries, titleFor } from "@/lib/i18n";
 import { getLanguage } from "@/lib/language";
+import { dashboardFor } from "@/lib/routeAccess";
 import { getSession } from "@/lib/session";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -16,7 +17,7 @@ export default async function ClientSetPasswordPage() {
   const session = await getSession();
   if (!session) redirect("/client/login");
   if (!session.passwordChangeRequired) {
-    redirect(session.role === "client" ? "/client/dashboard" : "/lawyer/dashboard");
+    redirect(dashboardFor(session.role));
   }
 
   const language = await getLanguage();

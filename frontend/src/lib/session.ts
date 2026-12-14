@@ -9,8 +9,9 @@ import {
   backendRequest,
   type Api,
 } from "@/lib/api/backendClient";
+import { dashboardFor } from "@/lib/routeAccess";
 
-export type Role = "lawyer" | "client";
+export type Role = "lawyer" | "client" | "admin";
 /**
  * passwordChangeRequired: the backend refuses everything but password change
  * and logout until the user replaces a lawyer-set temporary password. Only
@@ -48,7 +49,8 @@ export async function hasSessionCookie(): Promise<boolean> {
 }
 
 function roleFor(user: Api["UserResponse"]): Role {
-  return user.role === "client" ? "client" : "lawyer";
+  if (user.role === "client" || user.role === "admin") return user.role;
+  return "lawyer";
 }
 
 /** The signed-in user. The backend decides the role; mock sign-in is development only. */
@@ -88,7 +90,8 @@ async function isPasswordChangeRequired(response: Response): Promise<boolean> {
 }
 
 export async function setMockSession(role: Role): Promise<boolean> {
-  if (!isMockAuthEnabled()) return false;
+  // Mock sign-in never creates an admin session.
+  if (!isMockAuthEnabled() || role === "admin") return false;
 
   const store = await cookies();
   store.set(SESSION_COOKIE, `${MOCK_PREFIX}${role}`, cookieOptions());
@@ -120,7 +123,12 @@ export async function signInWithBackend(
   try {
     response = await backendRequest("/api/v1/auth/login", {
       method: "POST",
-      json: { email, password, expected_role: expectedRole } satisfies Api["LoginRequest"],
+      // The backend has no admin portal value: an admin login is checked below and refused otherwise.
+      json: {
+        email,
+        password,
+        ...(expectedRole === "admin" ? {} : { expected_role: expectedRole }),
+      } satisfies Api["LoginRequest"],
     });
   } catch (error) {
     if (error instanceof BackendUnavailable) return { status: "UNAVAILABLE" };
@@ -131,8 +139,11 @@ export async function signInWithBackend(
   const token = tokenFrom(response);
   if (!token) return { status: "INVALID" };
   const user = (await response.json()) as Api["UserResponse"];
-  // Defence in depth: never keep a session for the other portal's role.
-  if (roleFor(user) !== expectedRole) return { status: "INVALID" };
+  // Defence in depth: never keep a session for the other portal's role (end it on the backend too).
+  if (roleFor(user) !== expectedRole) {
+    await backendRequest("/api/v1/auth/logout", { method: "POST", token }).catch(() => undefined);
+    return { status: "INVALID" };
+  }
 
   (await cookies()).set(SESSION_COOKIE, token, cookieOptions());
   return { role: roleFor(user), mustChangePassword: Boolean(user.must_change_password) };
@@ -159,11 +170,15 @@ export async function clearSession() {
 export async function readyDestination(session: Session | null): Promise<string | null> {
   if (!session) return null;
   if (session.passwordChangeRequired) return "/client/set-password";
-  const dashboard = session.role === "client" ? "/client/dashboard" : "/lawyer/dashboard";
+  const dashboard = dashboardFor(session.role);
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   if (!token || token.startsWith(MOCK_PREFIX)) return dashboard;
 
-  const probe = session.role === "client" ? "/api/v1/client/cases" : "/api/v1/lawyer/dashboard/overview";
+  const probe = {
+    client: "/api/v1/client/cases",
+    lawyer: "/api/v1/lawyer/dashboard/overview",
+    admin: "/api/v1/admin/lawyer-verifications?status=pending",
+  }[session.role];
   try {
     return (await backendRequest(probe, { token })).ok ? dashboard : null;
   } catch (error) {

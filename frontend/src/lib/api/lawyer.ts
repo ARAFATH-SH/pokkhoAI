@@ -44,7 +44,6 @@ import type {
   NewFactInput,
   NewHearingInput,
   NewMatterInput,
-  ProfileInput,
   Provenance,
   Reassessment,
   ResetPasswordState,
@@ -56,7 +55,6 @@ import type {
   Verification,
   VersionSummary,
 } from "@/lib/api/lawyerTypes";
-import { isValidProfileInput, nfc, normalizeBdPhone } from "@/lib/api/lawyerProfile";
 import { dictionaries, format, numberFor, pick, type Language } from "@/lib/i18n";
 import { getSession } from "@/lib/session";
 import { currentKeyNotes } from "@/lib/summaryNotes";
@@ -1581,7 +1579,6 @@ function toProfileDetail(row: Api["LawyerProfileResponse"]): LawyerProfileDetail
     chamberName: row.chamber_name ?? "",
     organizationName: row.organization_name,
     canEditOrganization: row.can_edit_organization,
-    visibleFields: row.client_visible_fields,
     photoId: row.photo_id ?? null,
     barEnrollmentNo: row.bar_enrollment_no ?? "",
     courts: row.courts,
@@ -1589,7 +1586,8 @@ function toProfileDetail(row: Api["LawyerProfileResponse"]): LawyerProfileDetail
     yearsExperience: row.years_experience ?? null,
     officeAddress: row.office_address ?? "",
     languages: row.languages,
-    bio: row.bio ?? "",
+    bioBn: row.bio_bn ?? "",
+    bioEn: row.bio_en ?? "",
     publicPhone: row.public_phone ?? "",
     publicEmail: row.public_email ?? "",
   };
@@ -1600,45 +1598,6 @@ export async function getLawyerProfileDetail(): Promise<LawyerProfileDetail | nu
   return withDemoFallback<LawyerProfileDetail | null>(
     async () => toProfileDetail(await backend<Api["LawyerProfileResponse"]>("/api/v1/lawyer/profile")),
     () => null,
-  );
-}
-
-export type ProfileResult = "ok" | "invalid" | "error" | "NOT_CONFIGURED";
-
-/** Update the profile (audit-logged by the backend). Email is never sent. */
-export async function updateLawyerProfile(input: ProfileInput, canEditOrganization: boolean): Promise<ProfileResult> {
-  if (!isValidProfileInput(input, canEditOrganization)) return "invalid";
-  const text = (value: string) => nfc(value) || null;
-  return withDemoFallback<ProfileResult>(
-    async () => {
-      try {
-        await backend<Api["LawyerProfileResponse"]>("/api/v1/lawyer/profile", {
-          method: "PATCH",
-          json: {
-            full_name: nfc(input.fullName),
-            phone: input.phone.trim() || null,
-            preferred_language: input.preferredLanguage,
-            chamber_name: text(input.chamberName),
-            bar_enrollment_no: text(input.barEnrollmentNo),
-            courts: input.courts.map(nfc).filter(Boolean),
-            practice_areas: input.practiceAreas,
-            years_experience: input.yearsExperience,
-            office_address: text(input.officeAddress),
-            languages: input.languages,
-            bio: text(input.bio),
-            public_phone: input.publicPhone.trim() ? normalizeBdPhone(input.publicPhone) : null,
-            public_email: input.publicEmail.trim() || null,
-            client_visible_fields: input.visibleFields,
-            ...(canEditOrganization ? { organization_name: nfc(input.organizationName) } : {}),
-          } satisfies Api["LawyerProfilePatch"],
-        });
-        return "ok";
-      } catch (error) {
-        if (!(error instanceof BackendError)) throw error;
-        return error.status === 422 ? "invalid" : "error";
-      }
-    },
-    () => "NOT_CONFIGURED",
   );
 }
 
