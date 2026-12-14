@@ -412,7 +412,7 @@ export type Finding = {
   reasons: string[];
 };
 
-export type OutdatedReason = "facts_changed" | "hearing_changed" | "analysis_newer";
+export type OutdatedReason = "facts_changed" | "documents_changed" | "hearing_changed" | "analysis_newer";
 
 /** What an analysis or strategy version was built from, and whether the case has moved on since. */
 export type Provenance = {

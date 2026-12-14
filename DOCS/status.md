@@ -719,3 +719,17 @@ Migrations `0040_llm_usage_and_cache` (usage log, result cache, organization bud
   but 0.933 in the full suite, so it depends on test order; this is the same on `deploy/render`.
 - Tests: `backend/tests/test_client_summary.py`, `backend/tests/test_token_usage.py`, the opt-in
   `backend/tests/perf/test_measure_token_flows.py`, and `frontend/tests/{clientSummaryView,aiBudget,clientUpdateLanguage}.test.mjs`.
+
+### Client summary staleness (2026-12-14, same branch)
+
+- A summary is **outdated** when, since the analysis it was built from, the confirmed facts, the case's documents (a
+  used document deleted, or a new one uploaded) or the hearings changed, or when a newer analysis or strategy exists.
+  This reuses the analysis provenance check, which gains a `documents_changed` reason. The same "Outdated" badge shows
+  on analysis, strategy and summary versions.
+- The summary shows "Facts changed since this summary — re-run analysis and strategy, then regenerate" with the
+  reasons. "Approve & share" is blocked (409 `SUMMARY_OUTDATED`) until the lawyer regenerates, or ticks "share this
+  older version anyway" (`confirm_outdated`). The confirmation and reasons are recorded in the `client_summary.shared`
+  audit event.
+- No migration. Tests: `test_client_summary.py` (the 3 staleness tests), `test_provenance.py`
+  (`documents_changed`), `frontend/tests/clientSummaryView.test.mjs`.
+

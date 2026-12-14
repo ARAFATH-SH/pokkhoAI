@@ -111,11 +111,12 @@ export async function approveClientSummary(
   caseId: string,
   summaryId: string,
   shareEnglish: boolean,
+  confirmOutdated = false,
 ): Promise<SummaryResult> {
   return summaryCall(() =>
     backend(summaryUrl(caseId, summaryId, "approve"), {
       method: "POST",
-      json: { share_english: shareEnglish } satisfies Api["SummaryApprove"],
+      json: { share_english: shareEnglish, confirm_outdated: confirmOutdated } satisfies Api["SummaryApprove"],
     }),
   );
 }

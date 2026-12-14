@@ -14,9 +14,9 @@ from app.client_summaries.text import (
     check_text,
     to_bangla_digits,
 )
-from tests.step_c_helpers import ORIGIN, lawyer_with_case, new_client, sql_as
+from tests.step_c_helpers import ORIGIN, lawyer_with_case, new_client, sample_pdf, sql_as, upload
 from tests.support.fake_llm import FakeLLM
-from tests.test_analysis import NEGLECT, add_fact
+from tests.test_analysis import NEGLECT, WITHDRAW, add_fact, analyse
 from tests.test_hearing_reassessment import make_hearing, update
 from tests.test_phase2_exit import create_invite_and_accept
 
@@ -250,3 +250,63 @@ def test_a_bangla_edit_drops_the_old_english_so_removed_text_cannot_reach_the_cl
     assert refused.status_code == 409  # English must be generated (and read) again for this version
     old = api_client.post(url(case_id, f"/{draft['id']}/english"), headers=ORIGIN)
     assert old.status_code == 200 and old.json()["version"] == 1  # stored text: no new call for an old version
+
+
+def test_a_summary_built_before_the_facts_changed_is_flagged_and_blocked_until_regenerated_or_confirmed(
+        api_client, summary_case, local_app_user_database_url):
+    user_id, case_id = summary_case
+    summary = create(api_client, case_id)
+    assert (summary["outdated"], summary["outdated_reasons"]) == (False, [])
+
+    add_fact(api_client, case_id, WITHDRAW)  # the case moved on after the analysis the summary was built from
+    stale = api_client.get(url(case_id, "/latest")).json()
+    assert stale["outdated"] is True and stale["outdated_reasons"] == ["facts_changed"]
+    assert api_client.get(url(case_id)).json()[0]["outdated_reasons"] == ["facts_changed"]  # history too
+    base = f"/api/v1/lawyer/cases/{case_id}"
+    analysis = api_client.get(f"{base}/analysis").json()["provenance"]
+    strategy = api_client.get(f"{base}/strategy").json()["provenance"]
+    assert analysis["outdated_reasons"] == ["facts_changed"] and strategy["outdated_reasons"] == ["facts_changed"]
+
+    blocked = api_client.post(url(case_id, f"/{summary['id']}/approve"), headers=ORIGIN, json={})
+    assert blocked.status_code == 409 and blocked.json()["code"] == "SUMMARY_OUTDATED"
+    assert blocked.json()["params"]["reasons"] == "facts_changed"
+    assert api_client.get(url(case_id, "/latest")).json()["status"] == "draft"  # nothing was shared
+
+    # Re-running analysis and strategy makes the summary point at older versions: still outdated.
+    analyse(api_client, case_id)
+    api_client.post(f"{base}/strategy", headers=ORIGIN, json={})
+    reasons = api_client.get(url(case_id, "/latest")).json()["outdated_reasons"]
+    assert reasons == ["facts_changed", "analysis_newer", "strategy_newer"]
+    # Regenerating builds from the current versions: no warning, approve works without a confirmation.
+    fresh = create(api_client, case_id)
+    assert (fresh["outdated"], fresh["version"]) == (False, 2)
+    shared = api_client.post(url(case_id, f"/{fresh['id']}/approve"), headers=ORIGIN, json={})
+    assert shared.status_code == 200 and shared.json()["status"] == "shared"
+
+
+def test_sharing_an_outdated_summary_needs_an_explicit_audited_confirmation(
+        api_client, summary_case, local_app_user_database_url):
+    user_id, case_id = summary_case
+    summary = create(api_client, case_id)
+    add_fact(api_client, case_id, WITHDRAW)
+    confirmed = api_client.post(url(case_id, f"/{summary['id']}/approve"), headers=ORIGIN,
+                                json={"confirm_outdated": True})
+    assert confirmed.status_code == 200 and confirmed.json()["status"] == "shared"
+    details = sql_as(local_app_user_database_url, user_id,
+                     "SELECT details FROM public.audit_logs WHERE case_id = :c AND action = 'client_summary.shared'",
+                     c=case_id)[0][0]
+    assert details["confirmed_outdated"] is True and details["outdated_reasons"] == ["facts_changed"]
+
+
+def test_a_new_or_deleted_document_makes_analysis_strategy_and_summary_outdated(api_client, summary_case):
+    _, case_id = summary_case
+    summary = create(api_client, case_id)
+    document = upload(api_client, case_id, sample_pdf(["SAMPLE_DATA_NOT_REAL_LAW a new receipt."]))
+    assert document.status_code == 201, document.text
+    base = f"/api/v1/lawyer/cases/{case_id}"
+    assert api_client.get(f"{base}/analysis").json()["provenance"]["outdated_reasons"] == ["documents_changed"]
+    assert api_client.get(f"{base}/strategy").json()["provenance"]["outdated_reasons"] == ["documents_changed"]
+    assert api_client.get(f"{base}/analysis/versions").json()[0]["outdated"] is True  # the version badge
+    assert api_client.get(url(case_id, "/latest")).json()["outdated_reasons"] == ["documents_changed"]
+    assert api_client.post(url(case_id, f"/{summary['id']}/approve"), headers=ORIGIN,
+                           json={}).json()["code"] == "SUMMARY_OUTDATED"

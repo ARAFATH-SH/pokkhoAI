@@ -88,3 +88,28 @@ test("the shared label appears only for a shared version with an approval time",
     "Shared with client on 14 Dec 2026",
   );
 });
+
+test("an outdated summary shows why and blocks approval until the lawyer confirms", async () => {
+  const { outdatedWarning, canApprove } = await import("../src/lib/clientSummaryView.ts");
+  const copy = {
+    outdatedTitle: "Facts changed since this summary — re-run analysis and strategy, then regenerate",
+    outdatedReasons: {
+      facts_changed: "Facts changed.",
+      documents_changed: "Documents changed.",
+      hearing_changed: "Hearing changed.",
+      analysis_newer: "Newer analysis.",
+      strategy_newer: "Newer strategy.",
+    },
+  };
+  assert.equal(outdatedWarning({ outdated: false, outdated_reasons: [] }, copy), null);
+  assert.deepEqual(outdatedWarning({ outdated: true, outdated_reasons: ["facts_changed", "strategy_newer", "x"] }, copy), {
+    title: copy.outdatedTitle,
+    lines: ["Facts changed.", "Newer strategy."],
+  });
+  const base = { disabled: false, dirty: false, busy: false, outdated: false, confirmOutdated: false };
+  assert.equal(canApprove(base), true);
+  assert.equal(canApprove({ ...base, outdated: true }), false);
+  assert.equal(canApprove({ ...base, outdated: true, confirmOutdated: true }), true);
+  assert.equal(canApprove({ ...base, outdated: true, confirmOutdated: true, dirty: true }), false);
+  assert.equal(canApprove({ ...base, busy: true }), false);
+});

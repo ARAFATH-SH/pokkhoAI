@@ -203,6 +203,21 @@ def test_outdated_reasons_compare_facts_and_latest_hearing_update():
     assert outdated_reasons(facts_hash(facts), None, None, made, CurrentState(facts, None, None)) == []
 
 
+def test_documents_changed_when_a_used_document_is_deleted_or_a_new_one_is_added():
+    facts, used, other = [_fact(uuid4())], uuid4(), uuid4()
+    made = datetime(2026, 12, 1, tzinfo=UTC)
+    earlier, later = made - timedelta(days=1), made + timedelta(days=1)
+
+    def reasons(*documents):
+        return outdated_reasons(facts_hash(facts), None, None, made, CurrentState(facts, None, None, documents),
+                                [used])
+
+    assert reasons((used, earlier, None), (other, earlier, None)) == []
+    assert reasons((used, earlier, later)) == ["documents_changed"]  # a document the version used was deleted
+    assert reasons((used, earlier, None), (other, later, None)) == ["documents_changed"]  # added afterwards
+    assert reasons((used, earlier, None), (other, later, later)) == []  # added and deleted again: no change
+
+
 # ------------------------------------------------------------------ missing information
 def test_missing_information_is_short_clear_and_never_raw_statute_text():
     provision = ("Whoever, being a police officer, wilfully neglects his duty or withdraws from the duties of his "

@@ -44,6 +44,7 @@ export function SummaryHistory({
               origin: copy.origin[version.origin],
               date: dateLabel(version.created_at, language),
             })}
+            {version.outdated ? ` · ${copy.outdatedShort}` : ""}
           </li>
         ))}
       </ul>

@@ -413,7 +413,7 @@ async def provenance_for(session: AsyncSession, case_id: UUID, row: dict, now: C
     now = now or await current_state(session, case_id)
     labels = labels if labels is not None else await hearing_labels(session, case_id)
     reasons = outdated_reasons(row["fact_set_hash"], row["selection"], row["hearing_update_id"],
-                               row["created_at"], now)
+                               row["created_at"], now, row["document_ids"])
     hearing = labels.get(row["hearing_id"])
     return {
         "hearing": {"id": row["hearing_id"], **hearing} if hearing else None,
@@ -463,7 +463,8 @@ async def list_versions(session: AsyncSession, case_id: UUID) -> list[dict]:
     now, labels = await current_state(session, case_id), await hearing_labels(session, case_id)
     out = []
     for r in rows.mappings():
-        reasons = outdated_reasons(r["fact_set_hash"], r["selection"], r["hearing_update_id"], r["created_at"], now)
+        reasons = outdated_reasons(r["fact_set_hash"], r["selection"], r["hearing_update_id"], r["created_at"], now,
+                                   r["document_ids"])
         out.append({"id": r["id"], "version": r["version"], "status": r["status"], "fact_set_hash": r["fact_set_hash"],
                     "provider": r["provider"], "model": r["model"], "origin": r["origin"], "findings": r["findings"],
                     "hearing_number": (labels.get(r["hearing_id"]) or {}).get("number"),
