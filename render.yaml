@@ -25,6 +25,10 @@ services:
         value: INFO
       - key: APP_ORIGIN
         sync: false               # your Vercel URL, e.g. https://pokkhoai.vercel.app (no trailing slash)
+      - key: RESEND_API_KEY
+        sync: false
+      - key: EMAIL_FROM
+        sync: false               # sender on a domain verified with Resend
       - key: SESSION_COOKIE_SECURE
         value: "true"
       - key: MFA_ENCRYPTION_KEY

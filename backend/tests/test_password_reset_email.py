@@ -1,5 +1,6 @@
 import asyncio
 from contextlib import asynccontextmanager
+import json
 import logging
 from uuid import uuid4
 
@@ -17,7 +18,7 @@ from app.main import create_app
 pytestmark = pytest.mark.no_database
 
 
-def sender(handler):
+def _sender(handler):
     return ResendPasswordResetSender(
         api_key=SecretStr("resend-test-secret"),
         email_from="PokkhoAI <auth@example.com>",
@@ -26,26 +27,30 @@ def sender(handler):
     )
 
 
-def test_resend_sender_posts_reset_link_with_bounded_timeout() -> None:
-    token = "test-reset-token-value"
+def test_sender_posts_reset_link_with_bounded_timeout() -> None:
     captured = {}
+    token = "test-reset-token-value"
 
     def handle(request: httpx.Request) -> httpx.Response:
         captured["request"] = request
         captured["body"] = request.read().decode()
         return httpx.Response(200, json={"id": "email-id"})
 
-    sender(handle).send_reset("lawyer@example.com", token)
+    _sender(handle).send_reset("lawyer@example.com", token)
 
     request = captured["request"]
     assert str(request.url) == "https://api.resend.com/emails"
     assert request.headers["Authorization"] == "Bearer resend-test-secret"
     assert request.extensions["timeout"]["read"] == 10
-    assert '"to":["lawyer@example.com"]' in captured["body"]
-    assert "https://pokkho.example/lawyer/reset-password#token=" + token in captured["body"]
+    payload = json.loads(captured["body"])
+    assert payload["to"] == ["lawyer@example.com"]
+    assert (
+        "https://pokkho.example/lawyer/reset-password#token=" + token
+        in payload["text"]
+    )
 
 
-def test_resend_sender_logs_failure_without_credentials_or_link(caplog) -> None:
+def test_sender_failure_logs_no_credentials_or_reset_link(caplog) -> None:
     token = "private-reset-token"
     api_key = "private-resend-key"
     link = f"https://pokkho.example/lawyer/reset-password#token={token}"
@@ -54,7 +59,7 @@ def test_resend_sender_logs_failure_without_credentials_or_link(caplog) -> None:
         return httpx.Response(500, text=f"{api_key} {link}")
 
     with caplog.at_level(logging.INFO):
-        sender(fail).send_reset("lawyer@example.com", token)
+        _sender(fail).send_reset("lawyer@example.com", token)
 
     assert "password_reset.email_failed" in caplog.text
     assert api_key not in caplog.text
@@ -62,7 +67,7 @@ def test_resend_sender_logs_failure_without_credentials_or_link(caplog) -> None:
     assert link not in caplog.text
 
 
-def test_forgot_password_only_queues_resend_for_active_lawyers(monkeypatch) -> None:
+def test_forgot_password_only_queues_for_active_lawyers(monkeypatch) -> None:
     async def run() -> None:
         app = create_app(
             Settings(
@@ -108,7 +113,9 @@ def test_forgot_password_only_queues_resend_for_active_lawyers(monkeypatch) -> N
             yield FakeSession()
 
         monkeypatch.setattr(auth_router, "find_login_user", find_user)
-        monkeypatch.setattr(auth_router, "consume_login_attempt", lambda *_args: _allow())
+        monkeypatch.setattr(
+            auth_router, "consume_login_attempt", lambda *_args: _allow()
+        )
         monkeypatch.setattr(auth_router, "consume_user_quota", consume_user_limit)
         monkeypatch.setattr(auth_router, "user_transaction", user_transaction)
         monkeypatch.setattr(
@@ -198,6 +205,53 @@ def test_forgot_password_without_resend_configuration_is_not_configured() -> Non
             )
         assert raised.value.status_code == 503
         assert "NOT_CONFIGURED" in raised.value.detail
+
+    asyncio.run(run())
+
+
+def test_forgot_password_rejects_rate_limited_ip(monkeypatch) -> None:
+    async def run() -> None:
+        app = create_app(
+            Settings(
+                app_env="test",
+                resend_api_key=SecretStr("test-resend-key"),
+                email_from="PokkhoAI <auth@example.com>",
+                llm_provider="ollama",
+                llm_approved_providers="ollama",
+                llm_fallback_chain="ollama",
+            )
+        )
+        request = Request(
+            {
+                "type": "http",
+                "method": "POST",
+                "path": "/api/v1/auth/password/forgot",
+                "headers": [],
+                "client": ("127.0.0.1", 1234),
+                "server": ("testserver", 80),
+                "scheme": "http",
+                "query_string": b"",
+                "app": app,
+            }
+        )
+
+        async def reject_ip(*_args):
+            return False
+
+        async def should_not_lookup_user(*_args):
+            raise AssertionError("rate-limited request must stop before account lookup")
+
+        monkeypatch.setattr(auth_router, "consume_login_attempt", reject_ip)
+        monkeypatch.setattr(auth_router, "find_login_user", should_not_lookup_user)
+        with pytest.raises(auth_router.HTTPException) as raised:
+            await auth_router.password_forgot(
+                request,
+                BackgroundTasks(),
+                object(),
+                auth_router.PasswordForgotRequest(email="lawyer@example.com"),
+            )
+
+        assert raised.value.status_code == 429
 
     asyncio.run(run())
 

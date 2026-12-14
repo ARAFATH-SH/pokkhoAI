@@ -27,7 +27,9 @@ class ResendPasswordResetSender:
             with httpx.Client(timeout=10, transport=self.transport) as client:
                 response = client.post(
                     "https://api.resend.com/emails",
-                    headers={"Authorization": f"Bearer {self.api_key.get_secret_value()}"},
+                    headers={
+                        "Authorization": f"Bearer {self.api_key.get_secret_value()}"
+                    },
                     json={
                         "from": self.email_from,
                         "to": [email],

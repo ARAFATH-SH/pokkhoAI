@@ -610,6 +610,13 @@ Tests: `tests/test_photo_rate_limits.py`.
 - Added live matter client-count badges from the case-members API. Client-to-matter counts still need a backend field because `ClientResponse` exposes no `case_count`; `toClient` currently has no reliable client-ID-to-matter mapping in the real API response.
 - Verification: `npm test` (13 passed), `npm run lint`, `npm run build`, and `npm audit --omit=dev` (0 vulnerabilities).
 
+## Password reset email delivery
+
+- Forgot-password requests return the same response for known and unknown addresses; only active lawyers receive a reset email.
+- Resend requires `RESEND_API_KEY` and `EMAIL_FROM`; `APP_ORIGIN` must be the deployed frontend origin. Resend receives the recipient address and reset link in a fixed email; no case or document content is sent.
+- Requests are limited by IP and lawyer account. Email delivery runs in a background task and logs only success or failure.
+- Verification: `backend/tests/test_password_reset_email.py`.
+
 ## Large documents (2026-12-14, branch `feat/large-documents`)
 
 Migrations `0032_large_documents` and `0033_huge_documents` (run `0030`, `0031`, `0032`, `0033` on Neon, in order, before deploying).
