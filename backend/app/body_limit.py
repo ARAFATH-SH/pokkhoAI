@@ -15,6 +15,8 @@ UPLOAD_LIMIT = 101 * 1024 * 1024  # default 100 MB file plus multipart overhead;
 SESSION_COOKIE = b"lc_session"
 PHOTO_PATH = re.compile(r"^/api/v1/lawyer/profile/photo/?$")
 PHOTO_LIMIT = 6 * 1024 * 1024  # 5 MB photo plus multipart overhead
+EVIDENCE_PATH = re.compile(r"^/api/v1/lawyer/profile/verifications/[a-z_]+/?$")
+EVIDENCE_LIMIT = 51 * 1024 * 1024  # up to 5 evidence files of 10 MB plus multipart overhead
 DEFAULT_LIMIT = 2 * 1024 * 1024
 
 
@@ -46,6 +48,8 @@ class BodySizeLimitMiddleware:
         path = scope.get("path", "")
         if UPLOAD_PATH.match(path) and self._has_session_cookie(scope):
             limit = self.upload_limit  # only a request that carries a session may send a large file
+        elif EVIDENCE_PATH.match(path) and self._has_session_cookie(scope):
+            limit = EVIDENCE_LIMIT
         elif PHOTO_PATH.match(path):
             limit = PHOTO_LIMIT
         else:

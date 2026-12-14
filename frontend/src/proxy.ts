@@ -2,8 +2,8 @@ import { NextResponse, type NextRequest } from "next/server";
 import { routeDecision, type Viewer } from "@/lib/routeAccess";
 
 /*
- * Server-side portal guard: /lawyer/* needs a lawyer session and /client/* a
- * client session (pages, route handlers and server actions alike). The role
+ * Server-side portal guard: /lawyer/* needs a lawyer session, /client/* a
+ * client session and /admin/* an admin session (pages, route handlers and server actions alike). The role
  * comes from the backend (/api/v1/me), never from the browser.
  */
 
@@ -42,7 +42,9 @@ async function resolveViewer(token: string | undefined): Promise<Resolved> {
   }
   if (!response.ok) return response.status >= 500 ? "unknown" : null;
   const user = (await response.json()) as { role?: string };
-  if (user.role === "lawyer" || user.role === "client") return { role: user.role, passwordChangeRequired: false };
+  if (user.role === "lawyer" || user.role === "client" || user.role === "admin") {
+    return { role: user.role, passwordChangeRequired: false };
+  }
   return null;
 }
 
@@ -55,5 +57,5 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/", "/lawyer/:path*", "/client/:path*"],
+  matcher: ["/", "/lawyer/:path*", "/client/:path*", "/admin/:path*"],
 };

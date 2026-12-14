@@ -51,14 +51,8 @@ export const PRACTICE_AREAS = [
   "criminal", "civil", "family", "land", "labour", "commercial", "cheque_ni_act", "other",
 ] as const;
 export const SPOKEN_LANGUAGES = ["bn", "en", "other"] as const;
-/** Fields a lawyer can show on the client contact card (the name is always shown). */
-export const VISIBLE_FIELDS = [
-  "photo", "firm", "phone", "email", "bar_enrollment_no", "courts", "practice_areas",
-  "years_experience", "office_address", "languages", "bio",
-] as const;
 export type PracticeArea = (typeof PRACTICE_AREAS)[number];
 export type SpokenLanguage = (typeof SPOKEN_LANGUAGES)[number];
-export type VisibleField = (typeof VISIBLE_FIELDS)[number];
 
 /** Optional professional details; empty strings and lists mean "not filled in". */
 export type ProfessionalDetails = {
@@ -68,7 +62,8 @@ export type ProfessionalDetails = {
   yearsExperience: number | null;
   officeAddress: string;
   languages: SpokenLanguage[];
-  bio: string;
+  bioBn: string;
+  bioEn: string;
   publicPhone: string;
   publicEmail: string;
 };
@@ -94,17 +89,7 @@ export type LawyerProfileDetail = ProfessionalDetails & {
   chamberName: string;
   organizationName: string;
   canEditOrganization: boolean;
-  visibleFields: VisibleField[];
   photoId: string | null;
-};
-
-export type ProfileInput = ProfessionalDetails & {
-  fullName: string;
-  phone: string;
-  preferredLanguage: "en" | "bn";
-  chamberName: string;
-  organizationName: string;
-  visibleFields: VisibleField[];
 };
 
 export type HearingNoteVersion = {

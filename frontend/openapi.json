@@ -13584,7 +13584,7 @@
      "lawyer-profile"
     ],
     "summary": "Update the lawyer profile",
-    "description": "Updates account fields (name, phone, preferred language), professional details (Bar Council enrollment, courts, practice areas, experience, office address, languages, bio, public contact phone and email), which fields clients see on the contact card, and (owners only) the organization name. All professional fields are optional; send null to clear one. Text is NFC-normalized; the public phone must be a Bangladesh mobile (+8801XXXXXXXXX). Email cannot be changed here. Audit-logged with the changed field names only.",
+    "description": "Updates account fields (name, phone, preferred language), the professional profile (designation, Bar Association, Bar Council / High Court / Appellate Division enrollment, chamber, location, languages, bio in Bangla and/or English, practice areas, court practice, education, experience, memberships, expertise, notable cases, specializations, awards and publications, availability, chamber address, public contact), which sections clients see, and (owners only) the organization name. Lists replace the stored list. Send null to clear a field. Text is NFC-normalized. Free text that claims a success rate, a percentage or a guaranteed result is refused (422 PROFILE_CONDUCT_WORDING, with the phrases). There is no win-rate field. Verification statuses cannot be set here. Email cannot be changed here. Audit-logged with the changed field names only.",
     "operationId": "patch_profile_api_v1_lawyer_profile_patch",
     "requestBody": {
      "content": {
@@ -14860,6 +14860,3402 @@
     "description": "The signed-in lawyer's own photo as WebP (512 or 96 pixels square). 404 when there is none. At most 600 photo requests per hour per user (429 with Retry-After).",
     "operationId": "get_my_photo_api_v1_lawyer_profile_photo_get",
     "parameters": [
+     {
+      "name": "size",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "description": "Square size in pixels: 512 or 96",
+       "default": 96,
+       "title": "Size"
+      },
+      "description": "Square size in pixels: 512 or 96"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "The photo (WebP)",
+      "content": {
+       "image/webp": {}
+      }
+     },
+     "401": {
+      "description": "Unauthorized",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "properties": {
+          "type": {
+           "default": "about:blank",
+           "title": "Type",
+           "type": "string"
+          },
+          "title": {
+           "title": "Title",
+           "type": "string"
+          },
+          "status": {
+           "title": "Status",
+           "type": "integer"
+          },
+          "detail": {
+           "title": "Detail",
+           "type": "string"
+          },
+          "instance": {
+           "title": "Instance",
+           "type": "string"
+          },
+          "request_id": {
+           "title": "Request Id",
+           "type": "string"
+          },
+          "code": {
+           "anyOf": [
+            {
+             "type": "string"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Code"
+          },
+          "params": {
+           "anyOf": [
+            {
+             "additionalProperties": {
+              "type": "string"
+             },
+             "type": "object"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Params"
+          }
+         },
+         "required": [
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "request_id"
+         ],
+         "title": "Problem",
+         "type": "object"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Forbidden",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "properties": {
+          "type": {
+           "default": "about:blank",
+           "title": "Type",
+           "type": "string"
+          },
+          "title": {
+           "title": "Title",
+           "type": "string"
+          },
+          "status": {
+           "title": "Status",
+           "type": "integer"
+          },
+          "detail": {
+           "title": "Detail",
+           "type": "string"
+          },
+          "instance": {
+           "title": "Instance",
+           "type": "string"
+          },
+          "request_id": {
+           "title": "Request Id",
+           "type": "string"
+          },
+          "code": {
+           "anyOf": [
+            {
+             "type": "string"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Code"
+          },
+          "params": {
+           "anyOf": [
+            {
+             "additionalProperties": {
+              "type": "string"
+             },
+             "type": "object"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Params"
+          }
+         },
+         "required": [
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "request_id"
+         ],
+         "title": "Problem",
+         "type": "object"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Not Found",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "properties": {
+          "type": {
+           "default": "about:blank",
+           "title": "Type",
+           "type": "string"
+          },
+          "title": {
+           "title": "Title",
+           "type": "string"
+          },
+          "status": {
+           "title": "Status",
+           "type": "integer"
+          },
+          "detail": {
+           "title": "Detail",
+           "type": "string"
+          },
+          "instance": {
+           "title": "Instance",
+           "type": "string"
+          },
+          "request_id": {
+           "title": "Request Id",
+           "type": "string"
+          },
+          "code": {
+           "anyOf": [
+            {
+             "type": "string"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Code"
+          },
+          "params": {
+           "anyOf": [
+            {
+             "additionalProperties": {
+              "type": "string"
+             },
+             "type": "object"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Params"
+          }
+         },
+         "required": [
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "request_id"
+         ],
+         "title": "Problem",
+         "type": "object"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Unprocessable Entity",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "properties": {
+          "type": {
+           "default": "about:blank",
+           "title": "Type",
+           "type": "string"
+          },
+          "title": {
+           "title": "Title",
+           "type": "string"
+          },
+          "status": {
+           "title": "Status",
+           "type": "integer"
+          },
+          "detail": {
+           "title": "Detail",
+           "type": "string"
+          },
+          "instance": {
+           "title": "Instance",
+           "type": "string"
+          },
+          "request_id": {
+           "title": "Request Id",
+           "type": "string"
+          },
+          "code": {
+           "anyOf": [
+            {
+             "type": "string"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Code"
+          },
+          "params": {
+           "anyOf": [
+            {
+             "additionalProperties": {
+              "type": "string"
+             },
+             "type": "object"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Params"
+          }
+         },
+         "required": [
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "request_id"
+         ],
+         "title": "Problem",
+         "type": "object"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "Too Many Requests",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "properties": {
+          "type": {
+           "default": "about:blank",
+           "title": "Type",
+           "type": "string"
+          },
+          "title": {
+           "title": "Title",
+           "type": "string"
+          },
+          "status": {
+           "title": "Status",
+           "type": "integer"
+          },
+          "detail": {
+           "title": "Detail",
+           "type": "string"
+          },
+          "instance": {
+           "title": "Instance",
+           "type": "string"
+          },
+          "request_id": {
+           "title": "Request Id",
+           "type": "string"
+          },
+          "code": {
+           "anyOf": [
+            {
+             "type": "string"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Code"
+          },
+          "params": {
+           "anyOf": [
+            {
+             "additionalProperties": {
+              "type": "string"
+             },
+             "type": "object"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Params"
+          }
+         },
+         "required": [
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "request_id"
+         ],
+         "title": "Problem",
+         "type": "object"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "Service Unavailable",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "properties": {
+          "type": {
+           "default": "about:blank",
+           "title": "Type",
+           "type": "string"
+          },
+          "title": {
+           "title": "Title",
+           "type": "string"
+          },
+          "status": {
+           "title": "Status",
+           "type": "integer"
+          },
+          "detail": {
+           "title": "Detail",
+           "type": "string"
+          },
+          "instance": {
+           "title": "Instance",
+           "type": "string"
+          },
+          "request_id": {
+           "title": "Request Id",
+           "type": "string"
+          },
+          "code": {
+           "anyOf": [
+            {
+             "type": "string"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Code"
+          },
+          "params": {
+           "anyOf": [
+            {
+             "additionalProperties": {
+              "type": "string"
+             },
+             "type": "object"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Params"
+          }
+         },
+         "required": [
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "request_id"
+         ],
+         "title": "Problem",
+         "type": "object"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/lawyer/profile/verifications": {
+   "get": {
+    "tags": [
+     "lawyer-verification"
+    ],
+    "summary": "My verification status",
+    "description": "Status of each verification item (Bar Council enrollment, identity, professional credentials, chamber information) with the last verification and re-verification dates, the badges earned and whether the profile is a 'Verified lawyer'.",
+    "operationId": "my_verifications_api_v1_lawyer_profile_verifications_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/VerificationOverview"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Unauthorized",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "properties": {
+          "type": {
+           "type": "string",
+           "title": "Type",
+           "default": "about:blank"
+          },
+          "title": {
+           "type": "string",
+           "title": "Title"
+          },
+          "status": {
+           "type": "integer",
+           "title": "Status"
+          },
+          "detail": {
+           "type": "string",
+           "title": "Detail"
+          },
+          "instance": {
+           "type": "string",
+           "title": "Instance"
+          },
+          "request_id": {
+           "type": "string",
+           "title": "Request Id"
+          },
+          "code": {
+           "anyOf": [
+            {
+             "type": "string"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Code"
+          },
+          "params": {
+           "anyOf": [
+            {
+             "additionalProperties": {
+              "type": "string"
+             },
+             "type": "object"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Params"
+          }
+         },
+         "type": "object",
+         "required": [
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "request_id"
+         ],
+         "title": "Problem"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Forbidden",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "properties": {
+          "type": {
+           "type": "string",
+           "title": "Type",
+           "default": "about:blank"
+          },
+          "title": {
+           "type": "string",
+           "title": "Title"
+          },
+          "status": {
+           "type": "integer",
+           "title": "Status"
+          },
+          "detail": {
+           "type": "string",
+           "title": "Detail"
+          },
+          "instance": {
+           "type": "string",
+           "title": "Instance"
+          },
+          "request_id": {
+           "type": "string",
+           "title": "Request Id"
+          },
+          "code": {
+           "anyOf": [
+            {
+             "type": "string"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Code"
+          },
+          "params": {
+           "anyOf": [
+            {
+             "additionalProperties": {
+              "type": "string"
+             },
+             "type": "object"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Params"
+          }
+         },
+         "type": "object",
+         "required": [
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "request_id"
+         ],
+         "title": "Problem"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/lawyer/profile/verifications/{item_type}": {
+   "post": {
+    "tags": [
+     "lawyer-verification"
+    ],
+    "summary": "Submit evidence for verification",
+    "description": "Uploads 1-5 evidence files (PDF, PNG or JPEG, at most 10 MB each; the type is checked by its bytes) and creates a new PENDING submission for an admin to review. Files are stored privately and are never shown to clients. 409 while a submission of this item is already pending. The lawyer cannot set a status. At most 20 submissions a day. Audit-logged (no file contents).",
+    "operationId": "submit_api_v1_lawyer_profile_verifications__item_type__post",
+    "parameters": [
+     {
+      "name": "item_type",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "enum": [
+        "bar_enrollment",
+        "identity",
+        "credentials",
+        "chamber"
+       ],
+       "type": "string",
+       "description": "What is being verified",
+       "title": "Item Type"
+      },
+      "description": "What is being verified"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "multipart/form-data": {
+       "schema": {
+        "$ref": "#/components/schemas/Body_submit_api_v1_lawyer_profile_verifications__item_type__post"
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/VerificationOverview"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Unauthorized",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "properties": {
+          "type": {
+           "default": "about:blank",
+           "title": "Type",
+           "type": "string"
+          },
+          "title": {
+           "title": "Title",
+           "type": "string"
+          },
+          "status": {
+           "title": "Status",
+           "type": "integer"
+          },
+          "detail": {
+           "title": "Detail",
+           "type": "string"
+          },
+          "instance": {
+           "title": "Instance",
+           "type": "string"
+          },
+          "request_id": {
+           "title": "Request Id",
+           "type": "string"
+          },
+          "code": {
+           "anyOf": [
+            {
+             "type": "string"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Code"
+          },
+          "params": {
+           "anyOf": [
+            {
+             "additionalProperties": {
+              "type": "string"
+             },
+             "type": "object"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Params"
+          }
+         },
+         "required": [
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "request_id"
+         ],
+         "title": "Problem",
+         "type": "object"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Forbidden",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "properties": {
+          "type": {
+           "default": "about:blank",
+           "title": "Type",
+           "type": "string"
+          },
+          "title": {
+           "title": "Title",
+           "type": "string"
+          },
+          "status": {
+           "title": "Status",
+           "type": "integer"
+          },
+          "detail": {
+           "title": "Detail",
+           "type": "string"
+          },
+          "instance": {
+           "title": "Instance",
+           "type": "string"
+          },
+          "request_id": {
+           "title": "Request Id",
+           "type": "string"
+          },
+          "code": {
+           "anyOf": [
+            {
+             "type": "string"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Code"
+          },
+          "params": {
+           "anyOf": [
+            {
+             "additionalProperties": {
+              "type": "string"
+             },
+             "type": "object"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Params"
+          }
+         },
+         "required": [
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "request_id"
+         ],
+         "title": "Problem",
+         "type": "object"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "Conflict",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "properties": {
+          "type": {
+           "default": "about:blank",
+           "title": "Type",
+           "type": "string"
+          },
+          "title": {
+           "title": "Title",
+           "type": "string"
+          },
+          "status": {
+           "title": "Status",
+           "type": "integer"
+          },
+          "detail": {
+           "title": "Detail",
+           "type": "string"
+          },
+          "instance": {
+           "title": "Instance",
+           "type": "string"
+          },
+          "request_id": {
+           "title": "Request Id",
+           "type": "string"
+          },
+          "code": {
+           "anyOf": [
+            {
+             "type": "string"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Code"
+          },
+          "params": {
+           "anyOf": [
+            {
+             "additionalProperties": {
+              "type": "string"
+             },
+             "type": "object"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Params"
+          }
+         },
+         "required": [
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "request_id"
+         ],
+         "title": "Problem",
+         "type": "object"
+        }
+       }
+      }
+     },
+     "413": {
+      "description": "Request Entity Too Large",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "properties": {
+          "type": {
+           "default": "about:blank",
+           "title": "Type",
+           "type": "string"
+          },
+          "title": {
+           "title": "Title",
+           "type": "string"
+          },
+          "status": {
+           "title": "Status",
+           "type": "integer"
+          },
+          "detail": {
+           "title": "Detail",
+           "type": "string"
+          },
+          "instance": {
+           "title": "Instance",
+           "type": "string"
+          },
+          "request_id": {
+           "title": "Request Id",
+           "type": "string"
+          },
+          "code": {
+           "anyOf": [
+            {
+             "type": "string"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Code"
+          },
+          "params": {
+           "anyOf": [
+            {
+             "additionalProperties": {
+              "type": "string"
+             },
+             "type": "object"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Params"
+          }
+         },
+         "required": [
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "request_id"
+         ],
+         "title": "Problem",
+         "type": "object"
+        }
+       }
+      }
+     },
+     "415": {
+      "description": "Unsupported Media Type",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "properties": {
+          "type": {
+           "default": "about:blank",
+           "title": "Type",
+           "type": "string"
+          },
+          "title": {
+           "title": "Title",
+           "type": "string"
+          },
+          "status": {
+           "title": "Status",
+           "type": "integer"
+          },
+          "detail": {
+           "title": "Detail",
+           "type": "string"
+          },
+          "instance": {
+           "title": "Instance",
+           "type": "string"
+          },
+          "request_id": {
+           "title": "Request Id",
+           "type": "string"
+          },
+          "code": {
+           "anyOf": [
+            {
+             "type": "string"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Code"
+          },
+          "params": {
+           "anyOf": [
+            {
+             "additionalProperties": {
+              "type": "string"
+             },
+             "type": "object"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Params"
+          }
+         },
+         "required": [
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "request_id"
+         ],
+         "title": "Problem",
+         "type": "object"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Unprocessable Entity",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "properties": {
+          "type": {
+           "default": "about:blank",
+           "title": "Type",
+           "type": "string"
+          },
+          "title": {
+           "title": "Title",
+           "type": "string"
+          },
+          "status": {
+           "title": "Status",
+           "type": "integer"
+          },
+          "detail": {
+           "title": "Detail",
+           "type": "string"
+          },
+          "instance": {
+           "title": "Instance",
+           "type": "string"
+          },
+          "request_id": {
+           "title": "Request Id",
+           "type": "string"
+          },
+          "code": {
+           "anyOf": [
+            {
+             "type": "string"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Code"
+          },
+          "params": {
+           "anyOf": [
+            {
+             "additionalProperties": {
+              "type": "string"
+             },
+             "type": "object"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Params"
+          }
+         },
+         "required": [
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "request_id"
+         ],
+         "title": "Problem",
+         "type": "object"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "Too Many Requests",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "properties": {
+          "type": {
+           "default": "about:blank",
+           "title": "Type",
+           "type": "string"
+          },
+          "title": {
+           "title": "Title",
+           "type": "string"
+          },
+          "status": {
+           "title": "Status",
+           "type": "integer"
+          },
+          "detail": {
+           "title": "Detail",
+           "type": "string"
+          },
+          "instance": {
+           "title": "Instance",
+           "type": "string"
+          },
+          "request_id": {
+           "title": "Request Id",
+           "type": "string"
+          },
+          "code": {
+           "anyOf": [
+            {
+             "type": "string"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Code"
+          },
+          "params": {
+           "anyOf": [
+            {
+             "additionalProperties": {
+              "type": "string"
+             },
+             "type": "object"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Params"
+          }
+         },
+         "required": [
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "request_id"
+         ],
+         "title": "Problem",
+         "type": "object"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "Service Unavailable",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "properties": {
+          "type": {
+           "default": "about:blank",
+           "title": "Type",
+           "type": "string"
+          },
+          "title": {
+           "title": "Title",
+           "type": "string"
+          },
+          "status": {
+           "title": "Status",
+           "type": "integer"
+          },
+          "detail": {
+           "title": "Detail",
+           "type": "string"
+          },
+          "instance": {
+           "title": "Instance",
+           "type": "string"
+          },
+          "request_id": {
+           "title": "Request Id",
+           "type": "string"
+          },
+          "code": {
+           "anyOf": [
+            {
+             "type": "string"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Code"
+          },
+          "params": {
+           "anyOf": [
+            {
+             "additionalProperties": {
+              "type": "string"
+             },
+             "type": "object"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Params"
+          }
+         },
+         "required": [
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "request_id"
+         ],
+         "title": "Problem",
+         "type": "object"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/lawyer/profile/verifications/files/{file_id}": {
+   "get": {
+    "tags": [
+     "lawyer-verification"
+    ],
+    "summary": "Download my own evidence file",
+    "description": "Only the lawyer who uploaded it (another user's file is 404). Never available to clients.",
+    "operationId": "my_file_api_v1_lawyer_profile_verifications_files__file_id__get",
+    "parameters": [
+     {
+      "name": "file_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "description": "Evidence file ID",
+       "title": "File Id"
+      },
+      "description": "Evidence file ID"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "The evidence file",
+      "content": {
+       "application/octet-stream": {}
+      }
+     },
+     "401": {
+      "description": "Unauthorized",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "properties": {
+          "type": {
+           "default": "about:blank",
+           "title": "Type",
+           "type": "string"
+          },
+          "title": {
+           "title": "Title",
+           "type": "string"
+          },
+          "status": {
+           "title": "Status",
+           "type": "integer"
+          },
+          "detail": {
+           "title": "Detail",
+           "type": "string"
+          },
+          "instance": {
+           "title": "Instance",
+           "type": "string"
+          },
+          "request_id": {
+           "title": "Request Id",
+           "type": "string"
+          },
+          "code": {
+           "anyOf": [
+            {
+             "type": "string"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Code"
+          },
+          "params": {
+           "anyOf": [
+            {
+             "additionalProperties": {
+              "type": "string"
+             },
+             "type": "object"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Params"
+          }
+         },
+         "required": [
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "request_id"
+         ],
+         "title": "Problem",
+         "type": "object"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Forbidden",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "properties": {
+          "type": {
+           "default": "about:blank",
+           "title": "Type",
+           "type": "string"
+          },
+          "title": {
+           "title": "Title",
+           "type": "string"
+          },
+          "status": {
+           "title": "Status",
+           "type": "integer"
+          },
+          "detail": {
+           "title": "Detail",
+           "type": "string"
+          },
+          "instance": {
+           "title": "Instance",
+           "type": "string"
+          },
+          "request_id": {
+           "title": "Request Id",
+           "type": "string"
+          },
+          "code": {
+           "anyOf": [
+            {
+             "type": "string"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Code"
+          },
+          "params": {
+           "anyOf": [
+            {
+             "additionalProperties": {
+              "type": "string"
+             },
+             "type": "object"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Params"
+          }
+         },
+         "required": [
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "request_id"
+         ],
+         "title": "Problem",
+         "type": "object"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Not Found",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "properties": {
+          "type": {
+           "default": "about:blank",
+           "title": "Type",
+           "type": "string"
+          },
+          "title": {
+           "title": "Title",
+           "type": "string"
+          },
+          "status": {
+           "title": "Status",
+           "type": "integer"
+          },
+          "detail": {
+           "title": "Detail",
+           "type": "string"
+          },
+          "instance": {
+           "title": "Instance",
+           "type": "string"
+          },
+          "request_id": {
+           "title": "Request Id",
+           "type": "string"
+          },
+          "code": {
+           "anyOf": [
+            {
+             "type": "string"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Code"
+          },
+          "params": {
+           "anyOf": [
+            {
+             "additionalProperties": {
+              "type": "string"
+             },
+             "type": "object"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Params"
+          }
+         },
+         "required": [
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "request_id"
+         ],
+         "title": "Problem",
+         "type": "object"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "Service Unavailable",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "properties": {
+          "type": {
+           "default": "about:blank",
+           "title": "Type",
+           "type": "string"
+          },
+          "title": {
+           "title": "Title",
+           "type": "string"
+          },
+          "status": {
+           "title": "Status",
+           "type": "integer"
+          },
+          "detail": {
+           "title": "Detail",
+           "type": "string"
+          },
+          "instance": {
+           "title": "Instance",
+           "type": "string"
+          },
+          "request_id": {
+           "title": "Request Id",
+           "type": "string"
+          },
+          "code": {
+           "anyOf": [
+            {
+             "type": "string"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Code"
+          },
+          "params": {
+           "anyOf": [
+            {
+             "additionalProperties": {
+              "type": "string"
+             },
+             "type": "object"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Params"
+          }
+         },
+         "required": [
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "request_id"
+         ],
+         "title": "Problem",
+         "type": "object"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/admin/lawyer-verifications": {
+   "get": {
+    "tags": [
+     "admin"
+    ],
+    "summary": "Verification queue",
+    "description": "Admin only. Submissions, oldest first; pending by default.",
+    "operationId": "queue_api_v1_admin_lawyer_verifications_get",
+    "parameters": [
+     {
+      "name": "status",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "enum": [
+        "pending",
+        "verified",
+        "rejected",
+        "all"
+       ],
+       "type": "string",
+       "description": "Which submissions to list",
+       "default": "pending",
+       "title": "Status"
+      },
+      "description": "Which submissions to list"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/QueueItem"
+         },
+         "title": "Response Queue Api V1 Admin Lawyer Verifications Get"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Unauthorized",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "properties": {
+          "type": {
+           "default": "about:blank",
+           "title": "Type",
+           "type": "string"
+          },
+          "title": {
+           "title": "Title",
+           "type": "string"
+          },
+          "status": {
+           "title": "Status",
+           "type": "integer"
+          },
+          "detail": {
+           "title": "Detail",
+           "type": "string"
+          },
+          "instance": {
+           "title": "Instance",
+           "type": "string"
+          },
+          "request_id": {
+           "title": "Request Id",
+           "type": "string"
+          },
+          "code": {
+           "anyOf": [
+            {
+             "type": "string"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Code"
+          },
+          "params": {
+           "anyOf": [
+            {
+             "additionalProperties": {
+              "type": "string"
+             },
+             "type": "object"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Params"
+          }
+         },
+         "required": [
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "request_id"
+         ],
+         "title": "Problem",
+         "type": "object"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Forbidden",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "properties": {
+          "type": {
+           "default": "about:blank",
+           "title": "Type",
+           "type": "string"
+          },
+          "title": {
+           "title": "Title",
+           "type": "string"
+          },
+          "status": {
+           "title": "Status",
+           "type": "integer"
+          },
+          "detail": {
+           "title": "Detail",
+           "type": "string"
+          },
+          "instance": {
+           "title": "Instance",
+           "type": "string"
+          },
+          "request_id": {
+           "title": "Request Id",
+           "type": "string"
+          },
+          "code": {
+           "anyOf": [
+            {
+             "type": "string"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Code"
+          },
+          "params": {
+           "anyOf": [
+            {
+             "additionalProperties": {
+              "type": "string"
+             },
+             "type": "object"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Params"
+          }
+         },
+         "required": [
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "request_id"
+         ],
+         "title": "Problem",
+         "type": "object"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Unprocessable Entity",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "properties": {
+          "type": {
+           "default": "about:blank",
+           "title": "Type",
+           "type": "string"
+          },
+          "title": {
+           "title": "Title",
+           "type": "string"
+          },
+          "status": {
+           "title": "Status",
+           "type": "integer"
+          },
+          "detail": {
+           "title": "Detail",
+           "type": "string"
+          },
+          "instance": {
+           "title": "Instance",
+           "type": "string"
+          },
+          "request_id": {
+           "title": "Request Id",
+           "type": "string"
+          },
+          "code": {
+           "anyOf": [
+            {
+             "type": "string"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Code"
+          },
+          "params": {
+           "anyOf": [
+            {
+             "additionalProperties": {
+              "type": "string"
+             },
+             "type": "object"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Params"
+          }
+         },
+         "required": [
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "request_id"
+         ],
+         "title": "Problem",
+         "type": "object"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/admin/lawyer-verifications/{verification_id}/files": {
+   "get": {
+    "tags": [
+     "admin"
+    ],
+    "summary": "Evidence files of a submission",
+    "description": "Admin only. File names and sizes; download each through the file endpoint. Audit-logged.",
+    "operationId": "files_api_v1_admin_lawyer_verifications__verification_id__files_get",
+    "parameters": [
+     {
+      "name": "verification_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "description": "Submission ID",
+       "title": "Verification Id"
+      },
+      "description": "Submission ID"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/EvidenceFile"
+         },
+         "title": "Response Files Api V1 Admin Lawyer Verifications  Verification Id  Files Get"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Unauthorized",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "properties": {
+          "type": {
+           "default": "about:blank",
+           "title": "Type",
+           "type": "string"
+          },
+          "title": {
+           "title": "Title",
+           "type": "string"
+          },
+          "status": {
+           "title": "Status",
+           "type": "integer"
+          },
+          "detail": {
+           "title": "Detail",
+           "type": "string"
+          },
+          "instance": {
+           "title": "Instance",
+           "type": "string"
+          },
+          "request_id": {
+           "title": "Request Id",
+           "type": "string"
+          },
+          "code": {
+           "anyOf": [
+            {
+             "type": "string"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Code"
+          },
+          "params": {
+           "anyOf": [
+            {
+             "additionalProperties": {
+              "type": "string"
+             },
+             "type": "object"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Params"
+          }
+         },
+         "required": [
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "request_id"
+         ],
+         "title": "Problem",
+         "type": "object"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Forbidden",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "properties": {
+          "type": {
+           "default": "about:blank",
+           "title": "Type",
+           "type": "string"
+          },
+          "title": {
+           "title": "Title",
+           "type": "string"
+          },
+          "status": {
+           "title": "Status",
+           "type": "integer"
+          },
+          "detail": {
+           "title": "Detail",
+           "type": "string"
+          },
+          "instance": {
+           "title": "Instance",
+           "type": "string"
+          },
+          "request_id": {
+           "title": "Request Id",
+           "type": "string"
+          },
+          "code": {
+           "anyOf": [
+            {
+             "type": "string"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Code"
+          },
+          "params": {
+           "anyOf": [
+            {
+             "additionalProperties": {
+              "type": "string"
+             },
+             "type": "object"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Params"
+          }
+         },
+         "required": [
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "request_id"
+         ],
+         "title": "Problem",
+         "type": "object"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Not Found",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "properties": {
+          "type": {
+           "default": "about:blank",
+           "title": "Type",
+           "type": "string"
+          },
+          "title": {
+           "title": "Title",
+           "type": "string"
+          },
+          "status": {
+           "title": "Status",
+           "type": "integer"
+          },
+          "detail": {
+           "title": "Detail",
+           "type": "string"
+          },
+          "instance": {
+           "title": "Instance",
+           "type": "string"
+          },
+          "request_id": {
+           "title": "Request Id",
+           "type": "string"
+          },
+          "code": {
+           "anyOf": [
+            {
+             "type": "string"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Code"
+          },
+          "params": {
+           "anyOf": [
+            {
+             "additionalProperties": {
+              "type": "string"
+             },
+             "type": "object"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Params"
+          }
+         },
+         "required": [
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "request_id"
+         ],
+         "title": "Problem",
+         "type": "object"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/admin/lawyer-verifications/{verification_id}/files/{file_id}": {
+   "get": {
+    "tags": [
+     "admin"
+    ],
+    "summary": "Download an evidence file",
+    "description": "Admin only. Audit-logged. Evidence is never available to clients.",
+    "operationId": "download_api_v1_admin_lawyer_verifications__verification_id__files__file_id__get",
+    "parameters": [
+     {
+      "name": "verification_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "description": "Submission ID",
+       "title": "Verification Id"
+      },
+      "description": "Submission ID"
+     },
+     {
+      "name": "file_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "description": "Evidence file ID",
+       "title": "File Id"
+      },
+      "description": "Evidence file ID"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "The evidence file",
+      "content": {
+       "application/octet-stream": {}
+      }
+     },
+     "401": {
+      "description": "Unauthorized",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "properties": {
+          "type": {
+           "default": "about:blank",
+           "title": "Type",
+           "type": "string"
+          },
+          "title": {
+           "title": "Title",
+           "type": "string"
+          },
+          "status": {
+           "title": "Status",
+           "type": "integer"
+          },
+          "detail": {
+           "title": "Detail",
+           "type": "string"
+          },
+          "instance": {
+           "title": "Instance",
+           "type": "string"
+          },
+          "request_id": {
+           "title": "Request Id",
+           "type": "string"
+          },
+          "code": {
+           "anyOf": [
+            {
+             "type": "string"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Code"
+          },
+          "params": {
+           "anyOf": [
+            {
+             "additionalProperties": {
+              "type": "string"
+             },
+             "type": "object"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Params"
+          }
+         },
+         "required": [
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "request_id"
+         ],
+         "title": "Problem",
+         "type": "object"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Forbidden",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "properties": {
+          "type": {
+           "default": "about:blank",
+           "title": "Type",
+           "type": "string"
+          },
+          "title": {
+           "title": "Title",
+           "type": "string"
+          },
+          "status": {
+           "title": "Status",
+           "type": "integer"
+          },
+          "detail": {
+           "title": "Detail",
+           "type": "string"
+          },
+          "instance": {
+           "title": "Instance",
+           "type": "string"
+          },
+          "request_id": {
+           "title": "Request Id",
+           "type": "string"
+          },
+          "code": {
+           "anyOf": [
+            {
+             "type": "string"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Code"
+          },
+          "params": {
+           "anyOf": [
+            {
+             "additionalProperties": {
+              "type": "string"
+             },
+             "type": "object"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Params"
+          }
+         },
+         "required": [
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "request_id"
+         ],
+         "title": "Problem",
+         "type": "object"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Not Found",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "properties": {
+          "type": {
+           "default": "about:blank",
+           "title": "Type",
+           "type": "string"
+          },
+          "title": {
+           "title": "Title",
+           "type": "string"
+          },
+          "status": {
+           "title": "Status",
+           "type": "integer"
+          },
+          "detail": {
+           "title": "Detail",
+           "type": "string"
+          },
+          "instance": {
+           "title": "Instance",
+           "type": "string"
+          },
+          "request_id": {
+           "title": "Request Id",
+           "type": "string"
+          },
+          "code": {
+           "anyOf": [
+            {
+             "type": "string"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Code"
+          },
+          "params": {
+           "anyOf": [
+            {
+             "additionalProperties": {
+              "type": "string"
+             },
+             "type": "object"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Params"
+          }
+         },
+         "required": [
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "request_id"
+         ],
+         "title": "Problem",
+         "type": "object"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "Service Unavailable",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "properties": {
+          "type": {
+           "default": "about:blank",
+           "title": "Type",
+           "type": "string"
+          },
+          "title": {
+           "title": "Title",
+           "type": "string"
+          },
+          "status": {
+           "title": "Status",
+           "type": "integer"
+          },
+          "detail": {
+           "title": "Detail",
+           "type": "string"
+          },
+          "instance": {
+           "title": "Instance",
+           "type": "string"
+          },
+          "request_id": {
+           "title": "Request Id",
+           "type": "string"
+          },
+          "code": {
+           "anyOf": [
+            {
+             "type": "string"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Code"
+          },
+          "params": {
+           "anyOf": [
+            {
+             "additionalProperties": {
+              "type": "string"
+             },
+             "type": "object"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Params"
+          }
+         },
+         "required": [
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "request_id"
+         ],
+         "title": "Problem",
+         "type": "object"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/admin/lawyer-verifications/{verification_id}/review": {
+   "post": {
+    "tags": [
+     "admin"
+    ],
+    "summary": "Approve or reject a submission",
+    "description": "Admin only (checked again in the database). Sets a pending submission verified (with the verification date and an expiry LAWYER_VERIFICATION_VALID_MONTHS later) or rejected (a note is required), or revokes a verified one at once (a note is required; the badge disappears). 409 when the submission is not in the right state; never one's own (403). Audit-logged.",
+    "operationId": "review_api_v1_admin_lawyer_verifications__verification_id__review_post",
+    "parameters": [
+     {
+      "name": "verification_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "description": "Submission ID",
+       "title": "Verification Id"
+      },
+      "description": "Submission ID"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Review",
+        "description": "The decision"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ReviewResult"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Unauthorized",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "properties": {
+          "type": {
+           "default": "about:blank",
+           "title": "Type",
+           "type": "string"
+          },
+          "title": {
+           "title": "Title",
+           "type": "string"
+          },
+          "status": {
+           "title": "Status",
+           "type": "integer"
+          },
+          "detail": {
+           "title": "Detail",
+           "type": "string"
+          },
+          "instance": {
+           "title": "Instance",
+           "type": "string"
+          },
+          "request_id": {
+           "title": "Request Id",
+           "type": "string"
+          },
+          "code": {
+           "anyOf": [
+            {
+             "type": "string"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Code"
+          },
+          "params": {
+           "anyOf": [
+            {
+             "additionalProperties": {
+              "type": "string"
+             },
+             "type": "object"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Params"
+          }
+         },
+         "required": [
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "request_id"
+         ],
+         "title": "Problem",
+         "type": "object"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Forbidden",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "properties": {
+          "type": {
+           "default": "about:blank",
+           "title": "Type",
+           "type": "string"
+          },
+          "title": {
+           "title": "Title",
+           "type": "string"
+          },
+          "status": {
+           "title": "Status",
+           "type": "integer"
+          },
+          "detail": {
+           "title": "Detail",
+           "type": "string"
+          },
+          "instance": {
+           "title": "Instance",
+           "type": "string"
+          },
+          "request_id": {
+           "title": "Request Id",
+           "type": "string"
+          },
+          "code": {
+           "anyOf": [
+            {
+             "type": "string"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Code"
+          },
+          "params": {
+           "anyOf": [
+            {
+             "additionalProperties": {
+              "type": "string"
+             },
+             "type": "object"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Params"
+          }
+         },
+         "required": [
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "request_id"
+         ],
+         "title": "Problem",
+         "type": "object"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Not Found",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "properties": {
+          "type": {
+           "default": "about:blank",
+           "title": "Type",
+           "type": "string"
+          },
+          "title": {
+           "title": "Title",
+           "type": "string"
+          },
+          "status": {
+           "title": "Status",
+           "type": "integer"
+          },
+          "detail": {
+           "title": "Detail",
+           "type": "string"
+          },
+          "instance": {
+           "title": "Instance",
+           "type": "string"
+          },
+          "request_id": {
+           "title": "Request Id",
+           "type": "string"
+          },
+          "code": {
+           "anyOf": [
+            {
+             "type": "string"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Code"
+          },
+          "params": {
+           "anyOf": [
+            {
+             "additionalProperties": {
+              "type": "string"
+             },
+             "type": "object"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Params"
+          }
+         },
+         "required": [
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "request_id"
+         ],
+         "title": "Problem",
+         "type": "object"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "Conflict",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "properties": {
+          "type": {
+           "default": "about:blank",
+           "title": "Type",
+           "type": "string"
+          },
+          "title": {
+           "title": "Title",
+           "type": "string"
+          },
+          "status": {
+           "title": "Status",
+           "type": "integer"
+          },
+          "detail": {
+           "title": "Detail",
+           "type": "string"
+          },
+          "instance": {
+           "title": "Instance",
+           "type": "string"
+          },
+          "request_id": {
+           "title": "Request Id",
+           "type": "string"
+          },
+          "code": {
+           "anyOf": [
+            {
+             "type": "string"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Code"
+          },
+          "params": {
+           "anyOf": [
+            {
+             "additionalProperties": {
+              "type": "string"
+             },
+             "type": "object"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Params"
+          }
+         },
+         "required": [
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "request_id"
+         ],
+         "title": "Problem",
+         "type": "object"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Unprocessable Entity",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "properties": {
+          "type": {
+           "default": "about:blank",
+           "title": "Type",
+           "type": "string"
+          },
+          "title": {
+           "title": "Title",
+           "type": "string"
+          },
+          "status": {
+           "title": "Status",
+           "type": "integer"
+          },
+          "detail": {
+           "title": "Detail",
+           "type": "string"
+          },
+          "instance": {
+           "title": "Instance",
+           "type": "string"
+          },
+          "request_id": {
+           "title": "Request Id",
+           "type": "string"
+          },
+          "code": {
+           "anyOf": [
+            {
+             "type": "string"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Code"
+          },
+          "params": {
+           "anyOf": [
+            {
+             "additionalProperties": {
+              "type": "string"
+             },
+             "type": "object"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Params"
+          }
+         },
+         "required": [
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "request_id"
+         ],
+         "title": "Problem",
+         "type": "object"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/client/cases/{case_id}/lawyers": {
+   "get": {
+    "tags": [
+     "client-portal"
+    ],
+    "summary": "Lawyers on my case",
+    "description": "The lead and team lawyers assigned to this case (name always; photo, designation and the 'Verified lawyer' badge only when the lawyer shows them). Open cases with client membership only; otherwise an empty list.",
+    "operationId": "case_lawyers_api_v1_client_cases__case_id__lawyers_get",
+    "parameters": [
+     {
+      "name": "case_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "description": "Case ID",
+       "title": "Case Id"
+      },
+      "description": "Case ID"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/CaseLawyer"
+         },
+         "title": "Response Case Lawyers Api V1 Client Cases  Case Id  Lawyers Get"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Unauthorized",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "properties": {
+          "type": {
+           "default": "about:blank",
+           "title": "Type",
+           "type": "string"
+          },
+          "title": {
+           "title": "Title",
+           "type": "string"
+          },
+          "status": {
+           "title": "Status",
+           "type": "integer"
+          },
+          "detail": {
+           "title": "Detail",
+           "type": "string"
+          },
+          "instance": {
+           "title": "Instance",
+           "type": "string"
+          },
+          "request_id": {
+           "title": "Request Id",
+           "type": "string"
+          },
+          "code": {
+           "anyOf": [
+            {
+             "type": "string"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Code"
+          },
+          "params": {
+           "anyOf": [
+            {
+             "additionalProperties": {
+              "type": "string"
+             },
+             "type": "object"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Params"
+          }
+         },
+         "required": [
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "request_id"
+         ],
+         "title": "Problem",
+         "type": "object"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Forbidden",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "properties": {
+          "type": {
+           "default": "about:blank",
+           "title": "Type",
+           "type": "string"
+          },
+          "title": {
+           "title": "Title",
+           "type": "string"
+          },
+          "status": {
+           "title": "Status",
+           "type": "integer"
+          },
+          "detail": {
+           "title": "Detail",
+           "type": "string"
+          },
+          "instance": {
+           "title": "Instance",
+           "type": "string"
+          },
+          "request_id": {
+           "title": "Request Id",
+           "type": "string"
+          },
+          "code": {
+           "anyOf": [
+            {
+             "type": "string"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Code"
+          },
+          "params": {
+           "anyOf": [
+            {
+             "additionalProperties": {
+              "type": "string"
+             },
+             "type": "object"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Params"
+          }
+         },
+         "required": [
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "request_id"
+         ],
+         "title": "Problem",
+         "type": "object"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Unprocessable Entity",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "properties": {
+          "type": {
+           "default": "about:blank",
+           "title": "Type",
+           "type": "string"
+          },
+          "title": {
+           "title": "Title",
+           "type": "string"
+          },
+          "status": {
+           "title": "Status",
+           "type": "integer"
+          },
+          "detail": {
+           "title": "Detail",
+           "type": "string"
+          },
+          "instance": {
+           "title": "Instance",
+           "type": "string"
+          },
+          "request_id": {
+           "title": "Request Id",
+           "type": "string"
+          },
+          "code": {
+           "anyOf": [
+            {
+             "type": "string"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Code"
+          },
+          "params": {
+           "anyOf": [
+            {
+             "additionalProperties": {
+              "type": "string"
+             },
+             "type": "object"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Params"
+          }
+         },
+         "required": [
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "request_id"
+         ],
+         "title": "Problem",
+         "type": "object"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/client/cases/{case_id}/lawyers/{lawyer_id}/profile": {
+   "get": {
+    "tags": [
+     "client-portal"
+    ],
+    "summary": "Profile of a lawyer on my case",
+    "description": "Only the sections the lawyer shows to clients (the rest are null) and badges only for verified, unexpired items. 404 for a lawyer not assigned to this case, another client's case, or a closed case. Evidence and identity documents are never included.",
+    "operationId": "lawyer_profile_api_v1_client_cases__case_id__lawyers__lawyer_id__profile_get",
+    "parameters": [
+     {
+      "name": "case_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "description": "Case ID",
+       "title": "Case Id"
+      },
+      "description": "Case ID"
+     },
+     {
+      "name": "lawyer_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "description": "User ID of a lawyer assigned to the case",
+       "title": "Lawyer Id"
+      },
+      "description": "User ID of a lawyer assigned to the case"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ClientLawyerProfile"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Unauthorized",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "properties": {
+          "type": {
+           "default": "about:blank",
+           "title": "Type",
+           "type": "string"
+          },
+          "title": {
+           "title": "Title",
+           "type": "string"
+          },
+          "status": {
+           "title": "Status",
+           "type": "integer"
+          },
+          "detail": {
+           "title": "Detail",
+           "type": "string"
+          },
+          "instance": {
+           "title": "Instance",
+           "type": "string"
+          },
+          "request_id": {
+           "title": "Request Id",
+           "type": "string"
+          },
+          "code": {
+           "anyOf": [
+            {
+             "type": "string"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Code"
+          },
+          "params": {
+           "anyOf": [
+            {
+             "additionalProperties": {
+              "type": "string"
+             },
+             "type": "object"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Params"
+          }
+         },
+         "required": [
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "request_id"
+         ],
+         "title": "Problem",
+         "type": "object"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Forbidden",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "properties": {
+          "type": {
+           "default": "about:blank",
+           "title": "Type",
+           "type": "string"
+          },
+          "title": {
+           "title": "Title",
+           "type": "string"
+          },
+          "status": {
+           "title": "Status",
+           "type": "integer"
+          },
+          "detail": {
+           "title": "Detail",
+           "type": "string"
+          },
+          "instance": {
+           "title": "Instance",
+           "type": "string"
+          },
+          "request_id": {
+           "title": "Request Id",
+           "type": "string"
+          },
+          "code": {
+           "anyOf": [
+            {
+             "type": "string"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Code"
+          },
+          "params": {
+           "anyOf": [
+            {
+             "additionalProperties": {
+              "type": "string"
+             },
+             "type": "object"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Params"
+          }
+         },
+         "required": [
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "request_id"
+         ],
+         "title": "Problem",
+         "type": "object"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Not Found",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "properties": {
+          "type": {
+           "default": "about:blank",
+           "title": "Type",
+           "type": "string"
+          },
+          "title": {
+           "title": "Title",
+           "type": "string"
+          },
+          "status": {
+           "title": "Status",
+           "type": "integer"
+          },
+          "detail": {
+           "title": "Detail",
+           "type": "string"
+          },
+          "instance": {
+           "title": "Instance",
+           "type": "string"
+          },
+          "request_id": {
+           "title": "Request Id",
+           "type": "string"
+          },
+          "code": {
+           "anyOf": [
+            {
+             "type": "string"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Code"
+          },
+          "params": {
+           "anyOf": [
+            {
+             "additionalProperties": {
+              "type": "string"
+             },
+             "type": "object"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Params"
+          }
+         },
+         "required": [
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "request_id"
+         ],
+         "title": "Problem",
+         "type": "object"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Unprocessable Entity",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "properties": {
+          "type": {
+           "default": "about:blank",
+           "title": "Type",
+           "type": "string"
+          },
+          "title": {
+           "title": "Title",
+           "type": "string"
+          },
+          "status": {
+           "title": "Status",
+           "type": "integer"
+          },
+          "detail": {
+           "title": "Detail",
+           "type": "string"
+          },
+          "instance": {
+           "title": "Instance",
+           "type": "string"
+          },
+          "request_id": {
+           "title": "Request Id",
+           "type": "string"
+          },
+          "code": {
+           "anyOf": [
+            {
+             "type": "string"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Code"
+          },
+          "params": {
+           "anyOf": [
+            {
+             "additionalProperties": {
+              "type": "string"
+             },
+             "type": "object"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Params"
+          }
+         },
+         "required": [
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "request_id"
+         ],
+         "title": "Problem",
+         "type": "object"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/client/cases/{case_id}/lawyers/{lawyer_id}/photo": {
+   "get": {
+    "tags": [
+     "client-portal"
+    ],
+    "summary": "Photo of a lawyer on my case",
+    "description": "WebP, 512 or 96 pixels, only when that lawyer shows the photo to clients; otherwise 404. At most 600 photo requests per hour per user.",
+    "operationId": "lawyer_photo_api_v1_client_cases__case_id__lawyers__lawyer_id__photo_get",
+    "parameters": [
+     {
+      "name": "case_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "description": "Case ID",
+       "title": "Case Id"
+      },
+      "description": "Case ID"
+     },
+     {
+      "name": "lawyer_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "description": "User ID of a lawyer assigned to the case",
+       "title": "Lawyer Id"
+      },
+      "description": "User ID of a lawyer assigned to the case"
+     },
      {
       "name": "size",
       "in": "query",
@@ -39961,6 +43357,70 @@
  },
  "components": {
   "schemas": {
+   "AchievementEntry": {
+    "properties": {
+     "type": {
+      "type": "string",
+      "enum": [
+       "award",
+       "publication",
+       "research",
+       "contribution"
+      ],
+      "title": "Type"
+     },
+     "title": {
+      "type": "string",
+      "maxLength": 300,
+      "minLength": 1,
+      "title": "Title"
+     },
+     "venue": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 200
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Venue",
+      "description": "Awarding body, journal or event"
+     },
+     "year": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Year"
+     },
+     "link": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 500,
+        "pattern": "^https?://\\S+$"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Link"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "type",
+     "title"
+    ],
+    "title": "AchievementEntry"
+   },
    "AlternateLanguageCitation": {
     "properties": {
      "chunk_id": {
@@ -40466,6 +43926,80 @@
     ],
     "title": "AuditLogResponse"
    },
+   "Availability": {
+    "properties": {
+     "timezone": {
+      "type": "string",
+      "const": "Asia/Dhaka",
+      "title": "Timezone",
+      "default": "Asia/Dhaka"
+     },
+     "slots": {
+      "items": {
+       "$ref": "#/components/schemas/Slot"
+      },
+      "type": "array",
+      "maxItems": 28,
+      "title": "Slots"
+     },
+     "notes": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 300
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Notes",
+      "description": "e.g. 'By appointment'"
+     },
+     "unavailable": {
+      "items": {
+       "$ref": "#/components/schemas/Unavailable"
+      },
+      "type": "array",
+      "maxItems": 20,
+      "title": "Unavailable",
+      "description": "On leave / unavailable dates"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "title": "Availability"
+   },
+   "Body_submit_api_v1_lawyer_profile_verifications__item_type__post": {
+    "properties": {
+     "files": {
+      "items": {
+       "type": "string",
+       "contentMediaType": "application/octet-stream"
+      },
+      "type": "array",
+      "title": "Files",
+      "description": "Evidence files (1-5)"
+     },
+     "note": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 500
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Note",
+      "description": "Optional note for the reviewer"
+     }
+    },
+    "type": "object",
+    "required": [
+     "files"
+    ],
+    "title": "Body_submit_api_v1_lawyer_profile_verifications__item_type__post"
+   },
    "Body_upload_document_api_v1_lawyer_cases__case_id__documents_post": {
     "properties": {
      "file": {
@@ -40797,6 +44331,72 @@
      "case_type"
     ],
     "title": "CaseCreate"
+   },
+   "CaseLawyer": {
+    "properties": {
+     "lawyer_id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Lawyer Id"
+     },
+     "full_name": {
+      "type": "string",
+      "title": "Full Name"
+     },
+     "case_role": {
+      "type": "string",
+      "enum": [
+       "lead_lawyer",
+       "team_lawyer"
+      ],
+      "title": "Case Role"
+     },
+     "photo_id": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "uuid"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Photo Id",
+      "description": "Set when the lawyer shows the photo"
+     },
+     "designation": {
+      "anyOf": [
+       {
+        "type": "string",
+        "enum": [
+         "advocate",
+         "senior_advocate",
+         "barrister",
+         "other"
+        ]
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Designation"
+     },
+     "verified_lawyer": {
+      "type": "boolean",
+      "title": "Verified Lawyer",
+      "description": "Bar Council enrollment and identity verified (and badges shown)"
+     }
+    },
+    "type": "object",
+    "required": [
+     "lawyer_id",
+     "full_name",
+     "case_role",
+     "photo_id",
+     "designation",
+     "verified_lawyer"
+    ],
+    "title": "CaseLawyer"
    },
    "CaseListResponse": {
     "properties": {
@@ -42169,6 +45769,537 @@
     ],
     "title": "ClientHearingResponse"
    },
+   "ClientLawyerProfile": {
+    "properties": {
+     "lawyer_id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Lawyer Id"
+     },
+     "full_name": {
+      "type": "string",
+      "title": "Full Name"
+     },
+     "case_role": {
+      "type": "string",
+      "enum": [
+       "lead_lawyer",
+       "team_lawyer"
+      ],
+      "title": "Case Role"
+     },
+     "photo_id": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "uuid"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Photo Id"
+     },
+     "designation": {
+      "anyOf": [
+       {
+        "type": "string",
+        "enum": [
+         "advocate",
+         "senior_advocate",
+         "barrister",
+         "other"
+        ]
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Designation"
+     },
+     "designation_other": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Designation Other"
+     },
+     "firm": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Firm"
+     },
+     "location_district": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Location District"
+     },
+     "location_city": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Location City"
+     },
+     "languages": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string",
+         "enum": [
+          "bn",
+          "en",
+          "other"
+         ]
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Languages"
+     },
+     "languages_other": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Languages Other"
+     },
+     "phone": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Phone"
+     },
+     "email": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Email"
+     },
+     "bar_association": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Bar Association"
+     },
+     "bar_enrollment_no": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Bar Enrollment No"
+     },
+     "enrollment_date": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Enrollment Date"
+     },
+     "hcd_enrollment_date": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Hcd Enrollment Date"
+     },
+     "ad_enrollment_date": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Ad Enrollment Date"
+     },
+     "years_experience": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Years Experience"
+     },
+     "bio_bn": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Bio Bn"
+     },
+     "bio_en": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Bio En"
+     },
+     "practice_areas": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string",
+         "enum": [
+          "criminal",
+          "civil",
+          "family",
+          "land",
+          "labour",
+          "commercial",
+          "cheque_ni_act",
+          "other"
+         ]
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Practice Areas"
+     },
+     "practice_areas_other": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Practice Areas Other"
+     },
+     "court_practice": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string",
+         "enum": [
+          "appellate_division",
+          "high_court_division",
+          "district_sessions",
+          "metropolitan",
+          "tribunal",
+          "other"
+         ]
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Court Practice"
+     },
+     "court_practice_other": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Court Practice Other"
+     },
+     "courts": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Courts"
+     },
+     "education": {
+      "anyOf": [
+       {
+        "items": {
+         "$ref": "#/components/schemas/EducationEntry"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Education"
+     },
+     "experience": {
+      "anyOf": [
+       {
+        "items": {
+         "$ref": "#/components/schemas/ExperienceEntry"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Experience"
+     },
+     "memberships": {
+      "anyOf": [
+       {
+        "items": {
+         "$ref": "#/components/schemas/MembershipEntry"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Memberships"
+     },
+     "expertise": {
+      "anyOf": [
+       {
+        "items": {
+         "$ref": "#/components/schemas/ExpertiseEntry"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Expertise"
+     },
+     "notable_cases": {
+      "anyOf": [
+       {
+        "items": {
+         "$ref": "#/components/schemas/NotableCaseEntry"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Notable Cases"
+     },
+     "specializations_summary": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Specializations Summary"
+     },
+     "achievements": {
+      "anyOf": [
+       {
+        "items": {
+         "$ref": "#/components/schemas/AchievementEntry"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Achievements"
+     },
+     "availability": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Availability"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "office_address": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Office Address"
+     },
+     "chamber_district": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Chamber District"
+     },
+     "chamber_map_url": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Chamber Map Url"
+     },
+     "chamber_phone": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Chamber Phone"
+     },
+     "badges": {
+      "items": {
+       "type": "string",
+       "enum": [
+        "bar_enrollment",
+        "identity",
+        "credentials",
+        "chamber"
+       ]
+      },
+      "type": "array",
+      "title": "Badges",
+      "description": "Verified, unexpired items (empty when the lawyer hides badges)"
+     },
+     "verified_lawyer": {
+      "type": "boolean",
+      "title": "Verified Lawyer"
+     }
+    },
+    "type": "object",
+    "required": [
+     "lawyer_id",
+     "full_name",
+     "case_role",
+     "photo_id",
+     "designation",
+     "designation_other",
+     "firm",
+     "location_district",
+     "location_city",
+     "languages",
+     "languages_other",
+     "phone",
+     "email",
+     "bar_association",
+     "bar_enrollment_no",
+     "enrollment_date",
+     "hcd_enrollment_date",
+     "ad_enrollment_date",
+     "years_experience",
+     "bio_bn",
+     "bio_en",
+     "practice_areas",
+     "practice_areas_other",
+     "court_practice",
+     "court_practice_other",
+     "courts",
+     "education",
+     "experience",
+     "memberships",
+     "expertise",
+     "notable_cases",
+     "specializations_summary",
+     "achievements",
+     "availability",
+     "office_address",
+     "chamber_district",
+     "chamber_map_url",
+     "chamber_phone",
+     "badges",
+     "verified_lawyer"
+    ],
+    "title": "ClientLawyerProfile",
+    "description": "Only what the lawyer shows clients; every hidden or empty field is null."
+   },
    "ClientNotificationResponse": {
     "properties": {
      "id": {
@@ -42825,6 +46956,31 @@
     ],
     "title": "ClientUpdateCreate"
    },
+   "Completeness": {
+    "properties": {
+     "percent": {
+      "type": "integer",
+      "maximum": 100.0,
+      "minimum": 0.0,
+      "title": "Percent",
+      "description": "Share of profile items filled in (for the lawyer only)"
+     },
+     "missing": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "title": "Missing",
+      "description": "Items still missing, e.g. 'education', 'identity_verified'"
+     }
+    },
+    "type": "object",
+    "required": [
+     "percent",
+     "missing"
+    ],
+    "title": "Completeness"
+   },
    "ConfirmedFactSet": {
     "properties": {
      "case_id": {
@@ -43226,6 +47382,57 @@
     ],
     "title": "DocumentResponse"
    },
+   "EducationEntry": {
+    "properties": {
+     "degree": {
+      "type": "string",
+      "enum": [
+       "llb",
+       "llm",
+       "other"
+      ],
+      "title": "Degree"
+     },
+     "degree_other": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 100
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Degree Other",
+      "description": "The degree when 'other'"
+     },
+     "university": {
+      "type": "string",
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "University"
+     },
+     "year": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Year",
+      "description": "Year completed"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "degree",
+     "university"
+    ],
+    "title": "EducationEntry"
+   },
    "ElementOut": {
     "properties": {
      "element": {
@@ -43280,6 +47487,112 @@
      "verified"
     ],
     "title": "ElementOut"
+   },
+   "EvidenceFile": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Id"
+     },
+     "filename": {
+      "type": "string",
+      "title": "Filename"
+     },
+     "content_type": {
+      "type": "string",
+      "title": "Content Type"
+     },
+     "size_bytes": {
+      "type": "integer",
+      "title": "Size Bytes"
+     },
+     "created_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Created At"
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "filename",
+     "content_type",
+     "size_bytes",
+     "created_at"
+    ],
+    "title": "EvidenceFile"
+   },
+   "ExperienceEntry": {
+    "properties": {
+     "organization": {
+      "type": "string",
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Organization",
+      "description": "Chamber, firm or organization"
+     },
+     "role": {
+      "type": "string",
+      "maxLength": 150,
+      "minLength": 1,
+      "title": "Role"
+     },
+     "from_year": {
+      "type": "integer",
+      "title": "From Year"
+     },
+     "to_year": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "To Year",
+      "description": "Null while it is the current position"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "organization",
+     "role",
+     "from_year"
+    ],
+    "title": "ExperienceEntry"
+   },
+   "ExpertiseEntry": {
+    "properties": {
+     "tag": {
+      "type": "string",
+      "maxLength": 60,
+      "minLength": 1,
+      "title": "Tag",
+      "description": "Short tag, e.g. 'Cheque dishonour'"
+     },
+     "description": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 300
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Description",
+      "description": "One sentence"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "tag"
+    ],
+    "title": "ExpertiseEntry"
    },
    "ExtractionRequest": {
     "properties": {
@@ -45202,6 +49515,47 @@
       ],
       "title": "Organization Name"
      },
+     "designation": {
+      "anyOf": [
+       {
+        "type": "string",
+        "enum": [
+         "advocate",
+         "senior_advocate",
+         "barrister",
+         "other"
+        ]
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Designation"
+     },
+     "designation_other": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 100
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Designation Other"
+     },
+     "bar_association": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 200
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Bar Association"
+     },
      "bar_enrollment_no": {
       "anyOf": [
        {
@@ -45213,6 +49567,42 @@
        }
       ],
       "title": "Bar Enrollment No"
+     },
+     "enrollment_date": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Enrollment Date"
+     },
+     "hcd_enrollment_date": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Hcd Enrollment Date"
+     },
+     "ad_enrollment_date": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Ad Enrollment Date"
      },
      "courts": {
       "anyOf": [
@@ -45228,7 +49618,7 @@
        }
       ],
       "title": "Courts",
-      "description": "Courts of practice, at most 10, 150 characters each"
+      "description": "Other courts of practice, at most 10, 150 characters each"
      },
      "practice_areas": {
       "anyOf": [
@@ -45255,6 +49645,53 @@
       ],
       "title": "Practice Areas"
      },
+     "practice_areas_other": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 200
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Practice Areas Other"
+     },
+     "court_practice": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string",
+         "enum": [
+          "appellate_division",
+          "high_court_division",
+          "district_sessions",
+          "metropolitan",
+          "tribunal",
+          "other"
+         ]
+        },
+        "type": "array",
+        "maxItems": 6
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Court Practice"
+     },
+     "court_practice_other": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 200
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Court Practice Other"
+     },
      "years_experience": {
       "anyOf": [
        {
@@ -45268,6 +49705,30 @@
       ],
       "title": "Years Experience"
      },
+     "location_district": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 100
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Location District"
+     },
+     "location_city": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 100
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Location City"
+     },
      "office_address": {
       "anyOf": [
        {
@@ -45279,6 +49740,43 @@
        }
       ],
       "title": "Office Address"
+     },
+     "chamber_district": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 100
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Chamber District"
+     },
+     "chamber_map_url": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 500,
+        "pattern": "^https?://\\S+$"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Chamber Map Url"
+     },
+     "chamber_phone": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Chamber Phone",
+      "description": "Bangladesh number; stored as +880..."
      },
      "languages": {
       "anyOf": [
@@ -45300,17 +49798,153 @@
       ],
       "title": "Languages"
      },
-     "bio": {
+     "languages_other": {
       "anyOf": [
        {
         "type": "string",
-        "maxLength": 500
+        "maxLength": 100
        },
        {
         "type": "null"
        }
       ],
-      "title": "Bio"
+      "title": "Languages Other"
+     },
+     "bio_bn": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 1000
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Bio Bn"
+     },
+     "bio_en": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 1000
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Bio En"
+     },
+     "specializations_summary": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 1000
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Specializations Summary"
+     },
+     "education": {
+      "anyOf": [
+       {
+        "items": {
+         "$ref": "#/components/schemas/EducationEntry"
+        },
+        "type": "array",
+        "maxItems": 10
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Education"
+     },
+     "experience": {
+      "anyOf": [
+       {
+        "items": {
+         "$ref": "#/components/schemas/ExperienceEntry"
+        },
+        "type": "array",
+        "maxItems": 20
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Experience"
+     },
+     "memberships": {
+      "anyOf": [
+       {
+        "items": {
+         "$ref": "#/components/schemas/MembershipEntry"
+        },
+        "type": "array",
+        "maxItems": 15
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Memberships"
+     },
+     "expertise": {
+      "anyOf": [
+       {
+        "items": {
+         "$ref": "#/components/schemas/ExpertiseEntry"
+        },
+        "type": "array",
+        "maxItems": 15
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Expertise"
+     },
+     "notable_cases": {
+      "anyOf": [
+       {
+        "items": {
+         "$ref": "#/components/schemas/NotableCaseEntry"
+        },
+        "type": "array",
+        "maxItems": 20
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Notable Cases"
+     },
+     "achievements": {
+      "anyOf": [
+       {
+        "items": {
+         "$ref": "#/components/schemas/AchievementEntry"
+        },
+        "type": "array",
+        "maxItems": 30
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Achievements"
+     },
+     "availability": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Availability"
+       },
+       {
+        "type": "null"
+       }
+      ]
      },
      "public_phone": {
       "anyOf": [
@@ -45344,20 +49978,32 @@
          "type": "string",
          "enum": [
           "photo",
+          "designation",
           "firm",
+          "location",
+          "languages",
           "phone",
           "email",
+          "bar_association",
           "bar_enrollment_no",
-          "courts",
-          "practice_areas",
           "years_experience",
+          "bio",
+          "practice_areas",
+          "courts",
+          "education",
+          "experience",
+          "memberships",
+          "expertise",
+          "notable_cases",
+          "specializations",
+          "achievements",
+          "availability",
           "office_address",
-          "languages",
-          "bio"
+          "verified_badges"
          ]
         },
         "type": "array",
-        "maxItems": 11
+        "maxItems": 23
        },
        {
         "type": "null"
@@ -45410,7 +50056,8 @@
         "type": "null"
        }
       ],
-      "title": "Chamber Name"
+      "title": "Chamber Name",
+      "description": "Current chamber or law firm"
      },
      "organization_name": {
       "type": "string",
@@ -45421,6 +50068,46 @@
       "title": "Can Edit Organization",
       "description": "True for organization owners"
      },
+     "designation": {
+      "anyOf": [
+       {
+        "type": "string",
+        "enum": [
+         "advocate",
+         "senior_advocate",
+         "barrister",
+         "other"
+        ]
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Designation"
+     },
+     "designation_other": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Designation Other"
+     },
+     "bar_association": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Bar Association",
+      "description": "Bar Association membership, e.g. 'Dhaka Bar Association'"
+     },
      "bar_enrollment_no": {
       "anyOf": [
        {
@@ -45430,14 +50117,155 @@
         "type": "null"
        }
       ],
-      "title": "Bar Enrollment No"
+      "title": "Bar Enrollment No",
+      "description": "Bangladesh Bar Council enrollment number"
      },
-     "courts": {
+     "enrollment_date": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Enrollment Date",
+      "description": "Bar Council enrollment date"
+     },
+     "hcd_enrollment_date": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Hcd Enrollment Date",
+      "description": "High Court Division enrollment date, if any"
+     },
+     "ad_enrollment_date": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Ad Enrollment Date",
+      "description": "Appellate Division enrollment date, if any"
+     },
+     "years_experience": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Years Experience",
+      "description": "The lawyer's own number (used when no enrollment date)"
+     },
+     "experience_years": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Experience Years",
+      "description": "Years of experience shown: from the enrollment year if given"
+     },
+     "experience_source": {
+      "anyOf": [
+       {
+        "type": "string",
+        "enum": [
+         "enrollment",
+         "manual"
+        ]
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Experience Source"
+     },
+     "location_district": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Location District"
+     },
+     "location_city": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Location City"
+     },
+     "languages": {
       "items": {
-       "type": "string"
+       "type": "string",
+       "enum": [
+        "bn",
+        "en",
+        "other"
+       ]
       },
       "type": "array",
-      "title": "Courts"
+      "title": "Languages"
+     },
+     "languages_other": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Languages Other"
+     },
+     "bio_bn": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Bio Bn",
+      "description": "About, in Bangla (<= 1,000 characters)"
+     },
+     "bio_en": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Bio En",
+      "description": "About, in English (<= 1,000 characters)"
      },
      "practice_areas": {
       "items": {
@@ -45456,16 +50284,106 @@
       "type": "array",
       "title": "Practice Areas"
      },
-     "years_experience": {
+     "practice_areas_other": {
       "anyOf": [
        {
-        "type": "integer"
+        "type": "string"
        },
        {
         "type": "null"
        }
       ],
-      "title": "Years Experience"
+      "title": "Practice Areas Other"
+     },
+     "court_practice": {
+      "items": {
+       "type": "string",
+       "enum": [
+        "appellate_division",
+        "high_court_division",
+        "district_sessions",
+        "metropolitan",
+        "tribunal",
+        "other"
+       ]
+      },
+      "type": "array",
+      "title": "Court Practice"
+     },
+     "court_practice_other": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Court Practice Other"
+     },
+     "courts": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "title": "Courts",
+      "description": "Other courts, free text (older field)"
+     },
+     "education": {
+      "items": {
+       "$ref": "#/components/schemas/EducationEntry"
+      },
+      "type": "array",
+      "title": "Education"
+     },
+     "experience": {
+      "items": {
+       "$ref": "#/components/schemas/ExperienceEntry"
+      },
+      "type": "array",
+      "title": "Experience"
+     },
+     "memberships": {
+      "items": {
+       "$ref": "#/components/schemas/MembershipEntry"
+      },
+      "type": "array",
+      "title": "Memberships"
+     },
+     "expertise": {
+      "items": {
+       "$ref": "#/components/schemas/ExpertiseEntry"
+      },
+      "type": "array",
+      "title": "Expertise"
+     },
+     "notable_cases": {
+      "items": {
+       "$ref": "#/components/schemas/NotableCaseEntry"
+      },
+      "type": "array",
+      "title": "Notable Cases"
+     },
+     "specializations_summary": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Specializations Summary"
+     },
+     "achievements": {
+      "items": {
+       "$ref": "#/components/schemas/AchievementEntry"
+      },
+      "type": "array",
+      "title": "Achievements"
+     },
+     "availability": {
+      "$ref": "#/components/schemas/Availability"
      },
      "office_address": {
       "anyOf": [
@@ -45476,21 +50394,10 @@
         "type": "null"
        }
       ],
-      "title": "Office Address"
+      "title": "Office Address",
+      "description": "Chamber address lines"
      },
-     "languages": {
-      "items": {
-       "type": "string",
-       "enum": [
-        "bn",
-        "en",
-        "other"
-       ]
-      },
-      "type": "array",
-      "title": "Languages"
-     },
-     "bio": {
+     "chamber_district": {
       "anyOf": [
        {
         "type": "string"
@@ -45499,7 +50406,29 @@
         "type": "null"
        }
       ],
-      "title": "Bio"
+      "title": "Chamber District"
+     },
+     "chamber_map_url": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Chamber Map Url"
+     },
+     "chamber_phone": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Chamber Phone"
      },
      "public_phone": {
       "anyOf": [
@@ -45530,21 +50459,33 @@
        "type": "string",
        "enum": [
         "photo",
+        "designation",
         "firm",
+        "location",
+        "languages",
         "phone",
         "email",
+        "bar_association",
         "bar_enrollment_no",
-        "courts",
-        "practice_areas",
         "years_experience",
+        "bio",
+        "practice_areas",
+        "courts",
+        "education",
+        "experience",
+        "memberships",
+        "expertise",
+        "notable_cases",
+        "specializations",
+        "achievements",
+        "availability",
         "office_address",
-        "languages",
-        "bio"
+        "verified_badges"
        ]
       },
       "type": "array",
       "title": "Client Visible Fields",
-      "description": "Fields shown on clients' contact card (the name is always shown)"
+      "description": "Sections shown to the lawyer's clients (the name is always shown)"
      },
      "photo_id": {
       "anyOf": [
@@ -45558,6 +50499,9 @@
       ],
       "title": "Photo Id",
       "description": "Current photo version; null when there is no photo"
+     },
+     "completeness": {
+      "$ref": "#/components/schemas/Completeness"
      }
     },
     "type": "object",
@@ -45569,17 +50513,44 @@
      "chamber_name",
      "organization_name",
      "can_edit_organization",
+     "designation",
+     "designation_other",
+     "bar_association",
      "bar_enrollment_no",
-     "courts",
-     "practice_areas",
+     "enrollment_date",
+     "hcd_enrollment_date",
+     "ad_enrollment_date",
      "years_experience",
-     "office_address",
+     "experience_years",
+     "experience_source",
+     "location_district",
+     "location_city",
      "languages",
-     "bio",
+     "languages_other",
+     "bio_bn",
+     "bio_en",
+     "practice_areas",
+     "practice_areas_other",
+     "court_practice",
+     "court_practice_other",
+     "courts",
+     "education",
+     "experience",
+     "memberships",
+     "expertise",
+     "notable_cases",
+     "specializations_summary",
+     "achievements",
+     "availability",
+     "office_address",
+     "chamber_district",
+     "chamber_map_url",
+     "chamber_phone",
      "public_phone",
      "public_email",
      "client_visible_fields",
-     "photo_id"
+     "photo_id",
+     "completeness"
     ],
     "title": "LawyerProfileResponse"
    },
@@ -45695,6 +50666,34 @@
     ],
     "title": "LoginRequest"
    },
+   "MembershipEntry": {
+    "properties": {
+     "name": {
+      "type": "string",
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Name",
+      "description": "Association name"
+     },
+     "member_since": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Member Since"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "name"
+    ],
+    "title": "MembershipEntry"
+   },
    "MessageResponse": {
     "properties": {
      "message": {
@@ -45805,6 +50804,68 @@
      "after"
     ],
     "title": "NodeChange"
+   },
+   "NotableCaseEntry": {
+    "properties": {
+     "kind": {
+      "type": "string",
+      "enum": [
+       "reported",
+       "anonymized"
+      ],
+      "title": "Kind",
+      "description": "reported: title/citation of a public or reported case; anonymized: a description with no client names or identifying details"
+     },
+     "title": {
+      "type": "string",
+      "maxLength": 300,
+      "minLength": 1,
+      "title": "Title"
+     },
+     "court": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 150
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Court"
+     },
+     "year": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Year"
+     },
+     "role": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 100
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Role",
+      "description": "The lawyer's role in the case"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "kind",
+     "title"
+    ],
+    "title": "NotableCaseEntry"
    },
    "NumberCheck": {
     "properties": {
@@ -46367,6 +51428,119 @@
     "title": "Provenance",
     "description": "What this version was built from, and whether the case has moved on since."
    },
+   "QueueItem": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Id"
+     },
+     "user_id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "User Id"
+     },
+     "full_name": {
+      "type": "string",
+      "title": "Full Name"
+     },
+     "email": {
+      "type": "string",
+      "title": "Email"
+     },
+     "item_type": {
+      "type": "string",
+      "enum": [
+       "bar_enrollment",
+       "identity",
+       "credentials",
+       "chamber"
+      ],
+      "title": "Item Type"
+     },
+     "status": {
+      "type": "string",
+      "enum": [
+       "pending",
+       "verified",
+       "rejected"
+      ],
+      "title": "Status"
+     },
+     "submitted_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Submitted At"
+     },
+     "reviewed_at": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date-time"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Reviewed At"
+     },
+     "review_note": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Review Note"
+     },
+     "verified_at": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date-time"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Verified At"
+     },
+     "expires_at": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date-time"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Expires At"
+     },
+     "file_count": {
+      "type": "integer",
+      "title": "File Count"
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "user_id",
+     "full_name",
+     "email",
+     "item_type",
+     "status",
+     "submitted_at",
+     "reviewed_at",
+     "review_note",
+     "verified_at",
+     "expires_at",
+     "file_count"
+    ],
+    "title": "QueueItem"
+   },
    "ReadyResponse": {
     "properties": {
      "status": {
@@ -46838,6 +52012,99 @@
     "type": "object",
     "title": "RetryPagesRequest"
    },
+   "Review": {
+    "properties": {
+     "decision": {
+      "type": "string",
+      "enum": [
+       "verified",
+       "rejected",
+       "revoked"
+      ],
+      "title": "Decision",
+      "description": "verified/rejected decide a pending submission; revoked withdraws a verified one"
+     },
+     "note": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 500
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Note",
+      "description": "Shown to the lawyer; required to reject or revoke"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "decision"
+    ],
+    "title": "Review"
+   },
+   "ReviewResult": {
+    "properties": {
+     "user_id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "User Id"
+     },
+     "item_type": {
+      "type": "string",
+      "enum": [
+       "bar_enrollment",
+       "identity",
+       "credentials",
+       "chamber"
+      ],
+      "title": "Item Type"
+     },
+     "status": {
+      "type": "string",
+      "enum": [
+       "verified",
+       "rejected"
+      ],
+      "title": "Status"
+     },
+     "verified_at": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date-time"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Verified At"
+     },
+     "expires_at": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date-time"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Expires At"
+     }
+    },
+    "type": "object",
+    "required": [
+     "user_id",
+     "item_type",
+     "status",
+     "verified_at",
+     "expires_at"
+    ],
+    "title": "ReviewResult"
+   },
    "SharedDocumentCreate": {
     "properties": {
      "document_id": {
@@ -46905,6 +52172,43 @@
      "revoked_at"
     ],
     "title": "SharedDocumentOut"
+   },
+   "Slot": {
+    "properties": {
+     "day": {
+      "type": "string",
+      "enum": [
+       "sat",
+       "sun",
+       "mon",
+       "tue",
+       "wed",
+       "thu",
+       "fri"
+      ],
+      "title": "Day"
+     },
+     "start": {
+      "type": "string",
+      "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+      "title": "Start",
+      "description": "HH:MM, Asia/Dhaka"
+     },
+     "end": {
+      "type": "string",
+      "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+      "title": "End",
+      "description": "HH:MM, Asia/Dhaka"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "day",
+     "start",
+     "end"
+    ],
+    "title": "Slot"
    },
    "StorageResponse": {
     "properties": {
@@ -47732,6 +53036,39 @@
     ],
     "title": "TimelineEntry"
    },
+   "Unavailable": {
+    "properties": {
+     "from": {
+      "type": "string",
+      "format": "date",
+      "title": "From"
+     },
+     "to": {
+      "type": "string",
+      "format": "date",
+      "title": "To"
+     },
+     "note": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 200
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Note"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "from",
+     "to"
+    ],
+    "title": "Unavailable"
+   },
    "UploadIntentRequest": {
     "properties": {
      "filename": {
@@ -48041,6 +53378,163 @@
      "type"
     ],
     "title": "ValidationError"
+   },
+   "VerificationItem": {
+    "properties": {
+     "item_type": {
+      "type": "string",
+      "enum": [
+       "bar_enrollment",
+       "identity",
+       "credentials",
+       "chamber"
+      ],
+      "title": "Item Type"
+     },
+     "status": {
+      "type": "string",
+      "enum": [
+       "not_submitted",
+       "pending",
+       "verified",
+       "rejected",
+       "expired"
+      ],
+      "title": "Status"
+     },
+     "verification_id": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "uuid"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Verification Id",
+      "description": "The latest submission; null when never submitted"
+     },
+     "submitted_at": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date-time"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Submitted At"
+     },
+     "reviewed_at": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date-time"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Reviewed At"
+     },
+     "review_note": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Review Note",
+      "description": "The admin's note (shown to the lawyer, e.g. why it was rejected)"
+     },
+     "verified_at": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date-time"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Verified At",
+      "description": "Last verification date"
+     },
+     "expires_at": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date-time"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Expires At",
+      "description": "Re-verification is due after this date"
+     },
+     "files": {
+      "items": {
+       "$ref": "#/components/schemas/EvidenceFile"
+      },
+      "type": "array",
+      "title": "Files"
+     }
+    },
+    "type": "object",
+    "required": [
+     "item_type",
+     "status",
+     "verification_id",
+     "submitted_at",
+     "reviewed_at",
+     "review_note",
+     "verified_at",
+     "expires_at",
+     "files"
+    ],
+    "title": "VerificationItem"
+   },
+   "VerificationOverview": {
+    "properties": {
+     "items": {
+      "items": {
+       "$ref": "#/components/schemas/VerificationItem"
+      },
+      "type": "array",
+      "title": "Items"
+     },
+     "badges": {
+      "items": {
+       "type": "string",
+       "enum": [
+        "bar_enrollment",
+        "identity",
+        "credentials",
+        "chamber"
+       ]
+      },
+      "type": "array",
+      "title": "Badges",
+      "description": "Verified, unexpired items: the only badges ever shown"
+     },
+     "verified_lawyer": {
+      "type": "boolean",
+      "title": "Verified Lawyer",
+      "description": "True only when Bar Council enrollment and identity are verified"
+     }
+    },
+    "type": "object",
+    "required": [
+     "items",
+     "badges",
+     "verified_lawyer"
+    ],
+    "title": "VerificationOverview"
    },
    "ViolationFinding": {
     "properties": {

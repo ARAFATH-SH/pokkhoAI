@@ -2,7 +2,6 @@
 
 import { revalidatePath } from "next/cache";
 import { removeProfilePhoto, uploadProfilePhoto } from "@/lib/api/lawyerProfile";
-import { PRACTICE_AREAS, SPOKEN_LANGUAGES, VISIBLE_FIELDS } from "@/lib/api/lawyerTypes";
 import { redirect } from "next/navigation";
 import {
   addFact,
@@ -22,7 +21,6 @@ import {
   getDocumentStatus,
   retryDocumentPages,
   getHearingSummary,
-  getLawyerProfileDetail,
   linkClientToCase,
   rejectFact,
   resetClientPassword,
@@ -32,7 +30,6 @@ import {
   setDocumentShared,
   setMatterArchived,
   submitHearingUpdate,
-  updateLawyerProfile,
   uploadDocument,
   type ActionResult,
   type CaseDocument,
@@ -524,58 +521,20 @@ export async function linkClientToCaseAction(formData: FormData) {
   redirect(`${path}?clientLink=${result}#client-access`);
 }
 
-/** Edit the lawyer profile (email is not editable; audit-logged by the backend). */
-function listFrom<T extends string>(formData: FormData, name: string, allowed: readonly T[]): T[] {
-  return formData
-    .getAll(name)
-    .map(String)
-    .filter((value): value is T => (allowed as readonly string[]).includes(value));
-}
-
-export async function updateProfileAction(formData: FormData) {
-  await requireLawyer();
-  const language = formData.get("preferredLanguage") === "bn" ? "bn" : "en";
-  const field = (name: string) => String(formData.get(name) ?? "");
-  const years = field("yearsExperience").trim();
-  const result = await updateLawyerProfile(
-    {
-      fullName: field("fullName"),
-      phone: field("phone"),
-      preferredLanguage: language,
-      chamberName: field("chamberName"),
-      organizationName: field("organizationName"),
-      barEnrollmentNo: field("barEnrollmentNo"),
-      courts: field("courts").split(/\r?\n/).map((court) => court.trim()).filter(Boolean),
-      practiceAreas: listFrom(formData, "practiceAreas", PRACTICE_AREAS),
-      yearsExperience: years === "" ? null : Number(years),
-      officeAddress: field("officeAddress"),
-      languages: listFrom(formData, "languages", SPOKEN_LANGUAGES),
-      bio: field("bio"),
-      publicPhone: field("publicPhone"),
-      publicEmail: field("publicEmail"),
-      visibleFields: listFrom(formData, "visibleFields", VISIBLE_FIELDS),
-    },
-    // Decided by the server (owner role), never by the form.
-    Boolean((await getLawyerProfileDetail())?.canEditOrganization),
-  );
-  revalidatePath("/lawyer", "layout");
-  const base = formData.get("fromProfile") === "1" ? "/profile" : "/lawyer/settings";
-  redirect(result === "ok" ? `${base}?profile=saved` : `${base}?edit=1&profile=${result}#profile`);
-}
-
+/** Profile photo (the rest of the profile is saved by app/profile/actions.ts). */
 export async function uploadPhotoAction(formData: FormData) {
   await requireLawyer();
   const file = formData.get("photo");
   const result = file instanceof File && file.size > 0 ? await uploadProfilePhoto(file) : "invalid";
   revalidatePath("/lawyer", "layout");
-  const base = formData.get("fromProfile") === "1" ? "/profile" : "/lawyer/settings";
-  redirect(`${base}?photo=${result}#photo`);
+  revalidatePath("/profile");
+  redirect(`/profile?tab=basic&photo=${result}#photo`);
 }
 
-export async function removePhotoAction(formData: FormData) {
+export async function removePhotoAction() {
   await requireLawyer();
   const result = await removeProfilePhoto();
   revalidatePath("/lawyer", "layout");
-  const base = formData.get("fromProfile") === "1" ? "/profile" : "/lawyer/settings";
-  redirect(`${base}?photo=${result}#photo`);
+  revalidatePath("/profile");
+  redirect(`/profile?tab=basic&photo=${result}#photo`);
 }

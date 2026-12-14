@@ -142,7 +142,7 @@ def test_profile_details_validation_and_nfc(api_client) -> None:
         "years_experience": 12,
         "office_address": "SAMPLE Chamber, Dhaka",
         "languages": ["bn", "en"],
-        "bio": decomposed_bio,
+        "bio_bn": decomposed_bio,
         "public_phone": "017 1234-5678",
         "public_email": "chamber@example.com",
     })
@@ -152,15 +152,16 @@ def test_profile_details_validation_and_nfc(api_client) -> None:
     assert body["courts"] == ["Supreme Court – High Court Division", "District Court"]
     assert body["practice_areas"] == ["criminal", "cheque_ni_act"]
     assert body["public_phone"] == "+8801712345678"
-    assert body["bio"] == unicodedata.normalize("NFC", decomposed_bio) != decomposed_bio
-    assert body["client_visible_fields"] == ["photo", "firm", "phone"]  # default
+    assert body["bio_bn"] == unicodedata.normalize("NFC", decomposed_bio) != decomposed_bio
+    assert body["client_visible_fields"] == ["photo", "designation", "firm", "practice_areas", "courts",
+                                             "languages", "availability", "verified_badges", "phone"]  # default
 
     for bad in ({"public_phone": "+8801212345678"}, {"public_phone": "12345"}, {"public_email": "not-an-email"},
-                {"bio": "x" * 501}, {"years_experience": 81}, {"practice_areas": ["tax"]},
+                {"bio_en": "x" * 1001}, {"bio": "old field"}, {"years_experience": 81}, {"practice_areas": ["tax"]},
                 {"languages": ["fr"]}, {"courts": ["x" * 151]}, {"client_visible_fields": ["login_email"]},
                 {"client_visible_fields": None}):
         assert api_client.patch(PROFILE_URL, headers=ORIGIN, json=bad).status_code == 422, bad
-    assert api_client.patch(PROFILE_URL, headers=ORIGIN, json={"bio": "ব" * 500}).status_code == 200
+    assert api_client.patch(PROFILE_URL, headers=ORIGIN, json={"bio_bn": "ব" * 1000}).status_code == 200
     cleared = api_client.patch(PROFILE_URL, headers=ORIGIN, json={"public_phone": None, "courts": []}).json()
     assert cleared["public_phone"] is None and cleared["courts"] == []
 
@@ -170,7 +171,8 @@ def test_client_sees_only_the_fields_the_lawyer_allows(api_client) -> None:
     assert api_client.patch(PROFILE_URL, headers=ORIGIN, json={
         "chamber_name": "SAMPLE Chamber", "public_phone": "+8801812345678", "public_email": "pub@example.com",
         "bar_enrollment_no": "SAMPLE-77", "courts": ["District Court"], "practice_areas": ["land"],
-        "years_experience": 5, "office_address": "SAMPLE address", "languages": ["bn"], "bio": "SAMPLE bio",
+        "years_experience": 5, "office_address": "SAMPLE address", "languages": ["bn"], "bio_en": "SAMPLE bio",
+        "client_visible_fields": ["photo", "firm", "phone"],
     }).status_code == 200
     photo_id = put_photo(api_client, image_bytes("PNG")).json()["photo_id"]
     client = new_client(api_client, 0)
