@@ -84,22 +84,27 @@ def fake_client_summary(system: str, user: str) -> str:
     hearing = data.get("hearing") or {}
     bangla = "বাংলা" in system or "আপনি" in system
     about = ", ".join(f["provision"] for f in data.get("findings", [])) or data["case"]["title"]
+    order, next_date = hearing.get("order_summary"), hearing.get("next_date")
     if bangla:
         return json.dumps({
             "title": f"আপনার মামলার হালনাগাদ: {data['case']['title']}",
-            "about": f"এই মামলাটি {about} বিষয়ে।",
-            "status": "মামলাটি চলমান।",
-            "last_hearing": (f"শেষ hearing হয়েছে {hearing['last_date']}।" if hearing.get("last_date") else ""),
-            "next_date": (f"পরবর্তী শুনানি {hearing['next_date']}।" if hearing.get("next_date") else ""),
-            "client_actions": [f"{m} সম্পর্কিত কাগজ নিয়ে আসুন।" for m in data.get("needed", [])][:3],
+            "case_overview": f"এই মামলাটি {about} বিষয়ে।",
+            "current_status": "মামলাটি চলমান।",
+            "last_hearing": "আদালত পরবর্তী hearing এর জন্য সময় দিয়েছে।" if order else "",
+            "next_hearing": "পরবর্তী শুনানিতে সাক্ষ্য নেওয়া হতে পারে।" if next_date else "",
+            "client_actions": [f"{m} সম্পর্কিত কাগজ নিয়ে আসুন।" for m in data.get("needed", [])][:3]
+            + ["শুনানির দিন আদালতে উপস্থিত থাকুন।"],
             "next_steps": ["আপনার আইনজীবী পরবর্তী শুনানির প্রস্তুতি নেবেন।"],
+            "law_mention": "", "notes": "",
         }, ensure_ascii=False)
     return json.dumps({
         "title": f"Update on your case: {data['case']['title']}",
-        "about": f"This case is about {about}.",
-        "status": "The case is ongoing.",
-        "last_hearing": (f"The last hearing was on {hearing['last_date']}." if hearing.get("last_date") else ""),
-        "next_date": (f"The next hearing is on {hearing['next_date']}." if hearing.get("next_date") else ""),
-        "client_actions": [f"Bring papers about: {m}." for m in data.get("needed", [])][:3],
+        "case_overview": f"This case is about {about}.",
+        "current_status": "The case is ongoing.",
+        "last_hearing": "The court gave time until the next hearing." if order else "",
+        "next_hearing": "Evidence may be taken at the next hearing." if next_date else "",
+        "client_actions": [f"Bring papers about: {m}." for m in data.get("needed", [])][:3]
+        + ["Attend court on the hearing day."],
         "next_steps": ["Your lawyer will prepare for the next hearing."],
+        "law_mention": about if data.get("findings") else "", "notes": "",
     })

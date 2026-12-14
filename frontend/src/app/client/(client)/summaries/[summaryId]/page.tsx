@@ -4,7 +4,8 @@ import { notFound } from "next/navigation";
 import { usedDemoData } from "@/lib/api/backendClient";
 import { Icon } from "@/components/Icon";
 import { PageHeading } from "@/components/lawyer/PageHeading";
-import { getApprovedSummary } from "@/lib/api/client";
+import { getApprovedSummary, type ClientSummaryContent } from "@/lib/api/client";
+import { SUMMARY_DISCLAIMER } from "@/lib/summarySections";
 import { dictionaries, pick, titleFor } from "@/lib/i18n";
 import { getLanguage } from "@/lib/language";
 
@@ -51,27 +52,7 @@ export default async function ClientSummaryPage({
           <small>{pick(summary.publishedOn, language)}</small>
         </div>
 
-        <div className="mt-5 grid gap-5">
-          {summary.sections.map((section) => (
-            <section
-              key={section.id}
-              className="border-t border-[color:var(--color-border)] pt-4 first:border-0 first:pt-0"
-            >
-              <h2 className="m-0 text-[13px] font-bold text-[color:var(--color-ink)]">
-                {copy.clientSummaries.sections[section.id]}
-              </h2>
-              <p className="mt-1.5 text-[12px] leading-relaxed text-[#3c4347]">
-                {pick(section.text, language)}
-              </p>
-            </section>
-          ))}
-        </div>
-
-        <aside className="mt-6 rounded-lg border border-[#e8d9b5] bg-[#fbf6e9] px-4 py-3">
-          <p className="text-[10px] leading-relaxed text-[#6b5326]">
-            {copy.clientSummaries.notLegalAdvice}
-          </p>
-        </aside>
+        <SummaryContent content={summary.content[language]} fallbackDisclaimer={copy.clientSummaries.notLegalAdvice} />
 
         <a
           className="outline-button small mt-4 inline-flex"
@@ -93,5 +74,60 @@ export default async function ClientSummaryPage({
         ) : null}
       </article>
     </>
+  );
+}
+
+function Disclaimer({ text, lang }: { text: string; lang?: string }) {
+  return (
+    <aside className="mt-6 rounded-lg border border-[#e8d9b5] bg-[#fbf6e9] px-4 py-3" lang={lang}>
+      <p className="text-[10px] leading-relaxed text-[#6b5326]">{text}</p>
+    </aside>
+  );
+}
+
+/** One section per heading, in the summary's language; empty sections never reach this page. */
+function SummaryContent({ content, fallbackDisclaimer }: { content: ClientSummaryContent; fallbackDisclaimer: string }) {
+  if (content.kind === "text") {
+    return (
+      <>
+        <p className="mt-5 whitespace-pre-line text-[12px] leading-relaxed text-[#3c4347]">{content.body}</p>
+        {content.showDisclaimer ? <Disclaimer text={fallbackDisclaimer} /> : null}
+      </>
+    );
+  }
+  return (
+    <div lang={content.language}>
+      <div className="mt-5 grid gap-5">
+        {content.sections.map((section) => (
+          <section
+            key={section.key}
+            className="border-t border-[color:var(--color-border)] pt-4 first:border-0 first:pt-0"
+          >
+            <h2 className="m-0 text-[13px] font-bold text-[color:var(--color-ink)]">{section.heading}</h2>
+            {section.kind === "list" ? (
+              <ul className="mt-1.5 list-disc space-y-1 pl-5 text-[12px] leading-relaxed text-[#3c4347]">
+                {section.lines.map((line) => (
+                  <li key={line}>{line}</li>
+                ))}
+              </ul>
+            ) : (
+              section.lines
+                .filter(Boolean)
+                .map((line, index) => (
+                  <p
+                    key={line}
+                    className={`mt-1.5 text-[12px] leading-relaxed text-[#3c4347]${
+                      section.kind === "hearing" && index === 0 && section.lines[0] ? " font-semibold" : ""
+                    }`}
+                  >
+                    {line}
+                  </p>
+                ))
+            )}
+          </section>
+        ))}
+      </div>
+      <Disclaimer text={SUMMARY_DISCLAIMER[content.language]} lang={content.language} />
+    </div>
   );
 }

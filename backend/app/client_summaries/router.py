@@ -14,6 +14,7 @@ from app.cases.dependencies import CaseAccessDep, CaseAccessShortDep, require_ca
 from app.client_summaries import service
 from app.client_summaries.staleness import CaseNow, outdated_reasons
 from app.client_summaries.schemas import ClientSummaryOut, SummaryApprove, SummaryEdit
+from app.client_summaries.sections import HearingPart, SummarySections, client_action_ok, flat_text
 from app.client_summaries.text import check_text
 from app.database import user_transaction
 from app.errors import problem_responses
@@ -93,13 +94,14 @@ async def create_summary(request: Request, access: CaseAccessShortDep, user: Law
             raise service.SummaryError(409, "Closed cases are read-only.")
         ctx = AIContext(session_factory, user.id, ids["organization_id"], access.case_id,
                         request.app.state.settings)
-        title, body, check, generated = await service.generate(ctx, llm, case_input, "bn")
+        title, sections, body, check, generated = await service.generate(ctx, llm, case_input, "bn")
     except service.SummaryError as error:
         raise HTTPException(status_code=error.status_code, detail=error.detail) from error
     async with user_transaction(session_factory, user.id) as session:
         await _require_open(session, access.case_id, lock=True)  # serialises version numbers per case
         row = await service.insert_version(session, access.case_id, user.id, {
-            **ids, "input": case_input, "title_bn": title, "body_bn": body, "origin": "ai",
+            **ids, "input": case_input, "title_bn": title, "body_bn": body, "sections_bn": sections.model_dump(),
+            "origin": "ai",
             "provider": generated.provider, "model": generated.model, "number_check": check})
         await _audit(session, request, user, "client_summary.drafted", row,
                      {"check_ok": check["ok"], "cache_hit": generated.cache_hit})
@@ -130,10 +132,34 @@ async def _latest_of(session: AsyncSession, case_id: UUID, summary_id: UUID) -> 
     return row
 
 
+def _edited(current: dict, payload: SummaryEdit) -> tuple[dict | None, str]:
+    """(sections, flat text) of an edit. Structured summaries keep their record dates and must stay structured;
+    client actions may only ask the client for things a client can do."""
+    if current["sections_bn"] is None:
+        if payload.body_bn is None:
+            raise HTTPException(status_code=422, detail="This summary is in the old format; send body_bn.")
+        return None, payload.body_bn
+    if payload.sections_bn is None:
+        raise HTTPException(status_code=422, detail="Edit this summary by section (sections_bn).")
+    if not all(client_action_ok(item) for item in payload.sections_bn.client_actions if item.strip()):
+        raise HTTPException(status_code=422, detail=(
+            "Client actions must be things the client can do (bring papers, attend, contact you); never ask the "
+            "client to research or collect laws."))
+    old = SummarySections.model_validate(current["sections_bn"])
+    edited = payload.sections_bn.model_copy(update={
+        "last_hearing": HearingPart(date=old.last_hearing.date, summary=payload.sections_bn.last_hearing.summary),
+        "next_hearing": HearingPart(date=old.next_hearing.date, summary=payload.sections_bn.next_hearing.summary),
+        "client_actions": [i for i in payload.sections_bn.client_actions if i.strip()],
+        "next_steps": [i for i in payload.sections_bn.next_steps if i.strip()]})
+    return edited.model_dump(), flat_text(edited, "bn")
+
+
 @router.post(
     "/{summary_id}/versions",
     summary="Save the lawyer's edit as a new version",
-    description=("The lawyer edits the Bangla text. Each save is a new draft version (never an overwrite); "
+    description=("The lawyer edits the Bangla summary by section (sections_bn; hearing dates stay those of the "
+                 "record; 422 when a client action asks the client to research laws), or, for a summary in the "
+                 "old single-text format, its text (body_bn). Each save is a new draft version (never an overwrite); "
                  "editing after sharing also makes a new draft, and the client keeps seeing the last approved one "
                  "until this one is approved. The number check runs again and is shown, not enforced."),
     response_model=ClientSummaryOut,
@@ -155,13 +181,15 @@ async def edit_summary(request: Request, access: CaseAccessDep, user: LawyerDep,
         raise HTTPException(status_code=409, detail="The summary changed since you opened it. Reload and edit again.")
     # The English text belongs to the version it was generated for: after a Bangla edit it must be generated
     # (and reviewed) again before it can be shared, so a sentence removed in Bangla never reaches the client.
-    check = check_text(f"{payload.title_bn}\n{payload.body_bn}", current["input"])
+    sections, body = _edited(current, payload)
+    check = check_text(f"{payload.title_bn}\n{body}", current["input"])
     row = await service.insert_version(session, access.case_id, user.id, {
         **{k: current[k] for k in ("analysis_id", "strategy_tree_id", "hearing_id", "hearing_update_id", "input",
                                    "provider", "model")},
         "organization_id": await session.scalar(text("SELECT organization_id FROM public.cases WHERE id = :c"),
                                                 {"c": access.case_id}),
-        "title_bn": payload.title_bn, "body_bn": payload.body_bn, "origin": "lawyer_edit", "number_check": check})
+        "title_bn": payload.title_bn, "body_bn": body, "sections_bn": sections, "origin": "lawyer_edit",
+        "number_check": check})
     await _audit(session, request, user, "client_summary.edited", row, {"check_ok": check["ok"]})
     return await _out(session, row)
 
@@ -193,13 +221,15 @@ async def english_summary(request: Request, access: CaseAccessShortDep, user: La
         if row["body_en"]:
             return await _out(session, row)
     ctx = AIContext(session_factory, user.id, organization_id, access.case_id, request.app.state.settings)
-    title, body, check, generated = await service.generate(ctx, _llm(request), row["input"], "en")
+    title, sections, body, check, generated = await service.generate(ctx, _llm(request), row["input"], "en")
     async with user_transaction(session_factory, user.id) as session:
         updated = (await session.execute(text(
             f"UPDATE public.client_summaries SET title_en = :t, body_en = :b, en_provider = :p, en_model = :m, "
+            f"sections_en = CAST(:se AS jsonb), "
             f"number_check = number_check || jsonb_build_object('en', CAST(:nc AS jsonb)) "
             f"WHERE id = :i AND body_en IS NULL RETURNING {service.FIELDS}"),
             {"t": title, "b": body, "p": generated.provider, "m": generated.model, "i": row["id"],
+             "se": compact_json(sections.model_dump()),
              "nc": compact_json(check)})).mappings().first()
         row = dict(updated) if updated else await service.get(session, access.case_id, summary_id)
         await _audit(session, request, user, "client_summary.english_generated", row,

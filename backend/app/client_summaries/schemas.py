@@ -2,7 +2,9 @@ from datetime import datetime
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from app.client_summaries.sections import SummarySections
 
 
 class NumberCheck(BaseModel):
@@ -20,7 +22,11 @@ class ClientSummaryOut(BaseModel):
     supersedes_id: UUID | None
     status: Literal["draft", "shared"] = Field(description="draft: never visible to the client (Rule 8)")
     title_bn: str
-    body_bn: str
+    body_bn: str = Field(description="The summary as plain text (built from sections_bn when present)")
+    sections_bn: SummarySections | None = Field(
+        default=None, description="Structured Bangla sections; null for a summary in the old single-text format "
+                                  "(show it as written and suggest regenerating)")
+    sections_en: SummarySections | None = Field(default=None, description="Structured English sections, if generated")
     title_en: str | None = Field(description="English text, generated only on request from the same input")
     body_en: str | None
     origin: Literal["ai", "lawyer_edit"]
@@ -53,7 +59,16 @@ class SummaryEdit(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     base_version: int = Field(ge=1, description="The version being edited; it must still be the latest")
     title_bn: str = Field(min_length=1, max_length=300)
-    body_bn: str = Field(min_length=1, max_length=20000)
+    sections_bn: SummarySections | None = Field(
+        default=None, description="Edited sections (structured summaries). Hearing dates are kept from the record.")
+    body_bn: str | None = Field(default=None, min_length=1, max_length=20000,
+                                description="Edited text, only for a summary in the old single-text format")
+
+    @model_validator(mode="after")
+    def one_format(self) -> "SummaryEdit":
+        if (self.sections_bn is None) == (self.body_bn is None):
+            raise ValueError("Send either sections_bn or body_bn.")
+        return self
 
 
 class SummaryApprove(BaseModel):

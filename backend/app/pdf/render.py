@@ -78,6 +78,7 @@ class Document:
     notice: str | None = None
     footer: str | None = None
     body: str | None = None  # free text (client update), rendered as written
+    numbered: bool = True  # "1. Heading"; client summaries use plain headings
 
 
 def _html(doc: Document) -> str:
@@ -90,7 +91,8 @@ def _html(doc: Document) -> str:
     if doc.body:
         parts.append(f"<p>{markup(doc.body)}</p>")
     for number, section in enumerate(doc.sections, start=1):
-        parts.append(f"<h2>{number}. {markup(section.heading)}</h2>")
+        heading = f"{number}. {section.heading}" if doc.numbered else section.heading
+        parts.append(f"<h2>{markup(heading)}</h2>")
         for item in section.items:
             tags = f'<div class="tags">{markup(" · ".join(item.tags))}</div>' if item.tags else ""
             source = f'<div class="source">{markup(item.source)}</div>' if item.source else ""

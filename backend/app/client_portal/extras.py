@@ -19,6 +19,8 @@ from sqlalchemy import text
 
 from app.auth.dependencies import ClientDep, SessionFactoryDep, UserSessionDep, request_ip
 from app.auth.repository import write_audit_event
+from app.client_summaries.sections import summary_pdf_sections
+from app.client_summaries.text import DISCLAIMER_BN, DISCLAIMER_EN
 from app.documents.storage import StorageNotConfigured, get_store
 from app.errors import problem_responses
 from app.lawyer.photo import PHOTO_READ_LIMIT, WEBP_RESPONSE, check_size, read_photo
@@ -146,6 +148,7 @@ async def update_pdf(request: Request, update_id: Annotated[UUID, Path(descripti
     row = (await session.execute(text(
         """
         SELECT u.id, u.case_id, u.title, u.body, u.published_at, u.alt_title, u.alt_body, u.alt_language,
+               u.language, u.sections, u.alt_sections,
                c.title AS case_title
         FROM public.client_visible_updates u JOIN public.cases c ON c.id = u.case_id
         WHERE u.id = :u AND u.status = 'published'
@@ -155,11 +158,19 @@ async def update_pdf(request: Request, update_id: Annotated[UUID, Path(descripti
     copy = _PDF_COPY[language]
     published = row["published_at"].astimezone(ZoneInfo("Asia/Dhaka")).date().isoformat() if row["published_at"] else ""
     alternate = row["alt_language"] == language and bool(row["alt_body"])  # e.g. the approved English text
-    pdf = await asyncio.to_thread(render_pdf, Document(
-        eyebrow=copy["eyebrow"], title=row["alt_title"] if alternate else row["title"],
-        meta=[(copy["case"], row["case_title"]), (copy["published"], published)],
-        sections=[], body=row["alt_body"] if alternate else row["body"], footer=copy["footer"],
-    ))
+    structured = row["alt_sections"] if alternate else row["sections"]
+    title = row["alt_title"] if alternate else row["title"]
+    meta = [(copy["case"], row["case_title"]), (copy["published"], published)]
+    if structured:
+        # The same sections as the client page; the disclaimer once, in the summary's language.
+        text_language = language if alternate else row["language"]
+        document = Document(eyebrow=copy["eyebrow"], title=title, meta=meta, numbered=False,
+                            sections=summary_pdf_sections(structured, text_language),
+                            footer=DISCLAIMER_BN if text_language == "bn" else DISCLAIMER_EN)
+    else:
+        document = Document(eyebrow=copy["eyebrow"], title=title, meta=meta, sections=[],
+                            body=row["alt_body"] if alternate else row["body"], footer=copy["footer"])
+    pdf = await asyncio.to_thread(render_pdf, document)
     await _audit(session, request, user, "client.summary_downloaded", "client_update", row["id"], row["case_id"])
     return Response(content=pdf, media_type="application/pdf",
                     headers=attachment_headers(f"case-update-{published or 'summary'}.pdf"))

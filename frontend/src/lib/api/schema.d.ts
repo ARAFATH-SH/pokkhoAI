@@ -2025,7 +2025,7 @@ export interface paths {
         put?: never;
         /**
          * Save the lawyer's edit as a new version
-         * @description The lawyer edits the Bangla text. Each save is a new draft version (never an overwrite); editing after sharing also makes a new draft, and the client keeps seeing the last approved one until this one is approved. The number check runs again and is shown, not enforced.
+         * @description The lawyer edits the Bangla summary by section (sections_bn; hearing dates stay those of the record; 422 when a client action asks the client to research laws), or, for a summary in the old single-text format, its text (body_bn). Each save is a new draft version (never an overwrite); editing after sharing also makes a new draft, and the client keeps seeing the last approved one until this one is approved. The number check runs again and is shown, not enforced.
          */
         post: operations["edit_summary_api_v1_lawyer_cases__case_id__client_summaries__summary_id__versions_post"];
         delete?: never;
@@ -3272,8 +3272,15 @@ export interface components {
             status: "draft" | "shared";
             /** Title Bn */
             title_bn: string;
-            /** Body Bn */
+            /**
+             * Body Bn
+             * @description The summary as plain text (built from sections_bn when present)
+             */
             body_bn: string;
+            /** @description Structured Bangla sections; null for a summary in the old single-text format (show it as written and suggest regenerating) */
+            sections_bn?: components["schemas"]["SummarySections"] | null;
+            /** @description Structured English sections, if generated */
+            sections_en?: components["schemas"]["SummarySections"] | null;
             /**
              * Title En
              * @description English text, generated only on request from the same input
@@ -4134,6 +4141,20 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+        };
+        /** HearingPart */
+        HearingPart: {
+            /**
+             * Date
+             * @description ISO date from the case record (never from the model)
+             */
+            date?: string | null;
+            /**
+             * Summary
+             * @description Plain-language summary
+             * @default
+             */
+            summary: string;
         };
         /** HearingReassessment */
         HearingReassessment: {
@@ -5574,8 +5595,13 @@ export interface components {
             base_version: number;
             /** Title Bn */
             title_bn: string;
-            /** Body Bn */
-            body_bn: string;
+            /** @description Edited sections (structured summaries). Hearing dates are kept from the record. */
+            sections_bn?: components["schemas"]["SummarySections"] | null;
+            /**
+             * Body Bn
+             * @description Edited text, only for a summary in the old single-text format
+             */
+            body_bn?: string | null;
         };
         /**
          * SummaryPdfRequest
@@ -5609,6 +5635,38 @@ export interface components {
             id: "keyNotes" | "laws" | "risks" | "rights" | "notes" | "nextSteps";
             /** Claims */
             claims: components["schemas"]["SummaryClaim"][];
+        };
+        /**
+         * SummarySections
+         * @description One summary's sections, all in the summary's language. Empty means hidden.
+         */
+        SummarySections: {
+            /**
+             * Case Overview
+             * @default
+             */
+            case_overview: string;
+            /**
+             * Current Status
+             * @default
+             */
+            current_status: string;
+            last_hearing?: components["schemas"]["HearingPart"];
+            next_hearing?: components["schemas"]["HearingPart"];
+            /** Client Actions */
+            client_actions?: string[];
+            /** Next Steps */
+            next_steps?: string[];
+            /**
+             * Law Mention
+             * @default
+             */
+            law_mention: string;
+            /**
+             * Notes
+             * @default
+             */
+            notes: string;
         };
         /** SummaryVersionCreate */
         SummaryVersionCreate: {
@@ -6012,6 +6070,20 @@ export interface components {
             alt_body?: string | null;
             /** Alt Language */
             alt_language?: ("en" | "bn") | null;
+            /**
+             * Sections
+             * @description Structured summary sections in `language` (see client_summaries.sections.SummarySections); null for updates written as one text
+             */
+            sections?: {
+                [key: string]: unknown;
+            } | null;
+            /**
+             * Alt Sections
+             * @description The same sections in alt_language, if approved
+             */
+            alt_sections?: {
+                [key: string]: unknown;
+            } | null;
         };
     };
     responses: never;

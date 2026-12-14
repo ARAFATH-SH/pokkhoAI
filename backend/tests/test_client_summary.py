@@ -88,17 +88,20 @@ def test_the_draft_is_invisible_to_the_client_until_approved_and_editing_makes_n
         assert shared["status"] == "shared" and shared["client_update_id"]
         visible = [u for u in client.get(updates_url).json() if u["id"] == shared["client_update_id"]]
         assert visible and visible[0]["body"] == draft["body_bn"] and visible[0]["language"] == "bn"
+        assert visible[0]["sections"] == draft["sections_bn"]  # the client page renders the same sections
         pdf = client.get(f"/api/v1/client/updates/{shared['client_update_id']}/pdf?language=bn")
         assert pdf.status_code == 200 and pdf.headers["content-type"] == "application/pdf"
 
-        edited_body = draft["body_bn"].replace("মামলাটি চলমান।", "মামলাটি এখন সাক্ষ্যের পর্যায়ে।")
+        sections = {**draft["sections_bn"], "current_status": "মামলাটি এখন সাক্ষ্যের পর্যায়ে।"}
         edited = api_client.post(url(case_id, f"/{draft['id']}/versions"), headers=ORIGIN, json={
-            "base_version": 1, "title_bn": draft["title_bn"], "body_bn": edited_body})
+            "base_version": 1, "title_bn": draft["title_bn"], "sections_bn": sections})
         assert edited.status_code == 201, edited.text
         edited = edited.json()
+        edited_body = edited["body_bn"]
+        assert "মামলাটি এখন সাক্ষ্যের পর্যায়ে।" in edited_body and "মামলাটি চলমান।" not in edited_body
         assert (edited["version"], edited["status"], edited["origin"]) == (2, "draft", "lawyer_edit")
         stale = api_client.post(url(case_id, f"/{draft['id']}/versions"), headers=ORIGIN, json={
-            "base_version": 1, "title_bn": "x", "body_bn": "y"})
+            "base_version": 1, "title_bn": "x", "sections_bn": {"notes": "y"}})
         assert stale.status_code == 409
         # The client still sees the last approved version until the edit is approved.
         bodies = [u["body"] for u in client.get(updates_url).json()]
@@ -110,7 +113,8 @@ def test_the_draft_is_invisible_to_the_client_until_approved_and_editing_makes_n
         current = client.get(updates_url).json()
         summaries = [u for u in current if u["body"] in (draft["body_bn"], edited_body)]
         assert [u["body"] for u in summaries] == [edited_body]  # the earlier one was withdrawn
-        assert summaries[0]["alt_language"] == "en" and summaries[0]["alt_body"].startswith("This case is about")
+        assert summaries[0]["alt_language"] == "en" and "This case is about" in summaries[0]["alt_body"]
+        assert summaries[0]["alt_sections"]["case_overview"].startswith("This case is about")
         english_pdf = client.get(f"/api/v1/client/updates/{second['client_update_id']}/pdf?language=en")
         assert english_pdf.status_code == 200
     history = api_client.get(url(case_id)).json()
@@ -133,7 +137,7 @@ def test_english_only_on_demand_from_the_same_input_never_from_the_bangla(api_cl
     bn_prompt, en_prompt = summary_prompts(api_client)
     assert en_prompt[2] == bn_prompt[2]  # the same structured input
     assert draft["body_bn"] not in en_prompt[2] and not re.search("[ঀ-৿]{6,}", en_prompt[1])
-    assert english["body_en"].startswith("This case is about") and english["number_check"]["en"]["ok"] is True
+    assert english["sections_en"]["case_overview"].startswith("This case is about") and english["number_check"]["en"]["ok"] is True
     again = api_client.post(url(case_id, f"/{draft['id']}/english"), headers=ORIGIN).json()
     assert again["body_en"] == english["body_en"] and len(summary_prompts(api_client)) == 2  # stored, no call
 
@@ -163,7 +167,7 @@ class WrongNumbers(FakeLLM):
         if schema_name == "ClientSummaryDraft" and self.bad_answers > 0:
             self.bad_answers -= 1
             data = json.loads(raw)
-            data["status"] = "মামলায় ৭৭৭৭ টাকা জমা দিতে হবে।"
+            data["current_status"] = "মামলায় ৭৭৭৭ টাকা জমা দিতে হবে।"
             return json.dumps(data, ensure_ascii=False)
         return raw
 
@@ -233,7 +237,7 @@ def test_only_the_lead_or_team_lawyer_drafts_and_shares(api_client, summary_case
         approve = assistant.post(url(case_id, f"/{draft['id']}/approve"), headers=ORIGIN, json={})
         assert approve.status_code == 403  # an AI draft never reaches the client without a lawyer's approval
         edit = assistant.post(url(case_id, f"/{draft['id']}/versions"), headers=ORIGIN, json={
-            "base_version": 1, "title_bn": draft["title_bn"], "body_bn": draft["body_bn"]})
+            "base_version": 1, "title_bn": draft["title_bn"], "sections_bn": draft["sections_bn"]})
         assert edit.status_code == 403
     assert api_client.get(url(case_id, "/latest")).json()["status"] == "draft"
 
@@ -244,7 +248,8 @@ def test_a_bangla_edit_drops_the_old_english_so_removed_text_cannot_reach_the_cl
     english = api_client.post(url(case_id, f"/{draft['id']}/english"), headers=ORIGIN).json()
     assert english["body_en"]
     edited = api_client.post(url(case_id, f"/{draft['id']}/versions"), headers=ORIGIN, json={
-        "base_version": 1, "title_bn": draft["title_bn"], "body_bn": draft["body_bn"] + "\nসম্পাদিত।"}).json()
+        "base_version": 1, "title_bn": draft["title_bn"],
+        "sections_bn": {**draft["sections_bn"], "notes": "সম্পাদিত।"}}).json()
     assert edited["body_en"] is None and edited["number_check"]["en"] is None
     refused = api_client.post(url(case_id, f"/{edited['id']}/approve"), headers=ORIGIN, json={"share_english": True})
     assert refused.status_code == 409  # English must be generated (and read) again for this version

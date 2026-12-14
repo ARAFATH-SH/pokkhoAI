@@ -36,6 +36,10 @@ class ClientUpdateResponse(BaseModel):
     alt_title: str | None = Field(default=None, description="The same update in a second language, if approved")
     alt_body: str | None = None
     alt_language: Literal["en", "bn"] | None = None
+    sections: dict | None = Field(default=None, description=(
+        "Structured summary sections in `language` (see client_summaries.sections.SummarySections); null for "
+        "updates written as one text"))
+    alt_sections: dict | None = Field(default=None, description="The same sections in alt_language, if approved")
 
 
 class ClientTaskResponse(BaseModel):

@@ -8,7 +8,8 @@ client_visible_updates; the lawyer publishes it through the existing flow.
 """
 
 import re
-from datetime import date
+from datetime import date, datetime
+from zoneinfo import ZoneInfo
 from uuid import UUID, uuid4
 
 from sqlalchemy import text
@@ -16,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.auth.repository import write_audit_event
 from app.case_analysis import service as analysis_service
+from app.client_summaries.sections import format_date, is_junk_order
 from app.database import user_transaction
 from app.facts import repository as facts_repo
 from app.strategy_tree import service as strategy_service
@@ -73,16 +75,29 @@ def _tasks(tree: dict | None, analysis: dict, suggested: date | None, confirmed:
     return [t for t in tasks if not (t in seen or seen.add(t))][:15]
 
 
+def _day(value, language: str) -> str:
+    """A hearing date (Dhaka day) as '২২ ডিসেম্বর ২০২৬' / '22 December 2026'."""
+    if not value:
+        return ""
+    if isinstance(value, datetime):
+        value = value.astimezone(ZoneInfo("Asia/Dhaka")) if value.tzinfo else value
+        value = value.date()
+    return format_date(value.isoformat(), language)
+
+
 def client_summary(hearing_date, order_text: str, next_date, confirmed: bool) -> tuple[str, str, str]:
-    """Plain-language summary for the client: the order and next date only, no legal analysis (Rule 8)."""
+    """Plain-language summary for the client: the order and next date only, no legal analysis (Rule 8).
+    Junk or placeholder order text (e.g. "lol") is never quoted to the client."""
     bn = sum("ঀ" <= c <= "৿" for c in order_text) > len(order_text) / 3
-    when = hearing_date.strftime("%d %B %Y") if hearing_date else ""
-    nxt = next_date.strftime("%d %B %Y") if (next_date and confirmed) else None
+    language = "bn" if bn else "en"
+    when, nxt = _day(hearing_date, language), (_day(next_date, language) if confirmed else "")
+    order = "" if is_junk_order(order_text) else " ".join(order_text.split())
     if bn:
-        body = (f"আপনার মামলার শুনানি হয়েছে {when}। আদালতের আদেশ: {order_text}\n"
+        body = (f"আপনার মামলার শুনানি হয়েছে {when}।" + (f" আদালতের আদেশ: {order}" if order else "") + "\n"
                 + (f"পরবর্তী শুনানির তারিখ: {nxt}।" if nxt else "পরবর্তী তারিখ আপনার আইনজীবী নিশ্চিত করবেন।"))
         return "শুনানির হালনাগাদ", body, "bn"
-    body = (f"Your case had a hearing{(' on ' + when) if when else ''}. The court's order: {order_text}\n"
+    body = (f"Your case had a hearing{(' on ' + when) if when else ''}." + (f" The court's order: {order}" if order
+                                                                          else "") + "\n"
             + (f"Next hearing date: {nxt}." if nxt else "Your lawyer will confirm the next date."))
     return "Hearing update", body, "en"
 

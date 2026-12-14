@@ -7,6 +7,11 @@ import {
   withDemoFallback,
   type Api,
 } from "@/lib/api/backendClient";
+import {
+  isEmptySummary,
+  researchActions,
+  type SummarySectionsData,
+} from "@/lib/summarySections";
 
 /*
  * The lawyer's client summaries (Bangla drafts built from the latest analysis,
@@ -75,7 +80,36 @@ export async function createClientSummary(caseId: string): Promise<SummaryResult
   return summaryCall(() => backend(summariesUrl(caseId), { method: "POST", json: {} }));
 }
 
-export type SummaryEditInput = { baseVersion: number; titleBn: string; bodyBn: string };
+/** sectionsBn for a structured summary; bodyBn only for a summary in the old single-text format. */
+export type SummaryEditInput =
+  | { baseVersion: number; titleBn: string; sectionsBn: SummarySectionsData }
+  | { baseVersion: number; titleBn: string; bodyBn: string };
+
+const MAX_SECTION = 1_200;
+const MAX_ITEMS = 8;
+
+function normalizedSections(data: SummarySectionsData): SummarySectionsData | null {
+  const text = (value: string | undefined) => (value ?? "").normalize("NFC").trim();
+  const list = (values: string[] | undefined) => (values ?? []).map(text).filter(Boolean);
+  const sections: SummarySectionsData = {
+    case_overview: text(data.case_overview),
+    current_status: text(data.current_status),
+    last_hearing: { date: data.last_hearing?.date ?? null, summary: text(data.last_hearing?.summary) },
+    next_hearing: { date: data.next_hearing?.date ?? null, summary: text(data.next_hearing?.summary) },
+    client_actions: list(data.client_actions),
+    next_steps: list(data.next_steps),
+    law_mention: text(data.law_mention),
+    notes: text(data.notes),
+  };
+  const texts = [sections.case_overview, sections.current_status, sections.last_hearing?.summary,
+    sections.next_hearing?.summary, sections.law_mention, sections.notes,
+    ...(sections.client_actions ?? []), ...(sections.next_steps ?? [])];
+  const fits = texts.every((value) => (value ?? "").length <= MAX_SECTION) &&
+    (sections.client_actions ?? []).length <= MAX_ITEMS && (sections.next_steps ?? []).length <= MAX_ITEMS;
+  return fits && !isEmptySummary(sections) && researchActions(sections.client_actions ?? []).length === 0
+    ? sections
+    : null;
+}
 
 /** The lawyer's edit, saved as a new version of the latest one (409 when it is no longer the latest). */
 export async function editClientSummary(
@@ -84,21 +118,19 @@ export async function editClientSummary(
   input: SummaryEditInput,
 ): Promise<SummaryResult> {
   const titleBn = input.titleBn.normalize("NFC").trim();
-  const bodyBn = input.bodyBn.normalize("NFC").trim();
-  const valid =
-    Number.isInteger(input.baseVersion) &&
-    input.baseVersion >= 1 &&
-    titleBn.length > 0 &&
-    titleBn.length <= MAX_TITLE &&
-    bodyBn.length > 0 &&
-    bodyBn.length <= MAX_BODY;
-  if (!valid) return { status: "error", code: "INVALID_INPUT" };
-  return summaryCall(() =>
-    backend(summaryUrl(caseId, summaryId, "versions"), {
-      method: "POST",
-      json: { base_version: input.baseVersion, title_bn: titleBn, body_bn: bodyBn } satisfies Api["SummaryEdit"],
-    }),
-  );
+  const validBase = Number.isInteger(input.baseVersion) && input.baseVersion >= 1;
+  if (!validBase || titleBn.length === 0 || titleBn.length > MAX_TITLE) return { status: "error", code: "INVALID_INPUT" };
+  let json: Api["SummaryEdit"];
+  if ("sectionsBn" in input) {
+    const sections = normalizedSections(input.sectionsBn);
+    if (!sections) return { status: "error", code: "INVALID_INPUT" };
+    json = { base_version: input.baseVersion, title_bn: titleBn, sections_bn: sections as Api["SummarySections"] };
+  } else {
+    const bodyBn = input.bodyBn.normalize("NFC").trim();
+    if (bodyBn.length === 0 || bodyBn.length > MAX_BODY) return { status: "error", code: "INVALID_INPUT" };
+    json = { base_version: input.baseVersion, title_bn: titleBn, body_bn: bodyBn };
+  }
+  return summaryCall(() => backend(summaryUrl(caseId, summaryId, "versions"), { method: "POST", json }));
 }
 
 /** Generate the English reference text for one version (once; cached by the backend). */

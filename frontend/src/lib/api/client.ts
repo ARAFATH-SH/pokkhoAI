@@ -15,6 +15,7 @@ import {
   storedSummaries,
 } from "@/lib/mock/client";
 import { chooseUpdateText, type UpdateLanguage } from "@/lib/clientUpdateLanguage";
+import { chooseSections, hasDisclaimer, visibleSections, type VisibleSection } from "@/lib/summarySections";
 import { dictionaries } from "@/lib/i18n";
 import { getSession } from "@/lib/session";
 
@@ -90,8 +91,17 @@ export type ClientSummarySection = {
   text: Localized;
 };
 
+/**
+ * What the summary page shows, per UI language. sections: the structured summary (headings in the
+ * summary's language, empty sections already left out). text: an update written as one text (older
+ * summaries, hearing updates), shown as written.
+ */
+export type ClientSummaryContent =
+  | { kind: "sections"; language: UpdateLanguage; sections: VisibleSection[] }
+  | { kind: "text"; body: string; showDisclaimer: boolean };
+
 export type ClientSummaryDetail = ClientSummary & {
-  sections: ClientSummarySection[];
+  content: { en: ClientSummaryContent; bn: ClientSummaryContent };
 };
 
 export type ClientCaseOption = { id: string; title: Localized };
@@ -128,47 +138,6 @@ function approvedSummaries(): ClientSummary[] {
     }));
 }
 
-function defaultSections(summary: Pick<ClientSummary, "excerpt">): ClientSummarySection[] {
-  return [
-    { id: "keyNotes", text: summary.excerpt },
-    {
-      id: "laws",
-      text: {
-        en: "No legal provision is shared in this update. Ask your lawyer if you need the legal basis explained.",
-        bn: "এই আপডেটে কোনো আইনি ধারা শেয়ার করা হয়নি। আইনি ভিত্তি বুঝতে চাইলে আপনার আইনজীবীকে জিজ্ঞাসা করুন।",
-      },
-    },
-    {
-      id: "risks",
-      text: {
-        en: "Your lawyer has reviewed what this means for your case. Ask about anything that affects you.",
-        bn: "এটি আপনার মামলার জন্য কী অর্থ বহন করে, আপনার আইনজীবী তা পর্যালোচনা করেছেন। আপনার ওপর প্রভাব ফেলে এমন কিছু থাকলে জিজ্ঞাসা করুন।",
-      },
-    },
-    {
-      id: "rights",
-      text: {
-        en: "You have the right to be kept informed and to ask your lawyer questions.",
-        bn: "তথ্য জানার এবং আপনার আইনজীবীকে প্রশ্ন করার অধিকার আপনার আছে।",
-      },
-    },
-    {
-      id: "notes",
-      text: {
-        en: "This is a short update approved for you by your lawyer.",
-        bn: "এটি আপনার আইনজীবীর অনুমোদিত একটি সংক্ষিপ্ত আপডেট।",
-      },
-    },
-    {
-      id: "nextSteps",
-      text: {
-        en: "Contact your lawyer if you need help with the next step.",
-        bn: "পরবর্তী ধাপে সহায়তা প্রয়োজন হলে আপনার আইনজীবীর সাথে যোগাযোগ করুন।",
-      },
-    },
-  ];
-}
-
 function same(text: string | null | undefined): Localized {
   const value = text ?? "";
   return { en: value, bn: value };
@@ -196,12 +165,27 @@ function textsOf(row: UpdateRow) {
   return { en: chooseUpdateText(row, "en"), bn: chooseUpdateText(row, "bn") };
 }
 
+/** The excerpt: the case overview of a structured summary, else the start of the text. */
+function excerptFor(row: UpdateRow, language: UpdateLanguage, body: string): string {
+  const chosen = chooseSections(row, language);
+  return excerptOf(chosen?.sections.case_overview || chosen?.sections.current_status || body);
+}
+
+function contentFor(row: UpdateRow, language: UpdateLanguage): ClientSummaryContent {
+  const chosen = chooseSections(row, language);
+  if (chosen) {
+    return { kind: "sections", language: chosen.language, sections: visibleSections(chosen.sections, chosen.language) };
+  }
+  const body = chooseUpdateText(row, language).body;
+  return { kind: "text", body, showDisclaimer: !hasDisclaimer(body) };
+}
+
 function toSummary(row: UpdateRow): ClientSummary {
   const text = textsOf(row);
   return {
     id: row.id,
     title: { en: text.en.title, bn: text.bn.title },
-    excerpt: { en: excerptOf(text.en.body), bn: excerptOf(text.bn.body) },
+    excerpt: { en: excerptFor(row, "en", text.en.body), bn: excerptFor(row, "bn", text.bn.body) },
     publishedOn: row.published_at ? dateLabel(row.published_at, DAY_MONTH_YEAR) : same(""),
     pdfLanguage: { en: text.en.pdfLanguage, bn: text.bn.pdfLanguage },
   };
@@ -323,10 +307,7 @@ export async function getApprovedSummary(summaryId: string): Promise<ClientSumma
         const updates = await backend<UpdateRow[]>(clientCaseUrl(row.id, "/updates"));
         const update = updates.find((item) => item.id === summaryId);
         if (update) {
-          const summary = toSummary(update);
-          const [, ...rest] = defaultSections(summary);
-          const text = textsOf(update);
-          return { ...summary, sections: [{ id: "keyNotes", text: { en: text.en.body, bn: text.bn.body } }, ...rest] };
+          return { ...toSummary(update), content: { en: contentFor(update, "en"), bn: contentFor(update, "bn") } };
         }
       }
       return null;
@@ -351,11 +332,14 @@ function demoSummary(summaryId: string): ClientSummaryDetail | null {
     excerpt: summary.excerpt,
     publishedOn: summary.publishedOn,
     pdfLanguage: { en: "en", bn: "bn" },
-    sections:
-      summary.sections && summary.sections.length > 0
-        ? summary.sections
-        : defaultSections(summary),
+    content: { en: demoContent(summary, "en"), bn: demoContent(summary, "bn") },
   };
+}
+
+/** Demo data is one text per language (its sample sections joined), shown as written. */
+function demoContent(summary: (typeof storedSummaries)[number], language: UpdateLanguage): ClientSummaryContent {
+  const parts = (summary.sections ?? []).map((section) => section.text[language]).filter(Boolean);
+  return { kind: "text", body: parts.length > 0 ? parts.join("\n\n") : summary.excerpt[language], showDisclaimer: true };
 }
 
 /**

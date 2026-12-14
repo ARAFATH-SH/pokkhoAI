@@ -733,6 +733,28 @@ Migrations `0040_llm_usage_and_cache` (usage log, result cache, organization bud
 - No migration. Tests: `test_client_summary.py` (the 3 staleness tests), `test_provenance.py`
   (`documents_changed`), `frontend/tests/clientSummaryView.test.mjs`.
 
+### Client summary sections (2026-12-14, same branch)
+
+Migration `0043_client_summary_sections` (after `0042_lawyer_profile_v2`; single Alembic head).
+
+- The model returns structured JSON, all in Bangla: case_overview, current_status, last_hearing, next_hearing,
+  client_actions, next_steps, law_mention, notes (prompt `client-summary-bn-v2` / `-en-v2`). Stored as
+  `client_summaries.sections_bn` / `sections_en` and copied to `client_visible_updates.sections` / `alt_sections` at
+  approval. `body_bn` / `body_en` stay as the flat text built from the sections, with the disclaimer once.
+- Hearing dates come from the case record, never from the model, and are formatted as "২২ ডিসেম্বর ২০২৬" (bn) or
+  "22 December 2026" (en). A lawyer edit cannot change them.
+- The client page, the lawyer's preview and the PDF render the same sections under headings in the summary's language.
+  Lists are real bullet lists. Empty sections are hidden, and the old English placeholder sections are gone. The
+  disclaimer appears once, in the summary's language.
+- Code removes client actions that ask the client to research or collect laws (a lawyer edit containing one is 422),
+  and removes English-only filler from a Bangla summary.
+- Junk or placeholder order text (fewer than 3 words or 12 letters, or mostly repeated words, e.g. "lol") is not sent
+  to the model and is not quoted to the client, including in the hearing-update draft.
+- The lawyer edits each section separately. A summary from before this change (sections NULL) is shown as written,
+  edited as one text, and labelled with a "create a new summary" suggestion.
+- Tests: `backend/tests/test_client_summary_sections.py`, updates to `test_client_summary.py`,
+  `frontend/tests/summarySections.test.mjs`.
+
 ## Lawyer profile v2 (2026-12-14, branch `feat/lawyer-profile-v2`)
 
 Migration `0042_lawyer_profile_v2` (after `0041_client_summaries`; single Alembic head).

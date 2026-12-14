@@ -1200,6 +1200,15 @@ const en = {
     forbiddenWords: "Prediction or percentage wording: {items}",
     titleLabel: "Title (Bangla)",
     bodyLabel: "Summary (Bangla)",
+    sectionsHint:
+      "The client sees each section under its Bangla heading. Leave a section empty to hide it; nothing is filled in for you.",
+    listHint: "One item per line.",
+    recordDate: "Date from the case record: {date}",
+    noRecordDate: "No date in the case record.",
+    legacyFormat:
+      "This summary is in the old single-text format. The client sees it as written. Create a new client summary to get separate sections.",
+    researchActions:
+      "Client actions must be things the client can do (bring papers, attend, contact you), never researching laws. Remove: {items}",
     save: "Save as new version",
     saving: "Saving...",
     saved: "Saved as a new version.",
@@ -2494,6 +2503,15 @@ const bn: Dictionary = {
     forbiddenWords: "পূর্বাভাস বা শতাংশের ভাষা: {items}",
     titleLabel: "শিরোনাম (বাংলা)",
     bodyLabel: "সারাংশ (বাংলা)",
+    sectionsHint:
+      "মক্কেল প্রতিটি অংশ তার বাংলা শিরোনামের নিচে দেখবেন। কোনো অংশ লুকাতে সেটি খালি রাখুন; আপনার হয়ে কিছু বসানো হয় না।",
+    listHint: "প্রতি লাইনে একটি বিষয়।",
+    recordDate: "মামলার রেকর্ডের তারিখ: {date}",
+    noRecordDate: "মামলার রেকর্ডে কোনো তারিখ নেই।",
+    legacyFormat:
+      "এই সারসংক্ষেপটি পুরোনো এক-লেখার ফরম্যাটে। মক্কেল এটি যেমন লেখা তেমনই দেখবেন। আলাদা অংশ পেতে নতুন সারসংক্ষেপ তৈরি করুন।",
+    researchActions:
+      "মক্কেলের করণীয় এমন হতে হবে যা মক্কেল নিজে করতে পারেন (কাগজ আনা, উপস্থিত থাকা, যোগাযোগ করা), আইন খোঁজা নয়। বাদ দিন: {items}",
     save: "নতুন সংস্করণ হিসেবে সংরক্ষণ করুন",
     saving: "সংরক্ষণ হচ্ছে...",
     saved: "নতুন সংস্করণ হিসেবে সংরক্ষিত হয়েছে।",

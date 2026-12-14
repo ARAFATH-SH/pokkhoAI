@@ -100,7 +100,8 @@ async def list_client_updates(
     result = await session.execute(
         text(
             """
-            SELECT id, version, title, body, language, published_at, alt_title, alt_body, alt_language
+            SELECT id, version, title, body, language, published_at, alt_title, alt_body, alt_language,
+                   sections, alt_sections
             FROM public.client_visible_updates
             WHERE case_id = :case_id AND status = 'published'
             ORDER BY published_at DESC, version DESC

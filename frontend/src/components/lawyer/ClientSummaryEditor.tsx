@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import type { AiCopy } from "@/components/lawyer/aiParts";
 import { NumberWarning, type SummaryCopy } from "@/components/lawyer/clientSummaryParts";
+import { ClientSummarySectionsForm, SummarySectionsView } from "@/components/lawyer/ClientSummarySectionsForm";
 import { LongActionButton } from "@/components/ui/LongActionButton";
 import type { ClientSummaryVersion } from "@/lib/api/clientSummaries";
 import {
@@ -15,6 +16,17 @@ import {
   replyMessage,
   type ActionReply,
 } from "@/lib/clientSummaryView";
+import { format } from "@/lib/i18n";
+import {
+  fromDraft,
+  isEmptySummary,
+  linesToItems,
+  parseSections,
+  researchActions,
+  toDraft,
+  visibleSections,
+  type SectionKey,
+} from "@/lib/summarySections";
 
 type Busy = "save" | "approve" | null;
 
@@ -47,13 +59,23 @@ export function ClientSummaryEditor({
   disabled: boolean;
 }) {
   const router = useRouter();
+  // null: a summary in the old single-text format (edited as one text; regenerating gives sections).
+  const [structured] = useState(() => parseSections(summary.sections_bn));
+  const [initialDraft] = useState(() => (structured ? toDraft(structured) : null));
   const [title, setTitle] = useState(summary.title_bn);
   const [body, setBody] = useState(summary.body_bn);
+  const [draft, setDraft] = useState(initialDraft);
   const [shareEnglish, setShareEnglish] = useState(false);
   const [confirmOutdated, setConfirmOutdated] = useState(false);
   const [busy, setBusy] = useState<Busy>(null);
   const [error, setError] = useState("");
-  const dirty = title !== summary.title_bn || body !== summary.body_bn;
+  const dirty =
+    title !== summary.title_bn ||
+    (draft && initialDraft ? JSON.stringify(draft) !== JSON.stringify(initialDraft) : body !== summary.body_bn);
+  const edited = draft && structured ? fromDraft(draft, structured) : null;
+  const research = draft ? researchActions(linesToItems(draft.client_actions)) : [];
+  const contentOk = edited ? !isEmptySummary(edited) && research.length === 0 : body.trim().length > 0;
+  const englishSections = parseSections(summary.sections_en);
   const english = hasEnglish(summary);
   const shared = summary.status === "shared";
   const aiMessages = {
@@ -74,7 +96,9 @@ export function ClientSummaryEditor({
   }
 
   const save = () =>
-    run("save", "/api/client-summaries/edit", { baseVersion: summary.version, titleBn: title, bodyBn: body },
+    run("save", "/api/client-summaries/edit",
+      edited ? { baseVersion: summary.version, titleBn: title, sectionsBn: edited }
+        : { baseVersion: summary.version, titleBn: title, bodyBn: body },
       { HTTP_409: copy.stale, INVALID_INPUT: copy.saveError }, copy.saveError);
   const approve = () =>
     run("approve", "/api/client-summaries/approve", { shareEnglish: english && shareEnglish, confirmOutdated },
@@ -86,6 +110,7 @@ export function ClientSummaryEditor({
       <NumberWarning warning={numberCheckWarning(summary.number_check, copy)} />
       {summary.number_check.regenerated ? <p className="summary-hint">{copy.regenerated}</p> : null}
       {shared ? <p className="summary-hint" role="status">{copy.editAfterShare}</p> : null}
+      {!structured ? <p className="summary-warning" role="status">{copy.legacyFormat}</p> : null}
 
       <div className={english ? "summary-columns" : "summary-columns single"}>
         <div className="summary-column" lang="bn">
@@ -98,16 +123,32 @@ export function ClientSummaryEditor({
             disabled={disabled}
             onChange={(event) => setTitle(event.target.value)}
           />
-          <label className="field-label" htmlFor={`summary-body-${summary.id}`}>{copy.bodyLabel}</label>
-          <textarea
-            id={`summary-body-${summary.id}`}
-            className="summary-input summary-textarea"
-            value={body}
-            maxLength={20000}
-            rows={12}
-            disabled={disabled}
-            onChange={(event) => setBody(event.target.value)}
-          />
+          {draft && structured ? (
+            <ClientSummarySectionsForm
+              id={summary.id}
+              draft={draft}
+              original={structured}
+              copy={copy}
+              disabled={disabled}
+              onChange={(key: SectionKey, value: string) => setDraft({ ...draft, [key]: value })}
+            />
+          ) : (
+            <>
+              <label className="field-label" htmlFor={`summary-body-${summary.id}`}>{copy.bodyLabel}</label>
+              <textarea
+                id={`summary-body-${summary.id}`}
+                className="summary-input summary-textarea"
+                value={body}
+                maxLength={20000}
+                rows={12}
+                disabled={disabled}
+                onChange={(event) => setBody(event.target.value)}
+              />
+            </>
+          )}
+          {research.length > 0 ? (
+            <p className="form-error" role="alert">{format(copy.researchActions, { items: research.join("; ") })}</p>
+          ) : null}
         </div>
         {english ? (
           <div className="summary-column summary-reference" lang="en">
@@ -115,7 +156,11 @@ export function ClientSummaryEditor({
               {copy.englishTitle} <em className="reference-chip">{copy.referenceOnly}</em>
             </span>
             <h3>{summary.title_en}</h3>
-            <p className="summary-reference-body">{summary.body_en}</p>
+            {englishSections ? (
+              <SummarySectionsView sections={visibleSections(englishSections, "en")} language="en" />
+            ) : (
+              <p className="summary-reference-body">{summary.body_en}</p>
+            )}
             <p className="summary-hint">{copy.englishHint}</p>
             <NumberWarning warning={numberCheckWarning(englishCheck(summary.number_check.en), copy)} label={copy.englishTitle} />
           </div>
@@ -129,7 +174,7 @@ export function ClientSummaryEditor({
         <button
           type="button"
           className="outline-button small"
-          disabled={disabled || !dirty || busy !== null || !title.trim() || !body.trim()}
+          disabled={disabled || !dirty || busy !== null || !title.trim() || !contentOk}
           onClick={() => void save()}
         >
           {busy === "save" ? copy.saving : copy.save}

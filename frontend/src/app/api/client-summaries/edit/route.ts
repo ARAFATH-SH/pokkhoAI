@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
 import { editClientSummary } from "@/lib/api/clientSummaries";
 import { badRequest, lawyerPayload, textField } from "@/lib/api/lawyerRoute";
+import { parseSections } from "@/lib/summarySections";
 
-/** Save the lawyer's edit of the Bangla text as a new version (never an overwrite). */
+/** Save the lawyer's edit of the Bangla summary (by section, or the old single text) as a new version. */
 export async function POST(request: Request) {
   const payload = await lawyerPayload(request);
   if (!payload.ok) return payload.response;
@@ -16,11 +17,11 @@ export async function POST(request: Request) {
     return badRequest("baseVersion");
   }
   try {
-    const result = await editClientSummary(caseId, summaryId, {
-      baseVersion,
-      titleBn: textField(body, "titleBn"),
-      bodyBn: textField(body, "bodyBn"),
-    });
+    const titleBn = textField(body, "titleBn");
+    const sectionsBn = parseSections(body.sectionsBn);
+    const result = sectionsBn
+      ? await editClientSummary(caseId, summaryId, { baseVersion, titleBn, sectionsBn })
+      : await editClientSummary(caseId, summaryId, { baseVersion, titleBn, bodyBn: textField(body, "bodyBn") });
     return NextResponse.json(result);
   } catch {
     return NextResponse.json({ status: "error", code: "UNAVAILABLE" }, { status: 502 });
