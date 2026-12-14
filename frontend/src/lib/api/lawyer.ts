@@ -10,7 +10,10 @@ import {
   withDemoFallback,
   type Api,
 } from "@/lib/api/backendClient";
-import { casesForClientProfile } from "@/lib/api/clientCaseLookup";
+import {
+  caseCountsByClientProfile,
+  casesForClientProfile,
+} from "@/lib/api/clientCaseLookup";
 import * as demo from "@/lib/api/lawyerDemo";
 import type {
   FactCounts,
@@ -1375,6 +1378,8 @@ export async function downloadHearingSummaryPdf(
 
 // ---------- clients ----------
 
+type ClientListRow = Api["ClientResponse"] & { case_count?: number };
+
 function toClient(row: Api["ClientResponse"]) {
   return {
     id: row.id,
@@ -1385,13 +1390,53 @@ function toClient(row: Api["ClientResponse"]) {
   };
 }
 
+async function caseMembersFor(cases: Api["CaseListResponse"][]) {
+  const linkedCases = cases.filter(
+    (matter) =>
+      matter.client_count !== 0 || (matter.client_names?.length ?? 0) > 0,
+  );
+  const memberships: Api["CaseMemberResponse"][][] = [];
+
+  for (let index = 0; index < linkedCases.length; index += 8) {
+    const batch = linkedCases.slice(index, index + 8);
+    memberships.push(
+      ...(await Promise.all(
+        batch.map((matter) =>
+          backend<Api["CaseMemberResponse"][]>(
+            `/api/v1/cases/${encodeURIComponent(matter.id)}/members`,
+          ),
+        ),
+      )),
+    );
+  }
+
+  return memberships.flat();
+}
+
 export async function listClients(): Promise<ClientSummary[]> {
   return withDemoFallback(
-    async () =>
-      (await backend<Api["ClientSummaryResponse"][]>("/api/v1/clients")).map((row) => ({
-        ...toClient(row),
-        caseCount: row.case_count,
-      })),
+    async () => {
+      const clients = await backend<ClientListRow[]>("/api/v1/clients");
+      if (
+        clients.every(
+          (client): client is ClientListRow & { case_count: number } =>
+            typeof client.case_count === "number",
+        )
+      ) {
+        return clients.map((client) => ({
+          ...toClient(client),
+          caseCount: client.case_count,
+        }));
+      }
+
+      const cases = await backend<Api["CaseListResponse"][]>("/api/v1/cases");
+      const memberships = await caseMembersFor(cases);
+      const counts = caseCountsByClientProfile(cases, memberships);
+      return clients.map((client) => ({
+        ...toClient(client),
+        caseCount: counts.get(client.id) ?? 0,
+      }));
+    },
     () => demo.listClients(),
   );
 }
@@ -1412,14 +1457,8 @@ export async function getClientDetail(clientId: string): Promise<ClientDetail | 
         const candidates = accessibleCases.filter((matter) =>
           matter.client_names.includes(row.display_name),
         );
-        const memberships = await Promise.all(
-          candidates.map((matter) =>
-            backend<Api["CaseMemberResponse"][]>(
-              `/api/v1/cases/${encodeURIComponent(matter.id)}/members`,
-            ),
-          ),
-        );
-        cases = casesForClientProfile(candidates, memberships.flat(), clientId);
+        const memberships = await caseMembersFor(candidates);
+        cases = casesForClientProfile(candidates, memberships, clientId);
       }
       return { ...toClient(row), cases: cases.map((matter) => toMatter(matter)) };
     },
