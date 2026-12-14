@@ -75,6 +75,8 @@ services:
         value: "1000000"
       - key: ORG_MONTHLY_TOKEN_BUDGET
         value: "20000000"
+      - key: LAWYER_VERIFICATION_VALID_MONTHS  # verified lawyer items then need re-verification
+        value: "12"
       - key: GEMINI_API_KEY
         sync: false               # analysis and search query rewriting (search still works without it)
       - key: GEMINI_MODEL

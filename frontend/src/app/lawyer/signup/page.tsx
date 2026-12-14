@@ -6,6 +6,7 @@ import { AuthLayout } from "@/components/AuthLayout";
 import { SignUpForm } from "@/components/SignUpForm";
 import { dictionaries, titleFor } from "@/lib/i18n";
 import { getLanguage } from "@/lib/language";
+import { dashboardFor } from "@/lib/routeAccess";
 import { getSession, hasSessionCookie, isMockAuthEnabled } from "@/lib/session";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -16,9 +17,7 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function LawyerSignupPage() {
   const session = await getSession();
   if (session) {
-    redirect(
-      session.role === "lawyer" ? "/lawyer/dashboard" : "/client/dashboard",
-    );
+    redirect(dashboardFor(session.role));
   }
   if (await hasSessionCookie()) redirect("/auth/clear?next=/lawyer/signup");
 

@@ -7,11 +7,13 @@ import {
 } from "@/components/CaseProgress";
 import { Avatar, clientLawyerPhotoUrl } from "@/components/Avatar";
 import { ClientDocuments } from "@/components/client/ClientDocuments";
+import { CaseLawyersList } from "@/components/client/lawyer/CaseLawyersList";
 import { ProfileDetails } from "@/components/lawyer/ProfileDetails";
 import { Icon } from "@/components/Icon";
 import { PageHeading } from "@/components/lawyer/PageHeading";
 import { SignOutButton } from "@/components/SignOutButton";
 import { getClientCase } from "@/lib/api/client";
+import { listCaseLawyers } from "@/lib/api/clientLawyers";
 import {
   dictionaries,
   format,
@@ -21,6 +23,7 @@ import {
 } from "@/lib/i18n";
 import { getLanguage } from "@/lib/language";
 import { usedDemoData } from "@/lib/api/backendClient";
+import "@/app/profile/profile.css";
 
 export async function generateMetadata(): Promise<Metadata> {
   const language = await getLanguage();
@@ -58,6 +61,7 @@ export default async function ClientDashboardPage({
   }));
   const { reached, total, percent } = progressFor(stages);
   const nextHearing = caseData.nextHearing;
+  const lawyers = await listCaseLawyers(caseData.id);
 
   return (
     <>
@@ -189,6 +193,7 @@ export default async function ClientDashboardPage({
             ) : null}
             <ProfileDetails details={caseData.lawyer.details} copy={copy.lawyerProfile} language={language} />
           </dl>
+          <CaseLawyersList caseId={caseData.id} lawyers={lawyers} language={language} />
         </div>
 
         <div className="panel docs-panel">

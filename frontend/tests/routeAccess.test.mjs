@@ -44,3 +44,17 @@ test("a client with a temporary password can only open set-password", () => {
   assert.deepEqual(routeDecision("/client/dashboard", pending), { action: "redirect", to: "/client/set-password" });
   assert.deepEqual(routeDecision("/lawyer/dashboard", pending), { action: "redirect", to: "/client/set-password" });
 });
+
+test("admin pages need an admin session; admins cannot open lawyer or client pages", () => {
+  const admin = { role: "admin", passwordChangeRequired: false };
+  assert.deepEqual(routeDecision("/admin/verifications", admin), { action: "next" });
+  assert.deepEqual(routeDecision("/admin/verifications/v1/files/f1", admin), { action: "next" });
+  assert.deepEqual(routeDecision("/admin/verifications", null), { action: "redirect", to: "/admin/login" });
+  assert.deepEqual(routeDecision("/admin/login", null), { action: "next" });
+  for (const viewer of [lawyer, client]) {
+    assert.equal(routeDecision("/admin/verifications", viewer).action, "redirect");
+    assert.notEqual(routeDecision("/admin/verifications", viewer).to, "/admin/verifications");
+  }
+  assert.deepEqual(routeDecision("/lawyer/dashboard", admin), { action: "redirect", to: "/admin/verifications" });
+  assert.deepEqual(routeDecision("/client/dashboard", admin), { action: "redirect", to: "/admin/verifications" });
+});

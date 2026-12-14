@@ -101,6 +101,7 @@ class Settings(BaseSettings):
     # public.org_token_budgets overrides them for one organization. Warning at 80 %, refused at 100 %.
     org_daily_token_budget: int = Field(default=1_000_000, ge=0)
     org_monthly_token_budget: int = Field(default=20_000_000, ge=0)
+    lawyer_verification_valid_months: int = Field(default=12, ge=1, le=120)  # verified items then need re-verification
     # Gemini: free tier, SYNTHETIC SAMPLE DATA ONLY (DOCS/providers.md); refused in production.
     gemini_api_key: SecretStr | None = None
     gemini_model: str | None = None

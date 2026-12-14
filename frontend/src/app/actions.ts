@@ -18,6 +18,7 @@ import {
   SESSION_COOKIE,
   backendRequest,
 } from "@/lib/api/backendClient";
+import { loginFor } from "@/lib/routeAccess";
 
 export async function setLanguage(formData: FormData) {
   const language = formData.get("language") === "bn" ? "bn" : "en";
@@ -71,7 +72,7 @@ export async function clientLogin(
 export async function signOut() {
   const session = await getSession();
   await clearSession();
-  redirect(session?.role === "client" ? "/client/login" : "/lawyer/login");
+  redirect(loginFor(session?.role));
 }
 
 export async function signOutAll() {
@@ -91,7 +92,7 @@ export async function signOutAll() {
   }
 
   await clearSession();
-  redirect(session?.role === "client" ? "/client/login" : "/lawyer/login");
+  redirect(loginFor(session?.role));
 }
 
 export type PasswordResetState = { message: "sent" | "error" } | null;

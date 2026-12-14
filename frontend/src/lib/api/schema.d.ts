@@ -683,7 +683,7 @@ export interface paths {
         head?: never;
         /**
          * Update the lawyer profile
-         * @description Updates account fields (name, phone, preferred language), professional details (Bar Council enrollment, courts, practice areas, experience, office address, languages, bio, public contact phone and email), which fields clients see on the contact card, and (owners only) the organization name. All professional fields are optional; send null to clear one. Text is NFC-normalized; the public phone must be a Bangladesh mobile (+8801XXXXXXXXX). Email cannot be changed here. Audit-logged with the changed field names only.
+         * @description Updates account fields (name, phone, preferred language), the professional profile (designation, Bar Association, Bar Council / High Court / Appellate Division enrollment, chamber, location, languages, bio in Bangla and/or English, practice areas, court practice, education, experience, memberships, expertise, notable cases, specializations, awards and publications, availability, chamber address, public contact), which sections clients see, and (owners only) the organization name. Lists replace the stored list. Send null to clear a field. Text is NFC-normalized. Free text that claims a success rate, a percentage or a guaranteed result is refused (422 PROFILE_CONDUCT_WORDING, with the phrases). There is no win-rate field. Verification statuses cannot be set here. Email cannot be changed here. Audit-logged with the changed field names only.
          */
         patch: operations["patch_profile_api_v1_lawyer_profile_patch"];
         trace?: never;
@@ -711,6 +711,206 @@ export interface paths {
          * @description Removes the photo (clients then see initials). Deletes the stored files. Shares the upload limit (10 per hour per user). Audit-logged.
          */
         delete: operations["delete_photo_api_v1_lawyer_profile_photo_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lawyer/profile/verifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * My verification status
+         * @description Status of each verification item (Bar Council enrollment, identity, professional credentials, chamber information) with the last verification and re-verification dates, the badges earned and whether the profile is a 'Verified lawyer'.
+         */
+        get: operations["my_verifications_api_v1_lawyer_profile_verifications_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lawyer/profile/verifications/{item_type}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Submit evidence for verification
+         * @description Uploads 1-5 evidence files (PDF, PNG or JPEG, at most 10 MB each; the type is checked by its bytes) and creates a new PENDING submission for an admin to review. Files are stored privately and are never shown to clients. 409 while a submission of this item is already pending. The lawyer cannot set a status. At most 20 submissions a day. Audit-logged (no file contents).
+         */
+        post: operations["submit_api_v1_lawyer_profile_verifications__item_type__post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lawyer/profile/verifications/files/{file_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download my own evidence file
+         * @description Only the lawyer who uploaded it (another user's file is 404). Never available to clients.
+         */
+        get: operations["my_file_api_v1_lawyer_profile_verifications_files__file_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/lawyer-verifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Verification queue
+         * @description Admin only. Submissions, oldest first; pending by default.
+         */
+        get: operations["queue_api_v1_admin_lawyer_verifications_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/lawyer-verifications/{verification_id}/files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Evidence files of a submission
+         * @description Admin only. File names and sizes; download each through the file endpoint. Audit-logged.
+         */
+        get: operations["files_api_v1_admin_lawyer_verifications__verification_id__files_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/lawyer-verifications/{verification_id}/files/{file_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download an evidence file
+         * @description Admin only. Audit-logged. Evidence is never available to clients.
+         */
+        get: operations["download_api_v1_admin_lawyer_verifications__verification_id__files__file_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/lawyer-verifications/{verification_id}/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve or reject a submission
+         * @description Admin only (checked again in the database). Sets a pending submission verified (with the verification date and an expiry LAWYER_VERIFICATION_VALID_MONTHS later) or rejected (a note is required), or revokes a verified one at once (a note is required; the badge disappears). 409 when the submission is not in the right state; never one's own (403). Audit-logged.
+         */
+        post: operations["review_api_v1_admin_lawyer_verifications__verification_id__review_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/client/cases/{case_id}/lawyers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Lawyers on my case
+         * @description The lead and team lawyers assigned to this case (name always; photo, designation and the 'Verified lawyer' badge only when the lawyer shows them). Open cases with client membership only; otherwise an empty list.
+         */
+        get: operations["case_lawyers_api_v1_client_cases__case_id__lawyers_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/client/cases/{case_id}/lawyers/{lawyer_id}/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Profile of a lawyer on my case
+         * @description Only the sections the lawyer shows to clients (the rest are null) and badges only for verified, unexpired items. 404 for a lawyer not assigned to this case, another client's case, or a closed case. Evidence and identity documents are never included.
+         */
+        get: operations["lawyer_profile_api_v1_client_cases__case_id__lawyers__lawyer_id__profile_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/client/cases/{case_id}/lawyers/{lawyer_id}/photo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Photo of a lawyer on my case
+         * @description WebP, 512 or 96 pixels, only when that lawyer shows the photo to clients; otherwise 404. At most 600 photo requests per hour per user.
+         */
+        get: operations["lawyer_photo_api_v1_client_cases__case_id__lawyers__lawyer_id__photo_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -1938,6 +2138,25 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AchievementEntry */
+        AchievementEntry: {
+            /**
+             * Type
+             * @enum {string}
+             */
+            type: "award" | "publication" | "research" | "contribution";
+            /** Title */
+            title: string;
+            /**
+             * Venue
+             * @description Awarding body, journal or event
+             */
+            venue?: string | null;
+            /** Year */
+            year?: number | null;
+            /** Link */
+            link?: string | null;
+        };
         /** AlternateLanguageCitation */
         AlternateLanguageCitation: {
             /**
@@ -2136,6 +2355,40 @@ export interface components {
             /** Request Id */
             request_id: string | null;
         };
+        /** Availability */
+        Availability: {
+            /**
+             * Timezone
+             * @default Asia/Dhaka
+             * @constant
+             */
+            timezone: "Asia/Dhaka";
+            /** Slots */
+            slots?: components["schemas"]["Slot"][];
+            /**
+             * Notes
+             * @description e.g. 'By appointment'
+             */
+            notes?: string | null;
+            /**
+             * Unavailable
+             * @description On leave / unavailable dates
+             */
+            unavailable?: components["schemas"]["Unavailable"][];
+        };
+        /** Body_submit_api_v1_lawyer_profile_verifications__item_type__post */
+        Body_submit_api_v1_lawyer_profile_verifications__item_type__post: {
+            /**
+             * Files
+             * @description Evidence files (1-5)
+             */
+            files: string[];
+            /**
+             * Note
+             * @description Optional note for the reviewer
+             */
+            note?: string | null;
+        };
         /** Body_upload_document_api_v1_lawyer_cases__case_id__documents_post */
         Body_upload_document_api_v1_lawyer_cases__case_id__documents_post: {
             /**
@@ -2259,6 +2512,33 @@ export interface components {
             internal_notes?: string | null;
             /** Client Objectives */
             client_objectives?: string | null;
+        };
+        /** CaseLawyer */
+        CaseLawyer: {
+            /**
+             * Lawyer Id
+             * Format: uuid
+             */
+            lawyer_id: string;
+            /** Full Name */
+            full_name: string;
+            /**
+             * Case Role
+             * @enum {string}
+             */
+            case_role: "lead_lawyer" | "team_lawyer";
+            /**
+             * Photo Id
+             * @description Set when the lawyer shows the photo
+             */
+            photo_id: string | null;
+            /** Designation */
+            designation: ("advocate" | "senior_advocate" | "barrister" | "other") | null;
+            /**
+             * Verified Lawyer
+             * @description Bar Council enrollment and identity verified (and badges shown)
+             */
+            verified_lawyer: boolean;
         };
         /** CaseListResponse */
         CaseListResponse: {
@@ -2778,6 +3058,100 @@ export interface components {
             /** Court Room */
             court_room: string | null;
         };
+        /**
+         * ClientLawyerProfile
+         * @description Only what the lawyer shows clients; every hidden or empty field is null.
+         */
+        ClientLawyerProfile: {
+            /**
+             * Lawyer Id
+             * Format: uuid
+             */
+            lawyer_id: string;
+            /** Full Name */
+            full_name: string;
+            /**
+             * Case Role
+             * @enum {string}
+             */
+            case_role: "lead_lawyer" | "team_lawyer";
+            /** Photo Id */
+            photo_id: string | null;
+            /** Designation */
+            designation: ("advocate" | "senior_advocate" | "barrister" | "other") | null;
+            /** Designation Other */
+            designation_other: string | null;
+            /** Firm */
+            firm: string | null;
+            /** Location District */
+            location_district: string | null;
+            /** Location City */
+            location_city: string | null;
+            /** Languages */
+            languages: ("bn" | "en" | "other")[] | null;
+            /** Languages Other */
+            languages_other: string | null;
+            /** Phone */
+            phone: string | null;
+            /** Email */
+            email: string | null;
+            /** Bar Association */
+            bar_association: string | null;
+            /** Bar Enrollment No */
+            bar_enrollment_no: string | null;
+            /** Enrollment Date */
+            enrollment_date: string | null;
+            /** Hcd Enrollment Date */
+            hcd_enrollment_date: string | null;
+            /** Ad Enrollment Date */
+            ad_enrollment_date: string | null;
+            /** Years Experience */
+            years_experience: number | null;
+            /** Bio Bn */
+            bio_bn: string | null;
+            /** Bio En */
+            bio_en: string | null;
+            /** Practice Areas */
+            practice_areas: ("criminal" | "civil" | "family" | "land" | "labour" | "commercial" | "cheque_ni_act" | "other")[] | null;
+            /** Practice Areas Other */
+            practice_areas_other: string | null;
+            /** Court Practice */
+            court_practice: ("appellate_division" | "high_court_division" | "district_sessions" | "metropolitan" | "tribunal" | "other")[] | null;
+            /** Court Practice Other */
+            court_practice_other: string | null;
+            /** Courts */
+            courts: string[] | null;
+            /** Education */
+            education: components["schemas"]["EducationEntry"][] | null;
+            /** Experience */
+            experience: components["schemas"]["ExperienceEntry"][] | null;
+            /** Memberships */
+            memberships: components["schemas"]["MembershipEntry"][] | null;
+            /** Expertise */
+            expertise: components["schemas"]["ExpertiseEntry"][] | null;
+            /** Notable Cases */
+            notable_cases: components["schemas"]["NotableCaseEntry"][] | null;
+            /** Specializations Summary */
+            specializations_summary: string | null;
+            /** Achievements */
+            achievements: components["schemas"]["AchievementEntry"][] | null;
+            availability: components["schemas"]["Availability"] | null;
+            /** Office Address */
+            office_address: string | null;
+            /** Chamber District */
+            chamber_district: string | null;
+            /** Chamber Map Url */
+            chamber_map_url: string | null;
+            /** Chamber Phone */
+            chamber_phone: string | null;
+            /**
+             * Badges
+             * @description Verified, unexpired items (empty when the lawyer hides badges)
+             */
+            badges: ("bar_enrollment" | "identity" | "credentials" | "chamber")[];
+            /** Verified Lawyer */
+            verified_lawyer: boolean;
+        };
         /** ClientNotificationResponse */
         ClientNotificationResponse: {
             /**
@@ -3029,6 +3403,19 @@ export interface components {
              */
             language: "en" | "bn";
         };
+        /** Completeness */
+        Completeness: {
+            /**
+             * Percent
+             * @description Share of profile items filled in (for the lawyer only)
+             */
+            percent: number;
+            /**
+             * Missing
+             * @description Items still missing, e.g. 'education', 'identity_verified'
+             */
+            missing: string[];
+        };
         /** ConfirmedFactSet */
         ConfirmedFactSet: {
             /**
@@ -3195,6 +3582,26 @@ export interface components {
              */
             eta_seconds?: number | null;
         };
+        /** EducationEntry */
+        EducationEntry: {
+            /**
+             * Degree
+             * @enum {string}
+             */
+            degree: "llb" | "llm" | "other";
+            /**
+             * Degree Other
+             * @description The degree when 'other'
+             */
+            degree_other?: string | null;
+            /** University */
+            university: string;
+            /**
+             * Year
+             * @description Year completed
+             */
+            year?: number | null;
+        };
         /** ElementOut */
         ElementOut: {
             /** Element */
@@ -3216,6 +3623,55 @@ export interface components {
              * @description element_quote found in the cited provision text
              */
             verified: boolean;
+        };
+        /** EvidenceFile */
+        EvidenceFile: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Filename */
+            filename: string;
+            /** Content Type */
+            content_type: string;
+            /** Size Bytes */
+            size_bytes: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /** ExperienceEntry */
+        ExperienceEntry: {
+            /**
+             * Organization
+             * @description Chamber, firm or organization
+             */
+            organization: string;
+            /** Role */
+            role: string;
+            /** From Year */
+            from_year: number;
+            /**
+             * To Year
+             * @description Null while it is the current position
+             */
+            to_year?: number | null;
+        };
+        /** ExpertiseEntry */
+        ExpertiseEntry: {
+            /**
+             * Tag
+             * @description Short tag, e.g. 'Cheque dishonour'
+             */
+            tag: string;
+            /**
+             * Description
+             * @description One sentence
+             */
+            description?: string | null;
         };
         /** ExtractionRequest */
         ExtractionRequest: {
@@ -3919,23 +4375,73 @@ export interface components {
             chamber_name?: string | null;
             /** Organization Name */
             organization_name?: string | null;
+            /** Designation */
+            designation?: ("advocate" | "senior_advocate" | "barrister" | "other") | null;
+            /** Designation Other */
+            designation_other?: string | null;
+            /** Bar Association */
+            bar_association?: string | null;
             /** Bar Enrollment No */
             bar_enrollment_no?: string | null;
+            /** Enrollment Date */
+            enrollment_date?: string | null;
+            /** Hcd Enrollment Date */
+            hcd_enrollment_date?: string | null;
+            /** Ad Enrollment Date */
+            ad_enrollment_date?: string | null;
             /**
              * Courts
-             * @description Courts of practice, at most 10, 150 characters each
+             * @description Other courts of practice, at most 10, 150 characters each
              */
             courts?: string[] | null;
             /** Practice Areas */
             practice_areas?: ("criminal" | "civil" | "family" | "land" | "labour" | "commercial" | "cheque_ni_act" | "other")[] | null;
+            /** Practice Areas Other */
+            practice_areas_other?: string | null;
+            /** Court Practice */
+            court_practice?: ("appellate_division" | "high_court_division" | "district_sessions" | "metropolitan" | "tribunal" | "other")[] | null;
+            /** Court Practice Other */
+            court_practice_other?: string | null;
             /** Years Experience */
             years_experience?: number | null;
+            /** Location District */
+            location_district?: string | null;
+            /** Location City */
+            location_city?: string | null;
             /** Office Address */
             office_address?: string | null;
+            /** Chamber District */
+            chamber_district?: string | null;
+            /** Chamber Map Url */
+            chamber_map_url?: string | null;
+            /**
+             * Chamber Phone
+             * @description Bangladesh number; stored as +880...
+             */
+            chamber_phone?: string | null;
             /** Languages */
             languages?: ("bn" | "en" | "other")[] | null;
-            /** Bio */
-            bio?: string | null;
+            /** Languages Other */
+            languages_other?: string | null;
+            /** Bio Bn */
+            bio_bn?: string | null;
+            /** Bio En */
+            bio_en?: string | null;
+            /** Specializations Summary */
+            specializations_summary?: string | null;
+            /** Education */
+            education?: components["schemas"]["EducationEntry"][] | null;
+            /** Experience */
+            experience?: components["schemas"]["ExperienceEntry"][] | null;
+            /** Memberships */
+            memberships?: components["schemas"]["MembershipEntry"][] | null;
+            /** Expertise */
+            expertise?: components["schemas"]["ExpertiseEntry"][] | null;
+            /** Notable Cases */
+            notable_cases?: components["schemas"]["NotableCaseEntry"][] | null;
+            /** Achievements */
+            achievements?: components["schemas"]["AchievementEntry"][] | null;
+            availability?: components["schemas"]["Availability"] | null;
             /**
              * Public Phone
              * @description Bangladesh mobile; stored as +8801XXXXXXXXX
@@ -3944,7 +4450,7 @@ export interface components {
             /** Public Email */
             public_email?: string | null;
             /** Client Visible Fields */
-            client_visible_fields?: ("photo" | "firm" | "phone" | "email" | "bar_enrollment_no" | "courts" | "practice_areas" | "years_experience" | "office_address" | "languages" | "bio")[] | null;
+            client_visible_fields?: ("photo" | "designation" | "firm" | "location" | "languages" | "phone" | "email" | "bar_association" | "bar_enrollment_no" | "years_experience" | "bio" | "practice_areas" | "courts" | "education" | "experience" | "memberships" | "expertise" | "notable_cases" | "specializations" | "achievements" | "availability" | "office_address" | "verified_badges")[] | null;
         };
         /** LawyerProfileResponse */
         LawyerProfileResponse: {
@@ -3965,7 +4471,10 @@ export interface components {
              * @enum {string}
              */
             preferred_language: "en" | "bn";
-            /** Chamber Name */
+            /**
+             * Chamber Name
+             * @description Current chamber or law firm
+             */
             chamber_name: string | null;
             /** Organization Name */
             organization_name: string;
@@ -3974,20 +4483,104 @@ export interface components {
              * @description True for organization owners
              */
             can_edit_organization: boolean;
-            /** Bar Enrollment No */
+            /** Designation */
+            designation: ("advocate" | "senior_advocate" | "barrister" | "other") | null;
+            /** Designation Other */
+            designation_other: string | null;
+            /**
+             * Bar Association
+             * @description Bar Association membership, e.g. 'Dhaka Bar Association'
+             */
+            bar_association: string | null;
+            /**
+             * Bar Enrollment No
+             * @description Bangladesh Bar Council enrollment number
+             */
             bar_enrollment_no: string | null;
-            /** Courts */
-            courts: string[];
-            /** Practice Areas */
-            practice_areas: ("criminal" | "civil" | "family" | "land" | "labour" | "commercial" | "cheque_ni_act" | "other")[];
-            /** Years Experience */
+            /**
+             * Enrollment Date
+             * @description Bar Council enrollment date
+             */
+            enrollment_date: string | null;
+            /**
+             * Hcd Enrollment Date
+             * @description High Court Division enrollment date, if any
+             */
+            hcd_enrollment_date: string | null;
+            /**
+             * Ad Enrollment Date
+             * @description Appellate Division enrollment date, if any
+             */
+            ad_enrollment_date: string | null;
+            /**
+             * Years Experience
+             * @description The lawyer's own number (used when no enrollment date)
+             */
             years_experience: number | null;
-            /** Office Address */
-            office_address: string | null;
+            /**
+             * Experience Years
+             * @description Years of experience shown: from the enrollment year if given
+             */
+            experience_years: number | null;
+            /** Experience Source */
+            experience_source: ("enrollment" | "manual") | null;
+            /** Location District */
+            location_district: string | null;
+            /** Location City */
+            location_city: string | null;
             /** Languages */
             languages: ("bn" | "en" | "other")[];
-            /** Bio */
-            bio: string | null;
+            /** Languages Other */
+            languages_other: string | null;
+            /**
+             * Bio Bn
+             * @description About, in Bangla (<= 1,000 characters)
+             */
+            bio_bn: string | null;
+            /**
+             * Bio En
+             * @description About, in English (<= 1,000 characters)
+             */
+            bio_en: string | null;
+            /** Practice Areas */
+            practice_areas: ("criminal" | "civil" | "family" | "land" | "labour" | "commercial" | "cheque_ni_act" | "other")[];
+            /** Practice Areas Other */
+            practice_areas_other: string | null;
+            /** Court Practice */
+            court_practice: ("appellate_division" | "high_court_division" | "district_sessions" | "metropolitan" | "tribunal" | "other")[];
+            /** Court Practice Other */
+            court_practice_other: string | null;
+            /**
+             * Courts
+             * @description Other courts, free text (older field)
+             */
+            courts: string[];
+            /** Education */
+            education: components["schemas"]["EducationEntry"][];
+            /** Experience */
+            experience: components["schemas"]["ExperienceEntry"][];
+            /** Memberships */
+            memberships: components["schemas"]["MembershipEntry"][];
+            /** Expertise */
+            expertise: components["schemas"]["ExpertiseEntry"][];
+            /** Notable Cases */
+            notable_cases: components["schemas"]["NotableCaseEntry"][];
+            /** Specializations Summary */
+            specializations_summary: string | null;
+            /** Achievements */
+            achievements: components["schemas"]["AchievementEntry"][];
+            availability: components["schemas"]["Availability"];
+            /**
+             * Office Address
+             * @description Chamber address lines
+             */
+            office_address: string | null;
+            /** Chamber District */
+            chamber_district: string | null;
+            /** Chamber Map Url */
+            chamber_map_url: string | null;
+            /** Chamber Phone */
+            chamber_phone: string | null;
             /**
              * Public Phone
              * @description Public contact phone, +8801XXXXXXXXX
@@ -4000,14 +4593,15 @@ export interface components {
             public_email: string | null;
             /**
              * Client Visible Fields
-             * @description Fields shown on clients' contact card (the name is always shown)
+             * @description Sections shown to the lawyer's clients (the name is always shown)
              */
-            client_visible_fields: ("photo" | "firm" | "phone" | "email" | "bar_enrollment_no" | "courts" | "practice_areas" | "years_experience" | "office_address" | "languages" | "bio")[];
+            client_visible_fields: ("photo" | "designation" | "firm" | "location" | "languages" | "phone" | "email" | "bar_association" | "bar_enrollment_no" | "years_experience" | "bio" | "practice_areas" | "courts" | "education" | "experience" | "memberships" | "expertise" | "notable_cases" | "specializations" | "achievements" | "availability" | "office_address" | "verified_badges")[];
             /**
              * Photo Id
              * @description Current photo version; null when there is no photo
              */
             photo_id: string | null;
+            completeness: components["schemas"]["Completeness"];
         };
         /** LawyerTeamMemberResponse */
         LawyerTeamMemberResponse: {
@@ -4058,6 +4652,16 @@ export interface components {
              */
             expected_role?: ("lawyer" | "client") | null;
         };
+        /** MembershipEntry */
+        MembershipEntry: {
+            /**
+             * Name
+             * @description Association name
+             */
+            name: string;
+            /** Member Since */
+            member_since?: number | null;
+        };
         /** MessageResponse */
         MessageResponse: {
             /** Message */
@@ -4096,6 +4700,26 @@ export interface components {
             after: {
                 [key: string]: unknown;
             } | null;
+        };
+        /** NotableCaseEntry */
+        NotableCaseEntry: {
+            /**
+             * Kind
+             * @description reported: title/citation of a public or reported case; anonymized: a description with no client names or identifying details
+             * @enum {string}
+             */
+            kind: "reported" | "anonymized";
+            /** Title */
+            title: string;
+            /** Court */
+            court?: string | null;
+            /** Year */
+            year?: number | null;
+            /**
+             * Role
+             * @description The lawyer's role in the case
+             */
+            role?: string | null;
         };
         /** NumberCheck */
         NumberCheck: {
@@ -4325,6 +4949,48 @@ export interface components {
              * @description Old mock output (origin ai_mock): re-run to replace it; kept as history
              */
             legacy_mock: boolean;
+        };
+        /** QueueItem */
+        QueueItem: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * User Id
+             * Format: uuid
+             */
+            user_id: string;
+            /** Full Name */
+            full_name: string;
+            /** Email */
+            email: string;
+            /**
+             * Item Type
+             * @enum {string}
+             */
+            item_type: "bar_enrollment" | "identity" | "credentials" | "chamber";
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "verified" | "rejected";
+            /**
+             * Submitted At
+             * Format: date-time
+             */
+            submitted_at: string;
+            /** Reviewed At */
+            reviewed_at: string | null;
+            /** Review Note */
+            review_note: string | null;
+            /** Verified At */
+            verified_at: string | null;
+            /** Expires At */
+            expires_at: string | null;
+            /** File Count */
+            file_count: number;
         };
         /** ReadyResponse */
         ReadyResponse: {
@@ -4564,6 +5230,42 @@ export interface components {
              */
             pages?: number[] | null;
         };
+        /** Review */
+        Review: {
+            /**
+             * Decision
+             * @description verified/rejected decide a pending submission; revoked withdraws a verified one
+             * @enum {string}
+             */
+            decision: "verified" | "rejected" | "revoked";
+            /**
+             * Note
+             * @description Shown to the lawyer; required to reject or revoke
+             */
+            note?: string | null;
+        };
+        /** ReviewResult */
+        ReviewResult: {
+            /**
+             * User Id
+             * Format: uuid
+             */
+            user_id: string;
+            /**
+             * Item Type
+             * @enum {string}
+             */
+            item_type: "bar_enrollment" | "identity" | "credentials" | "chamber";
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "verified" | "rejected";
+            /** Verified At */
+            verified_at: string | null;
+            /** Expires At */
+            expires_at: string | null;
+        };
         /** SharedDocumentCreate */
         SharedDocumentCreate: {
             /**
@@ -4596,6 +5298,24 @@ export interface components {
              * @description Set when sharing was turned off; the client no longer sees it
              */
             revoked_at: string | null;
+        };
+        /** Slot */
+        Slot: {
+            /**
+             * Day
+             * @enum {string}
+             */
+            day: "sat" | "sun" | "mon" | "tue" | "wed" | "thu" | "fri";
+            /**
+             * Start
+             * @description HH:MM, Asia/Dhaka
+             */
+            start: string;
+            /**
+             * End
+             * @description HH:MM, Asia/Dhaka
+             */
+            end: string;
         };
         /** StorageResponse */
         StorageResponse: {
@@ -4962,6 +5682,21 @@ export interface components {
              */
             created_at: string;
         };
+        /** Unavailable */
+        Unavailable: {
+            /**
+             * From
+             * Format: date
+             */
+            from: string;
+            /**
+             * To
+             * Format: date
+             */
+            to: string;
+            /** Note */
+            note?: string | null;
+        };
         /** UploadIntentRequest */
         UploadIntentRequest: {
             /**
@@ -5128,6 +5863,60 @@ export interface components {
             input?: unknown;
             /** Context */
             ctx?: Record<string, never>;
+        };
+        /** VerificationItem */
+        VerificationItem: {
+            /**
+             * Item Type
+             * @enum {string}
+             */
+            item_type: "bar_enrollment" | "identity" | "credentials" | "chamber";
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "not_submitted" | "pending" | "verified" | "rejected" | "expired";
+            /**
+             * Verification Id
+             * @description The latest submission; null when never submitted
+             */
+            verification_id: string | null;
+            /** Submitted At */
+            submitted_at: string | null;
+            /** Reviewed At */
+            reviewed_at: string | null;
+            /**
+             * Review Note
+             * @description The admin's note (shown to the lawyer, e.g. why it was rejected)
+             */
+            review_note: string | null;
+            /**
+             * Verified At
+             * @description Last verification date
+             */
+            verified_at: string | null;
+            /**
+             * Expires At
+             * @description Re-verification is due after this date
+             */
+            expires_at: string | null;
+            /** Files */
+            files: components["schemas"]["EvidenceFile"][];
+        };
+        /** VerificationOverview */
+        VerificationOverview: {
+            /** Items */
+            items: components["schemas"]["VerificationItem"][];
+            /**
+             * Badges
+             * @description Verified, unexpired items: the only badges ever shown
+             */
+            badges: ("bar_enrollment" | "identity" | "credentials" | "chamber")[];
+            /**
+             * Verified Lawyer
+             * @description True only when Bar Council enrollment and identity are verified
+             */
+            verified_lawyer: boolean;
         };
         /** ViolationFinding */
         ViolationFinding: {
@@ -12276,6 +13065,1579 @@ export interface operations {
             };
             /** @description Forbidden */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
+                    };
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
+                    };
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
+                    };
+                };
+            };
+        };
+    };
+    my_verifications_api_v1_lawyer_profile_verifications_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VerificationOverview"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
+                    };
+                };
+            };
+        };
+    };
+    submit_api_v1_lawyer_profile_verifications__item_type__post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description What is being verified */
+                item_type: "bar_enrollment" | "identity" | "credentials" | "chamber";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_submit_api_v1_lawyer_profile_verifications__item_type__post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VerificationOverview"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
+                    };
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
+                    };
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
+                    };
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
+                    };
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
+                    };
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
+                    };
+                };
+            };
+        };
+    };
+    my_file_api_v1_lawyer_profile_verifications_files__file_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Evidence file ID */
+                file_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The evidence file */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": unknown;
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
+                    };
+                };
+            };
+        };
+    };
+    queue_api_v1_admin_lawyer_verifications_get: {
+        parameters: {
+            query?: {
+                /** @description Which submissions to list */
+                status?: "pending" | "verified" | "rejected" | "all";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QueueItem"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
+                    };
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
+                    };
+                };
+            };
+        };
+    };
+    files_api_v1_admin_lawyer_verifications__verification_id__files_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Submission ID */
+                verification_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvidenceFile"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    download_api_v1_admin_lawyer_verifications__verification_id__files__file_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Submission ID */
+                verification_id: string;
+                /** @description Evidence file ID */
+                file_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The evidence file */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": unknown;
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
+                    };
+                };
+            };
+        };
+    };
+    review_api_v1_admin_lawyer_verifications__verification_id__review_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Submission ID */
+                verification_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Review"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewResult"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
+                    };
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
+                    };
+                };
+            };
+        };
+    };
+    case_lawyers_api_v1_client_cases__case_id__lawyers_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Case ID */
+                case_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CaseLawyer"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
+                    };
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
+                    };
+                };
+            };
+        };
+    };
+    lawyer_profile_api_v1_client_cases__case_id__lawyers__lawyer_id__profile_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Case ID */
+                case_id: string;
+                /** @description User ID of a lawyer assigned to the case */
+                lawyer_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientLawyerProfile"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
+                    };
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
+                    };
+                };
+            };
+        };
+    };
+    lawyer_photo_api_v1_client_cases__case_id__lawyers__lawyer_id__photo_get: {
+        parameters: {
+            query?: {
+                /** @description Square size in pixels: 512 or 96 */
+                size?: number;
+            };
+            header?: never;
+            path: {
+                /** @description Case ID */
+                case_id: string;
+                /** @description User ID of a lawyer assigned to the case */
+                lawyer_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The photo (WebP) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/webp": unknown;
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Request Id */
+                        request_id: string;
+                        /** Code */
+                        code?: string | null;
+                        /** Params */
+                        params?: {
+                            [key: string]: string;
+                        } | null;
+                    };
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
