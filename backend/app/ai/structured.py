@@ -33,6 +33,7 @@ import httpx
 from pydantic import BaseModel, ValidationError
 
 from app.ai.llm import AllProvidersFailed, LLMChain, StructuredLLM, failure_reason, strict_json_schema
+from app.ai.usage import metered_call
 
 T = TypeVar("T", bound=BaseModel)
 
@@ -60,6 +61,7 @@ class Generated(Generic[T]):
     model: str | None
     attempts: int
     warnings: list[str] = field(default_factory=list)
+    cache_hit: bool = False  # answered from llm_result_cache (app.ai.gateway); no model was called
 
 
 def candidates(llm: StructuredLLM | LLMChain) -> list[StructuredLLM]:
@@ -97,8 +99,12 @@ def validation_summary(error: Exception) -> str:
     return "- The answer was not valid JSON."
 
 
-def repair_prompt(user: str, raw: str, error: Exception) -> str:
-    return (f"{user}\n\n<previous_answer>\n{raw[:60000]}\n</previous_answer>\n"
+MAX_REPAIR_CHARS = 24000
+
+
+def repair_prompt(raw: str, error: Exception) -> str:
+    """Only the invalid answer and what was wrong; the original input is not sent again (tokens)."""
+    return ("<previous_answer>\n" + raw[:MAX_REPAIR_CHARS] + "\n</previous_answer>\n"
             "<validation_errors>\n" + validation_summary(error) + "\n</validation_errors>\n"
             "Your previous answer did not match the required JSON schema. Return the complete corrected "
             "JSON object only, fixing every listed error and keeping everything else the same.")
@@ -129,7 +135,7 @@ async def _try(llm: StructuredLLM, model_cls: type[T], system: str, user: str, s
         state.attempts += 1
         raw = ""
         try:
-            raw = await asyncio.to_thread(_bounded(llm, remaining).complete_json, system, prompt,
+            raw = await asyncio.to_thread(metered_call, _bounded(llm, remaining), system, prompt,
                                           model_cls.__name__, schema)
             return model_cls.model_validate_json(raw)
         except httpx.HTTPError as error:
@@ -141,7 +147,7 @@ async def _try(llm: StructuredLLM, model_cls: type[T], system: str, user: str, s
                 _failed(state, llm, reason + ("_after_repair" if attempt else ""))
                 return None
             state.warnings.append(f"repair_requested:{reason}@{llm.provider}/{llm.model}")
-            prompt = repair_prompt(user, raw, error)
+            prompt = repair_prompt(raw, error)
     return None
 
 

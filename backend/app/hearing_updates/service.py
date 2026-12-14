@@ -88,7 +88,7 @@ def client_summary(hearing_date, order_text: str, next_date, confirmed: bool) ->
 
 
 async def submit_update(session_factory: async_sessionmaker[AsyncSession], *, case_id: UUID, hearing_id: UUID,
-                        user_id: UUID, payload, embedder, reranker, llm, thresholds) -> UUID:
+                        user_id: UUID, payload, embedder, reranker, llm, thresholds, settings=None) -> UUID:
     async with user_transaction(session_factory, user_id) as session:
         hearing = (await session.execute(text(
             "SELECT h.id, h.scheduled_at, h.organization_id FROM public.hearings h WHERE h.id = :h AND h.case_id = :c"),
@@ -132,13 +132,13 @@ async def submit_update(session_factory: async_sessionmaker[AsyncSession], *, ca
         previous_analysis = await analysis_service.get_analysis(session, case_id)
         previous_tree = await strategy_service.get_tree(session, case_id)
 
-    analysis_id = await analysis_service.run_analysis(
+    analysis_id = (await analysis_service.run_analysis(
         session_factory, case_id=case_id, user_id=user_id, incident_date=payload.incident_date, language=None,
         embedder=embedder, reranker=reranker, llm=llm, thresholds=thresholds,
-        trigger="hearing_update", trigger_ref_id=update_id)
+        trigger="hearing_update", trigger_ref_id=update_id, settings=settings)).id
     tree_id = await strategy_service.run_strategy(
         session_factory, case_id=case_id, user_id=user_id, analysis_version=None, llm=llm,
-        trigger="hearing_update", trigger_ref_id=update_id)
+        trigger="hearing_update", trigger_ref_id=update_id, settings=settings)
 
     async with user_transaction(session_factory, user_id) as session:
         analysis = analysis_service.to_out(await analysis_service.get_analysis_by_id(session, case_id, analysis_id))

@@ -5,7 +5,7 @@ import type {
   ClientSummarySection,
 } from "@/lib/api/client";
 
-type StoredSummary = ClientSummary & {
+type StoredSummary = Omit<ClientSummary, "pdfLanguage"> & {
   status: "approved" | "draft";
   caseId?: string;
   sections?: ClientSummarySection[];

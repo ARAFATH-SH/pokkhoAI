@@ -97,6 +97,10 @@ class Settings(BaseSettings):
     llm_base_url: str | None = None
     llm_model: str | None = None
     llm_timeout_seconds: float = Field(default=120, gt=0)
+    # Per-organization LLM token budgets (input + output tokens; 0 = unlimited). A row in
+    # public.org_token_budgets overrides them for one organization. Warning at 80 %, refused at 100 %.
+    org_daily_token_budget: int = Field(default=1_000_000, ge=0)
+    org_monthly_token_budget: int = Field(default=20_000_000, ge=0)
     # Gemini: free tier, SYNTHETIC SAMPLE DATA ONLY (DOCS/providers.md); refused in production.
     gemini_api_key: SecretStr | None = None
     gemini_model: str | None = None

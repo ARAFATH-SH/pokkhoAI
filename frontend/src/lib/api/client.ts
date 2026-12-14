@@ -14,6 +14,7 @@ import {
   clientProfile,
   storedSummaries,
 } from "@/lib/mock/client";
+import { chooseUpdateText, type UpdateLanguage } from "@/lib/clientUpdateLanguage";
 import { dictionaries } from "@/lib/i18n";
 import { getSession } from "@/lib/session";
 
@@ -72,6 +73,8 @@ export type ClientSummary = {
   title: Localized;
   excerpt: Localized;
   publishedOn: Localized;
+  /** The PDF language per UI language: English only where the lawyer approved the English text. */
+  pdfLanguage: { en: UpdateLanguage; bn: UpdateLanguage };
 };
 
 export type ClientSummarySectionId =
@@ -121,10 +124,11 @@ function approvedSummaries(): ClientSummary[] {
       title,
       excerpt,
       publishedOn,
+      pdfLanguage: { en: "en", bn: "bn" },
     }));
 }
 
-function defaultSections(summary: ClientSummary): ClientSummarySection[] {
+function defaultSections(summary: Pick<ClientSummary, "excerpt">): ClientSummarySection[] {
   return [
     { id: "keyNotes", text: summary.excerpt },
     {
@@ -181,13 +185,25 @@ function dateLabel(iso: string, options: Intl.DateTimeFormatOptions): Localized 
 const DAY_MONTH_YEAR: Intl.DateTimeFormatOptions = { day: "numeric", month: "short", year: "numeric" };
 const EXCERPT_CHARS = 180;
 
-function toSummary(row: Api["app__client_portal__schemas__ClientUpdateResponse"]): ClientSummary {
-  const excerpt = row.body.length > EXCERPT_CHARS ? `${row.body.slice(0, EXCERPT_CHARS)}…` : row.body;
+type UpdateRow = Api["app__client_portal__schemas__ClientUpdateResponse"];
+
+function excerptOf(body: string): string {
+  return body.length > EXCERPT_CHARS ? `${body.slice(0, EXCERPT_CHARS)}…` : body;
+}
+
+/** The Bangla text, or the approved English text for an English-language client (see clientUpdateLanguage.ts). */
+function textsOf(row: UpdateRow) {
+  return { en: chooseUpdateText(row, "en"), bn: chooseUpdateText(row, "bn") };
+}
+
+function toSummary(row: UpdateRow): ClientSummary {
+  const text = textsOf(row);
   return {
     id: row.id,
-    title: same(row.title),
-    excerpt: same(excerpt),
+    title: { en: text.en.title, bn: text.bn.title },
+    excerpt: { en: excerptOf(text.en.body), bn: excerptOf(text.bn.body) },
     publishedOn: row.published_at ? dateLabel(row.published_at, DAY_MONTH_YEAR) : same(""),
+    pdfLanguage: { en: text.en.pdfLanguage, bn: text.bn.pdfLanguage },
   };
 }
 
@@ -304,14 +320,13 @@ export async function getApprovedSummary(summaryId: string): Promise<ClientSumma
   return withDemoFallback(
     async () => {
       for (const row of await myCases()) {
-        const updates = await backend<Api["app__client_portal__schemas__ClientUpdateResponse"][]>(
-          clientCaseUrl(row.id, "/updates"),
-        );
+        const updates = await backend<UpdateRow[]>(clientCaseUrl(row.id, "/updates"));
         const update = updates.find((item) => item.id === summaryId);
         if (update) {
           const summary = toSummary(update);
           const [, ...rest] = defaultSections(summary);
-          return { ...summary, sections: [{ id: "keyNotes", text: same(update.body) }, ...rest] };
+          const text = textsOf(update);
+          return { ...summary, sections: [{ id: "keyNotes", text: { en: text.en.body, bn: text.bn.body } }, ...rest] };
         }
       }
       return null;
@@ -335,6 +350,7 @@ function demoSummary(summaryId: string): ClientSummaryDetail | null {
     title: summary.title,
     excerpt: summary.excerpt,
     publishedOn: summary.publishedOn,
+    pdfLanguage: { en: "en", bn: "bn" },
     sections:
       summary.sections && summary.sections.length > 0
         ? summary.sections

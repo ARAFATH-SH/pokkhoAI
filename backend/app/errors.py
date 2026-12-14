@@ -10,6 +10,7 @@ from pydantic import BaseModel
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.ai.llm import AllProvidersFailed
+from app.ai.usage import TOKEN_BUDGET_DETAIL, TOKEN_BUDGET_EXCEEDED, TokenBudgetExceeded
 from app.rag.search.errors import EmbeddingModelMismatch, ProviderNotConfigured
 
 PROBLEM_MEDIA_TYPE = "application/problem+json"
@@ -133,6 +134,12 @@ def register_exception_handlers(app: FastAPI) -> None:
                                                          "failures": ",".join(exc.failures)})
         return problem_response(request, 503, "AI providers unavailable", AI_PROVIDERS_UNAVAILABLE_DETAIL,
                                 headers={"Retry-After": "300"}, code=AI_PROVIDERS_UNAVAILABLE)
+
+    @app.exception_handler(TokenBudgetExceeded)
+    async def handle_token_budget(request: Request, exc: TokenBudgetExceeded) -> JSONResponse:
+        return problem_response(request, 429, "AI token budget reached", TOKEN_BUDGET_DETAIL,
+                                headers={"Retry-After": "3600"}, code=TOKEN_BUDGET_EXCEEDED,
+                                params={"period": exc.period})
 
     @app.exception_handler(EmbeddingModelMismatch)
     async def handle_embedding_mismatch(request: Request, exc: EmbeddingModelMismatch) -> JSONResponse:

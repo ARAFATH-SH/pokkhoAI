@@ -150,7 +150,7 @@ def test_versions_list_and_compare_added_removed_and_changed(api_client, case):
         assert isinstance(comparison[key], list)
     assert api_client.get(f"/api/v1/lawyer/cases/{case_id}/analysis/compare?base=1&target=9").status_code == 404
 
-    run_strategy(api_client, case_id)
+    run_strategy(api_client, case_id, analysis_version=1)
     run_strategy(api_client, case_id)
     trees = get(api_client, case_id, "strategy/versions")
     assert [t["version"] for t in trees] == [2, 1] and trees[0]["analysis_version"] == 2

@@ -1,6 +1,7 @@
 """Builds the fact extractor for a request or a background job (same rules for both)."""
 
 from app.ai.llm import resolve_llm
+from app.ai.usage import with_output_cap
 from app.facts.extractor import FactExtractor, LLMFactExtractor
 
 
@@ -12,4 +13,4 @@ def build_extractor(app) -> FactExtractor:
     override = getattr(app.state, "fact_extractor", None)
     if override is not None:
         return override
-    return LLMFactExtractor(resolve_llm(app))
+    return LLMFactExtractor(with_output_cap(resolve_llm(app), "fact_extraction"))

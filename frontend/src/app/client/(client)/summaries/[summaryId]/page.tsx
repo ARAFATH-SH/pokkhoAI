@@ -76,7 +76,7 @@ export default async function ClientSummaryPage({
         <a
           className="outline-button small mt-4 inline-flex"
           id="download"
-          href={`/client/summaries/${encodeURIComponent(summary.id)}/pdf`}
+          href={`/client/summaries/${encodeURIComponent(summary.id)}/pdf?language=${pick(summary.pdfLanguage, language)}`}
           download
         >
           <Icon name="download" size={14} />

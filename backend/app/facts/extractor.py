@@ -11,10 +11,11 @@ from typing import Protocol
 from uuid import UUID
 
 from app.ai.llm import StructuredLLM, strict_json_schema
+from app.ai.usage import TokenBudgetExceeded, estimate_tokens
 from app.facts.schemas import ExtractionOutput
 
-PROMPT_VERSION = "fact-extraction-v1"
-MAX_BATCH_CHARS = 12_000
+PROMPT_VERSION = "fact-extraction-v2"  # v2: cleaned page text (no headers/footers/page numbers), token batches
+MAX_BATCH_TOKENS = 3000  # ~12,000 Latin characters (the earlier character limit); Bangla packs fewer pages
 
 SYSTEM_PROMPT = """You extract facts from case documents for a Bangladeshi lawyer.
 
@@ -40,7 +41,8 @@ class PageInput:
     document_id: UUID
     page_no: int
     version: int
-    text: str
+    text: str  # the stored page text: quotes are checked against it
+    prompt_text: str | None = None  # what the model sees (app.facts.cleaning); None = text
 
 
 class FactExtractor(Protocol):
@@ -58,24 +60,26 @@ def neutralize(text: str) -> str:
 
 def build_user_prompt(pages: list[PageInput]) -> str:
     blocks = [
-        f'<document_page document_id="{p.document_id}" page_no="{p.page_no}">\n{neutralize(p.text)}\n</document_page>'
+        f'<document_page document_id="{p.document_id}" page_no="{p.page_no}">\n'
+        f'{neutralize(p.prompt_text or p.text)}\n</document_page>'
         for p in pages
     ]
     return "Extract facts from these pages.\n\n" + "\n\n".join(blocks)
 
 
-def batch_pages(pages: list[PageInput], max_chars: int = MAX_BATCH_CHARS,
+def batch_pages(pages: list[PageInput], max_tokens: int = MAX_BATCH_TOKENS,
                 max_pages: int | None = None) -> list[list[PageInput]]:
-    """Chunks of consecutive pages: at most max_chars of text and (optionally) max_pages pages."""
+    """Chunks of consecutive pages: at most max_tokens (estimated) of page text, optionally max_pages pages."""
     batches: list[list[PageInput]] = []
     current: list[PageInput] = []
     size = 0
     for page in pages:
-        if current and (size + len(page.text) > max_chars or (max_pages and len(current) >= max_pages)):
+        tokens = estimate_tokens(page.prompt_text or page.text)
+        if current and (size + tokens > max_tokens or (max_pages and len(current) >= max_pages)):
             batches.append(current)
             current, size = [], 0
         current.append(page)
-        size += len(page.text)
+        size += tokens
     if current:
         batches.append(current)
     return batches
@@ -91,7 +95,8 @@ def is_quota_error(error: BaseException) -> bool:
 
     from app.ai.llm import AllProvidersFailed
 
-    return (isinstance(error, QuotaExhausted) or isinstance(error, AllProvidersFailed) and error.retryable
+    return (isinstance(error, (QuotaExhausted, TokenBudgetExceeded))
+            or isinstance(error, AllProvidersFailed) and error.retryable
             or (isinstance(error, httpx.HTTPStatusError) and error.response.status_code == 429))
 
 
@@ -106,3 +111,9 @@ class LLMFactExtractor:
 
     def extract_batch(self, pages: list[PageInput]) -> str:
         return self.llm.complete_json(SYSTEM_PROMPT, build_user_prompt(pages), "fact_extraction", self.schema)
+
+    def repair(self, raw: str, error: Exception) -> str:
+        """One repair: the invalid answer and the validation errors only (the pages are not sent again)."""
+        from app.ai.structured import repair_prompt
+
+        return self.llm.complete_json(SYSTEM_PROMPT, repair_prompt(raw, error), "fact_extraction", self.schema)

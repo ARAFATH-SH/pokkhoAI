@@ -49,7 +49,8 @@ async def create_strategy(
         raise HTTPException(status_code=503, detail=f"NOT_CONFIGURED: {error}") from error
     try:
         tree_id = await service.run_strategy(session_factory, case_id=access.case_id, user_id=user.id,
-                                             analysis_version=payload.analysis_version, llm=llm)
+                                             analysis_version=payload.analysis_version, llm=llm,
+                                             settings=request.app.state.settings)
     except service.StrategyError as error:
         raise HTTPException(status_code=error.status_code, detail=error.detail) from error
     async with user_transaction(session_factory, user.id) as session:

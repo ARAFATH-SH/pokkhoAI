@@ -3350,3 +3350,211 @@ html[lang="en"] .calendar-large {
   gap: 8px;
   overflow-wrap: anywhere;
 }
+
+/* ---------- client summary (lawyer), AI budget banner, AI usage page ---------- */
+
+.draft-badge {
+  padding: 4px 8px;
+  color: #806b43;
+  background: #f5efe1;
+  border-radius: 99px;
+  font-size: max(var(--text-floor, 0px), calc(7px * var(--type-scale, 1)));
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.summary-meta-line {
+  margin: 12px 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  color: var(--color-muted);
+  font-size: max(var(--text-floor, 0px), calc(9px * var(--type-scale, 1)));
+}
+
+.summary-hint {
+  margin: 8px 0 0;
+  color: var(--color-muted);
+  font-size: max(var(--text-floor, 0px), calc(9px * var(--type-scale, 1)));
+  line-height: 1.5;
+}
+
+.summary-warning {
+  margin: 12px 0 0;
+  padding: 10px 12px;
+  color: #6b5326;
+  background: #fbf6e9;
+  border: 1px solid #e8d9b5;
+  border-radius: 8px;
+  font-size: max(var(--text-floor, 0px), calc(10px * var(--type-scale, 1)));
+  line-height: 1.5;
+}
+
+.summary-warning ul {
+  margin: 4px 0 0;
+  padding-left: 18px;
+  overflow-wrap: anywhere;
+}
+
+.summary-columns {
+  margin-top: 12px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 16px;
+}
+
+.summary-columns.single {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.summary-column {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  min-width: 0;
+}
+
+.summary-input {
+  width: 100%;
+  padding: 8px 12px;
+  color: var(--color-text);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 9px;
+  font-size: max(var(--text-floor, 0px), calc(12px * var(--type-scale, 1)));
+  line-height: 1.7;
+}
+
+.summary-textarea {
+  min-height: 220px;
+  resize: vertical;
+}
+
+.summary-reference {
+  padding: 10px 12px;
+  border: 1px dashed var(--color-border);
+  border-radius: 9px;
+}
+
+.summary-reference h3 {
+  margin: 0;
+  color: var(--color-ink);
+  font-size: max(var(--text-floor, 0px), calc(12px * var(--type-scale, 1)));
+}
+
+.summary-reference-body {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--color-text);
+  font-size: max(var(--text-floor, 0px), calc(11px * var(--type-scale, 1)));
+  line-height: 1.6;
+}
+
+.reference-chip {
+  margin-left: 6px;
+  padding: 2px 6px;
+  color: var(--color-muted);
+  background: #eef0f2;
+  border-radius: 99px;
+  font-style: normal;
+  font-weight: 700;
+}
+
+.summary-actions,
+.summary-approve {
+  margin-top: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+}
+
+.summary-approve label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: max(var(--text-floor, 0px), calc(10px * var(--type-scale, 1)));
+}
+
+.summary-approve label.is-disabled,
+.summary-approve small {
+  color: var(--color-muted);
+}
+
+.summary-approve .primary-button:disabled,
+.summary-actions .outline-button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  transform: none;
+}
+
+.budget-banner {
+  margin: 0 0 18px;
+  padding: 10px 12px;
+  color: #6b5326;
+  background: #fbf6e9;
+  border: 1px solid #e8d9b5;
+  border-radius: 8px;
+  font-size: max(var(--text-floor, 0px), calc(11px * var(--type-scale, 1)));
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.budget-banner.exceeded {
+  color: #7a2e2e;
+  background: #fbeceb;
+  border-color: #efc7c4;
+}
+
+.budget-meters {
+  margin-top: 12px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.budget-meter {
+  display: grid;
+  gap: 6px;
+  font-size: max(var(--text-floor, 0px), calc(10px * var(--type-scale, 1)));
+}
+
+.budget-meter progress {
+  width: 100%;
+  height: 8px;
+  accent-color: var(--color-green);
+}
+
+.usage-table-wrap {
+  margin-top: 12px;
+  overflow-x: auto;
+}
+
+.usage-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: max(var(--text-floor, 0px), calc(10px * var(--type-scale, 1)));
+}
+
+.usage-table th,
+.usage-table td {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--color-border);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.usage-table td.num,
+.usage-table th.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 760px) {
+  .summary-columns,
+  .budget-meters {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

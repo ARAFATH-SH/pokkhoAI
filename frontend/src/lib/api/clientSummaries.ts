@@ -1,0 +1,121 @@
+import "server-only";
+
+import {
+  BackendError,
+  backend,
+  caseUrl,
+  withDemoFallback,
+  type Api,
+} from "@/lib/api/backendClient";
+
+/*
+ * The lawyer's client summaries (Bangla drafts built from the latest analysis,
+ * strategy and hearing). Every call runs as the signed-in lawyer; the backend
+ * checks case membership and can_run_ai. Drafts never reach the client until
+ * the lawyer approves one (Rule 8).
+ */
+
+export type ClientSummaryVersion = Api["ClientSummaryOut"];
+
+/**
+ * ok: the backend accepted the call. error: `code` is the backend problem code
+ * (AI_PROVIDERS_UNAVAILABLE, AI_TOKEN_BUDGET_EXCEEDED) or HTTP_<status> when it
+ * sent none. NOT_CONFIGURED: demo mode or no AI provider (plain 503).
+ */
+export type SummaryResult =
+  | { status: "ok" }
+  | { status: "error"; code: string }
+  | { status: "NOT_CONFIGURED" };
+
+const MAX_TITLE = 300;
+const MAX_BODY = 20_000;
+
+function summariesUrl(caseId: string, suffix = "") {
+  return caseUrl(caseId, `/client-summaries${suffix}`);
+}
+
+function summaryUrl(caseId: string, summaryId: string, action: string) {
+  return summariesUrl(caseId, `/${encodeURIComponent(summaryId)}/${action}`);
+}
+
+/** All versions, newest first; [] in demo mode (no client summaries without the backend). */
+export async function listClientSummaries(caseId: string): Promise<ClientSummaryVersion[]> {
+  return withDemoFallback(
+    async () => {
+      try {
+        return await backend<ClientSummaryVersion[]>(summariesUrl(caseId));
+      } catch (error) {
+        // A missing case or permission must not break the whole matter page.
+        if (error instanceof BackendError) return [];
+        throw error;
+      }
+    },
+    () => [],
+  );
+}
+
+async function summaryCall(call: () => Promise<unknown>): Promise<SummaryResult> {
+  return withDemoFallback<SummaryResult>(
+    async () => {
+      try {
+        await call();
+        return { status: "ok" };
+      } catch (error) {
+        if (!(error instanceof BackendError)) throw error;
+        if (error.code) return { status: "error", code: error.code };
+        if (error.status === 503) return { status: "NOT_CONFIGURED" };
+        return { status: "error", code: `HTTP_${error.status}` };
+      }
+    },
+    () => ({ status: "NOT_CONFIGURED" }),
+  );
+}
+
+export async function createClientSummary(caseId: string): Promise<SummaryResult> {
+  return summaryCall(() => backend(summariesUrl(caseId), { method: "POST", json: {} }));
+}
+
+export type SummaryEditInput = { baseVersion: number; titleBn: string; bodyBn: string };
+
+/** The lawyer's edit, saved as a new version of the latest one (409 when it is no longer the latest). */
+export async function editClientSummary(
+  caseId: string,
+  summaryId: string,
+  input: SummaryEditInput,
+): Promise<SummaryResult> {
+  const titleBn = input.titleBn.normalize("NFC").trim();
+  const bodyBn = input.bodyBn.normalize("NFC").trim();
+  const valid =
+    Number.isInteger(input.baseVersion) &&
+    input.baseVersion >= 1 &&
+    titleBn.length > 0 &&
+    titleBn.length <= MAX_TITLE &&
+    bodyBn.length > 0 &&
+    bodyBn.length <= MAX_BODY;
+  if (!valid) return { status: "error", code: "INVALID_INPUT" };
+  return summaryCall(() =>
+    backend(summaryUrl(caseId, summaryId, "versions"), {
+      method: "POST",
+      json: { base_version: input.baseVersion, title_bn: titleBn, body_bn: bodyBn } satisfies Api["SummaryEdit"],
+    }),
+  );
+}
+
+/** Generate the English reference text for one version (once; cached by the backend). */
+export async function generateSummaryEnglish(caseId: string, summaryId: string): Promise<SummaryResult> {
+  return summaryCall(() => backend(summaryUrl(caseId, summaryId, "english"), { method: "POST", json: {} }));
+}
+
+/** Publish a version to the client; the previously shared one is withdrawn by the backend. */
+export async function approveClientSummary(
+  caseId: string,
+  summaryId: string,
+  shareEnglish: boolean,
+): Promise<SummaryResult> {
+  return summaryCall(() =>
+    backend(summaryUrl(caseId, summaryId, "approve"), {
+      method: "POST",
+      json: { share_english: shareEnglish } satisfies Api["SummaryApprove"],
+    }),
+  );
+}

@@ -11,12 +11,13 @@ import re
 from uuid import UUID
 
 from app.case_analysis.analyzer import FactInput, ProvisionInput
-from tests.support.mock_analysis import mock_analysis
+from tests.support.mock_analysis import _content_words, mock_analysis
 from tests.support.mock_strategy import flatten, mock_strategy
 
-_FACT = re.compile(r'<confirmed_fact id="([^"]+)" category="([^"]*)" type="([^"]*)" standing="([^"]*)">(.*?)</confirmed_fact>', re.S)
+_FACTS = re.compile(r"<confirmed_facts>\n(.*?)\n</confirmed_facts>", re.S)
 _PROVISION = re.compile(r'<provision chunk_id="([^"]+)" act="([^"]*)" section="([^"]*)">\n(.*?)\n</provision>', re.S)
-_FINDING = re.compile(r'<finding strength="[^"]*">(.*?)</finding>', re.S)
+_FINDINGS = re.compile(r"<findings>\n(.*?)\n</findings>", re.S)
+_BLOCK = r"<{0}>\n(.*?)\n</{0}>"
 _SENTENCE = re.compile(r"^\[S\d+\] ", re.M)
 
 
@@ -28,16 +29,77 @@ class FakeLLM:
 
     def __init__(self) -> None:
         self.calls: list[str] = []
+        self.prompts: list[tuple[str, str, str]] = []  # (schema, system, user): tests inspect what was sent
 
     def complete_json(self, system: str, user: str, schema_name: str, schema: dict) -> str:
         self.calls.append(schema_name)
+        self.prompts.append((schema_name, system, user))
         if schema_name == "AnalysisDraft":
-            facts = [FactInput(UUID(i), html.unescape(t), c, ty, st) for i, c, ty, st, t in _FACT.findall(user)]
+            facts = [FactInput(UUID(f["id"]), html.unescape(f["s"]), "other", "document_says", f.get("st", "undisputed"))
+                     for f in json.loads(_FACTS.search(user).group(1))]
             provisions = [ProvisionInput(UUID(i), html.unescape(a), s or None,
                                          _SENTENCE.sub("", body))  # sentences, one per line
                           for i, a, s, body in _PROVISION.findall(user)]
             return mock_analysis(facts, provisions).model_dump_json()
         if schema_name == "StrategyFlatDraft":
-            findings = [json.loads(html.unescape(raw)) for raw in _FINDING.findall(user)]
+            compact = json.loads(_FINDINGS.search(user).group(1).replace("<\\/", "</"))
+            findings = [{"offence_or_claim": f["claim"], "strength": f["strength"],
+                         "section_citation": {"chunk_id": f["chunk_id"], "quote": f["quote"], "verified": True},
+                         "elements": [{"element": e["element"], "element_quote": e["quote"], "status": e["status"]}
+                                      for e in f["elements"]]} for f in compact]
             return flatten(mock_strategy(findings)).model_dump_json()
+        if schema_name == "AnalysisDelta":
+            return fake_delta(user)
+        if schema_name == "ClientSummaryDraft":
+            return fake_client_summary(system, user)
         raise AssertionError(f"FakeLLM has no answer for {schema_name}")
+
+
+def _block(name: str, user: str):
+    return json.loads(re.search(_BLOCK.format(name), user, re.S).group(1).replace("<\\/", "</"))
+
+
+def fake_delta(user: str) -> str:
+    """Marks a missing element met when a new fact shares at least two content words with it."""
+    findings, added = _block("previous_findings", user), _block("new_facts", user)
+    updates = []
+    for finding in findings:
+        changes = []
+        for element in finding["elements"]:
+            if element["status"] == "met":
+                continue
+            words = _content_words(element["element"])
+            match = next((f for f in added if len(words & _content_words(f["s"])) >= 2), None)
+            if match:
+                changes.append({"e": element["e"], "status": "met", "matched_fact_id": match["id"]})
+        if changes:
+            updates.append({"f": finding["f"], "strength": "moderate", "elements": changes,
+                            "reasons": ["A fact added at the hearing covers an open element (fake)."]})
+    return json.dumps({"updates": updates, "missing_information": []})
+
+
+def fake_client_summary(system: str, user: str) -> str:
+    """Restates the structured input only (every number comes from it), in the prompt's language."""
+    data = json.loads(re.search(r"<case_input>\n(.*?)\n</case_input>", user, re.S).group(1))
+    hearing = data.get("hearing") or {}
+    bangla = "বাংলা" in system or "আপনি" in system
+    about = ", ".join(f["provision"] for f in data.get("findings", [])) or data["case"]["title"]
+    if bangla:
+        return json.dumps({
+            "title": f"আপনার মামলার হালনাগাদ: {data['case']['title']}",
+            "about": f"এই মামলাটি {about} বিষয়ে।",
+            "status": "মামলাটি চলমান।",
+            "last_hearing": (f"শেষ hearing হয়েছে {hearing['last_date']}।" if hearing.get("last_date") else ""),
+            "next_date": (f"পরবর্তী শুনানি {hearing['next_date']}।" if hearing.get("next_date") else ""),
+            "client_actions": [f"{m} সম্পর্কিত কাগজ নিয়ে আসুন।" for m in data.get("needed", [])][:3],
+            "next_steps": ["আপনার আইনজীবী পরবর্তী শুনানির প্রস্তুতি নেবেন।"],
+        }, ensure_ascii=False)
+    return json.dumps({
+        "title": f"Update on your case: {data['case']['title']}",
+        "about": f"This case is about {about}.",
+        "status": "The case is ongoing.",
+        "last_hearing": (f"The last hearing was on {hearing['last_date']}." if hearing.get("last_date") else ""),
+        "next_date": (f"The next hearing is on {hearing['next_date']}." if hearing.get("next_date") else ""),
+        "client_actions": [f"Bring papers about: {m}." for m in data.get("needed", [])][:3],
+        "next_steps": ["Your lawyer will prepare for the next hearing."],
+    })

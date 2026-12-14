@@ -62,13 +62,13 @@ def test_mock_round_trips_through_the_flat_form():
     assert rebuilt == nested and warnings == []
 
 
-def _provisions(prompt: str) -> list[tuple[str, str]]:
-    return re.findall(r'<provision chunk_id="([0-9a-f-]+)">(.*?)</provision>', prompt, flags=re.S)
+def _findings(prompt: str) -> list[dict]:
+    return json.loads(re.search(r"<findings>\n(.*?)\n</findings>", prompt, flags=re.S).group(1).replace("<\\/", "</"))
 
 
 def _flat_tree(prompt: str) -> dict:
-    chunk_id, text = _provisions(prompt)[0]
-    quote = next(line.strip() for line in text.splitlines() if len(line.strip()) > 30 and "&lt;" not in line)[:120]
+    finding = next(f for f in _findings(prompt) if f["quote"])  # the model sees only the compact findings
+    chunk_id, quote = finding["chunk_id"], finding["quote"]
 
     def make(node_id, parent, actor):
         return {"id": node_id, "parent_id": parent, "actor": actor, "move": f"SAMPLE_DATA_NOT_REAL_LAW {node_id}",
@@ -94,7 +94,7 @@ def test_strategy_uses_gemini_with_repair_and_verifies_every_node(api_client, ca
         schema = body["generationConfig"]["responseJsonSchema"]
         calls.append(prompt)
         assert "nodes" in schema["properties"] and "children" not in json.dumps(schema)  # flat schema
-        tree = _flat_tree(prompt)
+        tree = _flat_tree(calls[0])  # the repair call carries only the invalid answer and the errors
         if len(calls) == 1:
             del tree["nodes"][0]["reasons"]  # an invalid first answer: repaired once
         return httpx.Response(200, json={"candidates": [{"content": {"parts": [{"text": json.dumps(tree)}]}}]})
@@ -111,6 +111,7 @@ def test_strategy_uses_gemini_with_repair_and_verifies_every_node(api_client, ca
     tree = response.json()
     assert (tree["origin"], tree["provider"], tree["status"]) == ("ai", "gemini", "succeeded")
     assert len(calls) == 2 and "<validation_errors>" in calls[1] and "nodes.0.reasons" in calls[1]
+    assert "<findings>" not in calls[1]  # the input is not resent on repair
     plies = {n["ply"] for n in walk(tree["root"])}
     assert plies == {0, 1, 2, 3}  # our move -> opponent/court -> our counter
     first = tree["root"]["children"][0]
@@ -161,7 +162,7 @@ def test_root_cause_unverified_elements_no_longer_skip_the_llm(api_client, caplo
     with TestClient(app, base_url="https://testserver") as client:
         client.cookies = api_client.cookies
         tree = client.post(f"/api/v1/lawyer/cases/{case_id}/strategy", headers=ORIGIN, json={}).json()
-    assert len(calls) == 1 and '"verification": "unverified"' in calls[0]  # the model sees what is unproven
+    assert len(calls) == 1 and '"verification":"unverified"' in calls[0]  # the model sees what is unproven
     assert tree["origin"] == "ai" and {n["ply"] for n in walk(tree["root"])} == {0, 1, 2, 3}
 
 

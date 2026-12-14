@@ -125,7 +125,7 @@ async def _run_extraction(app, settings: Settings, factory, job: dict) -> None:
     await facts.execute_extraction(
         factory, extraction_id=job["id"], user_id=job["requested_by"], extractor=extractor,
         chunk_pages=settings.extraction_chunk_pages, chunk_delay=settings.extraction_chunk_delay_seconds,
-        quota_minutes=settings.quota_pause_minutes)
+        quota_minutes=settings.quota_pause_minutes, settings=settings)
 
 
 async def sweep_pending_uploads(app) -> int:

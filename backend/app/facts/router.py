@@ -107,7 +107,7 @@ async def extract_facts(
             document_ids=payload.document_ids, extractor=extractor, replace_drafts=payload.replace_drafts,
             inline=settings.process_documents_inline, chunk_pages=settings.extraction_chunk_pages,
             chunk_delay=settings.extraction_chunk_delay_seconds, quota_minutes=settings.quota_pause_minutes,
-            wake=getattr(request.app.state, "job_wakeup", None),
+            wake=getattr(request.app.state, "job_wakeup", None), settings=settings,
         )
     except service.FactError as error:
         raise HTTPException(status_code=error.status_code, detail=error.detail) from error

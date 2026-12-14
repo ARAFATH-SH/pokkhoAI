@@ -9,6 +9,7 @@ version, with the exact inputs recorded (app.case_analysis.provenance).
 import asyncio
 import hashlib
 import json
+import logging
 import re
 from dataclasses import asdict, dataclass
 from datetime import date
@@ -18,21 +19,24 @@ from uuid import UUID
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.ai.gateway import AIContext, structured_call
 from app.ai.llm import LLMChain
-from app.ai.structured import generate_structured
+from app.ai.usage import UsageScope, check_budget, flush, usage_scope
+from app.config import Settings
 
 # Analysis's own LLM deadline; a hearing update then leaves strategy time of its own.
 ANALYSIS_BUDGET_SECONDS = 60.0
 from app.auth.repository import write_audit_event
 from app.case_analysis.analyzer import (
-    MAX_PROVISIONS,
     PROMPT_VERSION,
     SYSTEM_PROMPT,
     FactInput,
     ProvisionInput,
     build_user_prompt,
     clean_missing,
+    select_provisions,
 )
+from app.case_analysis.delta import DELTA_PROMPT_VERSION, DELTA_SYSTEM, AnalysisDelta, apply_delta, delta_prompt, eligible
 from app.case_analysis.provenance import (
     CurrentState,
     FactSelection,
@@ -62,6 +66,7 @@ from app.rag.verifier import (
     verify_citation,
 )
 
+logger = logging.getLogger("pokkhoai")
 QUERIES_PER_FACT = 2
 HITS_PER_QUERY = 5
 
@@ -205,6 +210,42 @@ def _verify(draft: AnalysisDraft, chunks: dict, fact_ids: set[UUID], incident_da
     return findings, summary
 
 
+@dataclass(frozen=True)
+class AnalysisRun:
+    id: UUID
+    unchanged: bool = False  # same inputs as the latest version: no model call, no new version
+    mode: str = "full"  # full | delta (hearing diff) | unchanged
+
+
+async def _generate_full(ctx: AIContext, llm, facts, provisions, chunks, incident_date, precedents, cache_input):
+    generated = await structured_call(
+        ctx, llm, AnalysisDraft, SYSTEM_PROMPT, build_user_prompt(facts, provisions), feature="case_analysis",
+        prompt_version=PROMPT_VERSION, cache_input=cache_input, budget_seconds=ANALYSIS_BUDGET_SECONDS)
+    # CPU-bound (quote location); off the event loop so other requests keep moving.
+    findings, summary = await asyncio.to_thread(
+        _verify, generated.value, chunks, {f.id for f in facts}, incident_date,
+        {p.chunk_id for p in provisions}, precedents)
+    return generated, findings, summary, generated.value.missing_information
+
+
+async def _generate_delta(ctx: AIContext, llm, facts, provisions, previous, precedents):
+    known = set(previous["fact_ids"])
+    current = {f.id for f in facts}
+    added = [{"id": str(f.id), "s": " ".join(f.statement.split())[:400]} for f in facts if f.id not in known]
+    removed = sorted(str(i) for i in known - current)
+    earlier = previous["result"]["findings"]
+    prompt = delta_prompt(earlier, added, removed)
+    generated = await structured_call(
+        ctx, llm, AnalysisDelta, DELTA_SYSTEM, prompt, feature="analysis_delta",
+        prompt_version=DELTA_PROMPT_VERSION, cache_input={"previous": str(previous["id"]), "prompt": prompt},
+        budget_seconds=ANALYSIS_BUDGET_SECONDS)
+    summary = {**previous["result"].get("verification_summary", {}), "mode": "delta"}
+    summary["scrub_flags"] = list(summary.get("scrub_flags", []))
+    findings = apply_delta(earlier, generated.value, current, {str(p.chunk_id) for p in provisions},
+                           lambda r: scrub(r, summary["scrub_flags"], precedents))
+    return generated, findings, summary, generated.value.missing_information
+
+
 async def run_analysis(
     session_factory: async_sessionmaker[AsyncSession],
     *,
@@ -220,29 +261,38 @@ async def run_analysis(
     trigger_ref_id: UUID | None = None,
     rewriter: QueryRewriter | None = None,
     selection: FactSelection | None = None,
-) -> UUID:
+    settings=None,
+) -> AnalysisRun:
+    settings = settings or Settings()
     async with user_transaction(session_factory, user_id) as session:
         organization_id = await session.scalar(text("SELECT organization_id FROM public.cases WHERE id = :c"),
                                                {"c": case_id})
         all_rows = await facts_repo.facts_for_analysis(session, case_id)
         rows = select_facts(all_rows, selection)
         basis = await latest_hearing_basis(session, case_id, trigger_ref_id if trigger == "hearing_update" else None)
-        previous = (await session.execute(
-            text("SELECT id, version FROM public.case_analyses WHERE case_id = :c ORDER BY version DESC LIMIT 1"),
-            {"c": case_id})).first()
+        previous = (await session.execute(text(
+            "SELECT a.id, a.version, a.origin, a.fact_ids, a.result, r.input_hash FROM public.case_analyses a "
+            "LEFT JOIN public.ai_runs r ON r.id = a.ai_run_id WHERE a.case_id = :c ORDER BY a.version DESC LIMIT 1"),
+            {"c": case_id})).mappings().first()
+        if organization_id is not None:
+            await check_budget(session, organization_id, settings)
     if not all_rows:
         raise AnalysisError(409, "No confirmed facts: confirm or enter facts before running an analysis.")
     if not rows:
         raise AnalysisError(409, "No confirmed facts come from the selected documents or hearings.")
+    ctx = AIContext(session_factory, user_id, organization_id, case_id, settings)
     facts = [FactInput(r["id"], r["statement"], r["category"], r["statement_type"], r["fact_status"]) for r in rows]
     fact_hash = facts_hash(rows)
     used_documents = document_ids_of(rows)
 
+    rewrite_scope = UsageScope("query_rewrite", organization_id, case_id, user_id)
     async with user_transaction(session_factory, user_id) as session:
         rewrite_calls = [0]
-        ranked, retrieval_warnings = await _retrieve(session, facts, embedder, reranker, incident_date, language,
-                                                     rewriter=rewriter or get_query_rewriter(),
-                                                     llm_calls=rewrite_calls, case_id=case_id)
+        with usage_scope(rewrite_scope):
+            ranked, retrieval_warnings = await _retrieve(session, facts, embedder, reranker, incident_date, language,
+                                                         rewriter=rewriter or get_query_rewriter(),
+                                                         llm_calls=rewrite_calls, case_id=case_id)
+        await flush(session, rewrite_scope)
         precedents = await judgments_available(session)
     using_reranker = reranker.name != "mock"
     threshold = thresholds.min_rerank_score if using_reranker else thresholds.min_similarity
@@ -258,20 +308,27 @@ async def run_analysis(
                 and max(keyword_support(statements[f], hit.text) for f in entry["facts"]) >= KEYWORD_MIN_SHARED_WORDS)
 
     relevant = [e for e in ranked if e["score"] >= threshold or keyword_relevant(e)]
-    provisions = [ProvisionInput(e["hit"].chunk_id, e["hit"].act_title, e["hit"].section_number, e["hit"].text)
-                  for e in relevant[:MAX_PROVISIONS]]
+    provisions = select_provisions(relevant, facts)
+    entry_of = {e["hit"].chunk_id: e for e in relevant}
     retrieved_sources = [{
         "chunk_id": str(e["hit"].chunk_id), "act_title": e["hit"].act_title, "section_number": e["hit"].section_number,
         "language": e["hit"].language, "source_url": e["hit"].source_url, "best_score": round(e["score"], 4),
         "from_fact_ids": sorted(str(f) for f in e["facts"]),
-    } for e in relevant[:MAX_PROVISIONS]]
+    } for e in (entry_of[p.chunk_id] for p in provisions)]
+    selection_json = selection.model_dump(mode="json") if selection and selection.active else None
+    input_hash = hashlib.sha256(json.dumps([PROMPT_VERSION, fact_hash, [s["chunk_id"] for s in retrieved_sources],
+                                            str(incident_date), selection_json]).encode()).digest()
+    if (trigger == "manual" and previous is not None and previous["origin"] == "ai"
+            and previous["input_hash"] is not None and bytes(previous["input_hash"]) == input_hash):
+        logger.info("analysis.unchanged", extra={"event": "analysis.unchanged", "version": previous["version"]})
+        return AnalysisRun(previous["id"], unchanged=True, mode="unchanged")
 
     warnings = list(retrieval_warnings)
     abstain_reason = None
     findings: list[dict] = []
     missing: list[str] = []
     summary: dict = {}
-    provider, model, attempts = "none", None, 0  # no model call unless a provision is found
+    provider, model, attempts, mode = "none", None, 0, "full"  # no model call unless a provision is found
 
     if not provisions:
         best = round(ranked[0]["score"], 4) if ranked else None
@@ -279,20 +336,20 @@ async def run_analysis(
                           f"({'rerank' if using_reranker else 'similarity'} >= {threshold}; best {best}).")
         missing = [NO_PROVISION_MISSING]
     else:
-        generated = await generate_structured(
-            llm, AnalysisDraft, SYSTEM_PROMPT, build_user_prompt(facts, provisions),
-            budget_seconds=ANALYSIS_BUDGET_SECONDS,
-        )
-        provider, model, attempts = generated.provider, generated.model, generated.attempts
-        warnings.extend(generated.warnings)
         async with user_transaction(session_factory, user_id) as session:
             chunks = await load_chunks(session, [p.chunk_id for p in provisions])
-        # CPU-bound (quote location); off the event loop so other requests keep moving.
-        findings, summary = await asyncio.to_thread(
-            _verify, generated.value, chunks, {f.id for f in facts}, incident_date,
-            {p.chunk_id for p in provisions}, precedents)
-        missing = clean_missing([scrub(m, summary["scrub_flags"], precedents)
-                                 for m in generated.value.missing_information], [p.text for p in provisions])
+        if (trigger == "hearing_update" and previous is not None and previous["origin"] == "ai"
+                and eligible(previous["result"], {s["chunk_id"] for s in retrieved_sources})):
+            mode = "delta"
+            generated, findings, summary, raw_missing = await _generate_delta(
+                ctx, llm, facts, provisions, previous, precedents)
+        else:
+            generated, findings, summary, raw_missing = await _generate_full(
+                ctx, llm, facts, provisions, chunks, incident_date, precedents, input_hash.hex())
+        provider, model, attempts = generated.provider, generated.model, generated.attempts
+        warnings.extend(generated.warnings)
+        missing = clean_missing([scrub(m, summary["scrub_flags"], precedents) for m in raw_missing],
+                                [p.text for p in provisions])
         # Abstain only when no finding has a verified citation. Findings whose element
         # quotes failed are kept, labelled unverified and capped at insufficient.
         if not any(f["section_citation"]["verified"] for f in findings):
@@ -302,11 +359,9 @@ async def run_analysis(
     result = {
         "findings": findings, "missing_information": missing, "retrieved_sources": retrieved_sources,
         "abstain_reason": abstain_reason, "precedent_note": "" if precedents else NO_PRECEDENT_NOTE,
-        "verification_summary": summary, "warnings": sorted(set(warnings)),
+        "verification_summary": summary, "warnings": sorted(set(warnings)), "mode": mode,
         "queries": sum(len(fact_queries(f)) for f in facts), "threshold": threshold,
     }
-    input_hash = hashlib.sha256(json.dumps([PROMPT_VERSION, fact_hash, [s["chunk_id"] for s in retrieved_sources],
-                                            str(incident_date)]).encode()).digest()
     async with user_transaction(session_factory, user_id) as session:
         run_id = await session.scalar(text(
             """
@@ -314,7 +369,7 @@ async def run_analysis(
               prompt_version, input_hash, settings, status, attempts, started_at, finished_at)
             VALUES (:c, :o, :u, 'case_analysis', 'case_analyzer', :p, :m, :pv, :h, CAST(:s AS jsonb), :st, :a, now(), now())
             RETURNING id
-            """), {"c": case_id, "o": organization_id, "u": user_id, "p": provider, "m": model, "pv": PROMPT_VERSION,
+            """), {"c": case_id, "o": organization_id, "u": user_id, "p": provider, "m": model, "pv": DELTA_PROMPT_VERSION if mode == "delta" else PROMPT_VERSION,
                    "h": input_hash, "s": json.dumps({"incident_date": str(incident_date), "language": language,
                                                      "facts": len(facts), "origin": "ai"}),
                    "st": "succeeded", "a": attempts})
@@ -326,21 +381,21 @@ async def run_analysis(
             VALUES (:c, :o, :v, :sup, :t, :tr, :st, :fh, CAST(:fids AS uuid[]), :d, :l, :p, 'ai',
                     CAST(:r AS jsonb), :run, :u, :hid, :huid, CAST(:docs AS uuid[]), CAST(:sel AS jsonb))
             RETURNING id
-            """), {"c": case_id, "o": organization_id, "v": (previous[1] + 1) if previous else 1,
-                   "sup": previous[0] if previous else None, "t": trigger, "tr": trigger_ref_id, "st": status,
+            """), {"c": case_id, "o": organization_id, "v": (previous["version"] + 1) if previous else 1,
+                   "sup": previous["id"] if previous else None, "t": trigger, "tr": trigger_ref_id, "st": status,
                    "fh": fact_hash, "fids": [f.id for f in facts], "d": incident_date, "l": language,
                    "p": provider, "r": json.dumps(result, default=str, ensure_ascii=False),
                    "run": run_id, "u": user_id, "hid": basis[0] if basis else None,
                    "huid": basis[1] if basis else None, "docs": used_documents,
-                   "sel": json.dumps(selection.model_dump(mode="json")) if selection and selection.active else None})
+                   "sel": json.dumps(selection_json) if selection_json else None})
         await write_audit_event(
             session, action="analysis.created", actor_user_id=user_id, actor_role="lawyer",
             object_type="case_analysis", object_id=analysis_id, case_id=case_id, ip_address=None, user_agent=None,
             request_id=None, details={"status": status, "findings": len(findings), "provider": provider,
-                                      "version": (previous[1] + 1) if previous else 1,
+                                      "version": (previous["version"] + 1) if previous else 1,
                                       "query_rewrite_llm_calls": rewrite_calls[0]},
         )
-    return analysis_id
+    return AnalysisRun(analysis_id, mode=mode)
 
 
 ANALYSIS_FIELDS = """a.id, a.case_id, a.version, a.supersedes_id, a.trigger, a.status, a.fact_set_hash, a.fact_ids,
@@ -376,7 +431,7 @@ def to_out(row: dict, provenance: dict | None = None) -> dict:
            "findings": result["findings"], "missing_information": result["missing_information"],
            "retrieved_sources": result["retrieved_sources"], "abstain_reason": result["abstain_reason"],
            "precedent_note": result["precedent_note"], "verification_summary": result["verification_summary"],
-           "warnings": result["warnings"]}
+           "warnings": result["warnings"], "mode": result.get("mode", "full")}
     return {**out, "provenance": provenance} if provenance is not None else out
 
 
