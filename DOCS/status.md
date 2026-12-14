@@ -847,3 +847,31 @@ Migration `0044_priority_dashboard` (after `0043_client_summary_sections`; singl
   (ordering and reasons via the API, only own cases visible, another lawyer's cases/tasks hidden or 404, deadlines
   and overdue, task done/undo audit log, reassessment → tasks + draft deadline, digest once per day with only own
   cases).
+
+## Tasks by case and task quality (2026-12-14, branch `fix/tasks-by-case`)
+
+Migration `0045_task_quality` (after `0044_priority_dashboard`; single Alembic head): optional
+`lawyer_tasks.description`, and status `moved_to_analysis`.
+
+- **Grouped by case** (`task_groups` in `GET /api/v1/lawyer/priorities`): one collapsible card per case with the
+  title, case number (small), client names, "Next hearing in N days" and the open count. Groups follow the priority
+  list order (same score, same tie-breaks); inside a group open tasks sort by due date (undated last) then creation,
+  and done tasks collapse at the bottom. A manual task can be added inside a group (case prefilled).
+- **Filters:** case, open / done, due this week (within 7 days) or overdue, and "show done"
+  (`task_case_id`, `task_status`, `task_due`, `show_done`). Done tasks of the last 30 days are listed.
+- **Titles everywhere:** case title first, code as small secondary text; the Deadlines case dropdown reads
+  "<case title> (<code>)". A description is shown only when it adds to the title; source (reassessment number and
+  hearing date, or manual) and due date are small metadata.
+- **Task quality:** only actions become tasks. `app/priorities/task_quality.py` (deterministic, no LLM): English items
+  must start with an action verb (file, bring, prepare, request, serve ...); Bangla items must end in an imperative
+  (... করুন, ... দিন). Legal elements and open facts ("The petitioner must be aggrieved ...", "Date the notice was
+  served") go to the reassessment's new `analysis_notes` list (shown on the matter page) instead. The strategy prompt
+  now asks for requirements as verb-first steps (prompt version `strategy-tree-v4-actions`, so cached strategy runs
+  are not reused).
+- **One-time cleanup:** `ALEMBIC_DATABASE_URL=... uv run python -m app.priorities.cleanup_tasks` prints the open
+  reassessment tasks that are not actions (ids and counts; `--show-text` for the text) and changes nothing;
+  `--apply` marks them `moved_to_analysis` (never deleted) with one audit event per case. Not yet run on any
+  environment.
+- Tests: `backend/tests/test_tasks_by_case.py` (actions vs legal elements in English and Bangla, routing to analysis
+  notes, description dedup, grouping and ordering, filters, own cases only, a reassessment never creating a
+  non-action task, cleanup dry run then apply).

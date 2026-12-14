@@ -71,7 +71,9 @@ class HearingReassessment(BaseModel):
     analysis_version: int
     analysis_id: UUID = Field(description="The analysis version this reassessment created")
     tree_id: UUID | None = Field(description="The strategy version this reassessment created")
-    tasks: list[str]
+    tasks: list[str] = Field(description="Actions for the lawyer or team (each starts with a verb)")
+    analysis_notes: list[str] = Field(default_factory=list, description=(
+        "Legal elements and open facts from this reassessment; analysis content, never tasks"))
     suggested_next_date: date | None = Field(description="Found in the order text by code; a draft only (Rule 5)")
     suggested_next_date_status: Literal["draft"] = "draft"
     next_hearing_id: UUID | None = Field(description="Hearing created only when the lawyer confirmed the next date")

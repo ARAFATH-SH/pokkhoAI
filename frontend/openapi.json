@@ -43469,6 +43469,75 @@
        "title": "Month"
       },
       "description": "Calendar month YYYY-MM"
+     },
+     {
+      "name": "task_case_id",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string",
+         "format": "uuid"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Task groups: only this case",
+       "title": "Task Case Id"
+      },
+      "description": "Task groups: only this case"
+     },
+     {
+      "name": "task_status",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "enum": [
+        "open",
+        "done"
+       ],
+       "type": "string",
+       "description": "Task groups: open (default) or done",
+       "default": "open",
+       "title": "Task Status"
+      },
+      "description": "Task groups: open (default) or done"
+     },
+     {
+      "name": "task_due",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "enum": [
+          "week",
+          "overdue"
+         ],
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Task groups: due within 7 days, or overdue",
+       "title": "Task Due"
+      },
+      "description": "Task groups: due within 7 days, or overdue"
+     },
+     {
+      "name": "show_done",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "boolean",
+       "description": "Task groups: also list done tasks (last in each group)",
+       "default": false,
+       "title": "Show Done"
+      },
+      "description": "Task groups: also list done tasks (last in each group)"
      }
     ],
     "responses": {
@@ -43701,7 +43770,7 @@
      "priorities"
     ],
     "summary": "Add a task",
-    "description": "A manual task on the case, optionally with a due date. Audit-logged.",
+    "description": "A manual task on the case, optionally with a due date and a description (kept only when it adds to the title). Audit-logged.",
     "operationId": "add_task_api_v1_lawyer_cases__case_id__tasks_post",
     "parameters": [
      {
@@ -51568,7 +51637,16 @@
        "type": "string"
       },
       "type": "array",
-      "title": "Tasks"
+      "title": "Tasks",
+      "description": "Actions for the lawyer or team (each starts with a verb)"
+     },
+     "analysis_notes": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "title": "Analysis Notes",
+      "description": "Legal elements and open facts from this reassessment; analysis content, never tasks"
      },
      "suggested_next_date": {
       "anyOf": [
@@ -54103,7 +54181,15 @@
       },
       "type": "array",
       "title": "Tasks",
-      "description": "Open tasks, and tasks done in the last 7 days (for undo)"
+      "description": "Open tasks, and tasks done in the last 30 days (for undo)"
+     },
+     "task_groups": {
+      "items": {
+       "$ref": "#/components/schemas/TaskGroup"
+      },
+      "type": "array",
+      "title": "Task Groups",
+      "description": "Tasks grouped by case, groups in priority order, after the task filters"
      },
      "filters": {
       "$ref": "#/components/schemas/FilterOptions"
@@ -54124,6 +54210,7 @@
      "deadlines",
      "draft_deadlines",
      "tasks",
+     "task_groups",
      "filters",
      "total_cases"
     ],
@@ -56093,6 +56180,19 @@
       "minLength": 1,
       "title": "Title"
      },
+     "description": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 2000
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Description",
+      "description": "Kept only if it adds to the title"
+     },
      "due_date": {
       "anyOf": [
        {
@@ -56112,6 +56212,111 @@
      "title"
     ],
     "title": "TaskCreate"
+   },
+   "TaskGroup": {
+    "properties": {
+     "case_id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Case Id"
+     },
+     "reference_no": {
+      "type": "string",
+      "title": "Reference No"
+     },
+     "title": {
+      "type": "string",
+      "title": "Title"
+     },
+     "court": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Court"
+     },
+     "case_type": {
+      "type": "string",
+      "title": "Case Type"
+     },
+     "clients": {
+      "items": {
+       "$ref": "#/components/schemas/ClientRef"
+      },
+      "type": "array",
+      "title": "Clients"
+     },
+     "next_hearing_at": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date-time"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Next Hearing At"
+     },
+     "days_to_hearing": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Days To Hearing",
+      "description": "Dhaka days until the next confirmed hearing"
+     },
+     "score": {
+      "type": "integer",
+      "title": "Score",
+      "description": "The case's priority score (same as the priority list)"
+     },
+     "urgent": {
+      "type": "boolean",
+      "title": "Urgent"
+     },
+     "open_count": {
+      "type": "integer",
+      "title": "Open Count"
+     },
+     "done_count": {
+      "type": "integer",
+      "title": "Done Count"
+     },
+     "tasks": {
+      "items": {
+       "$ref": "#/components/schemas/TaskItem"
+      },
+      "type": "array",
+      "title": "Tasks",
+      "description": "Open tasks by due date then creation; done tasks last"
+     }
+    },
+    "type": "object",
+    "required": [
+     "case_id",
+     "reference_no",
+     "title",
+     "court",
+     "case_type",
+     "clients",
+     "next_hearing_at",
+     "days_to_hearing",
+     "score",
+     "urgent",
+     "open_count",
+     "done_count",
+     "tasks"
+    ],
+    "title": "TaskGroup"
    },
    "TaskItem": {
     "properties": {
@@ -56148,6 +56353,18 @@
       "format": "uuid",
       "title": "Id"
      },
+     "description": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Description",
+      "description": "Only when it adds to the title; otherwise null"
+     },
      "due_date": {
       "anyOf": [
        {
@@ -56168,6 +56385,31 @@
       ],
       "title": "Source"
      },
+     "reassessment_number": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Reassessment Number",
+      "description": "Which reassessment of the case (1, 2, ...) created it"
+     },
+     "hearing_at": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date-time"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Hearing At",
+      "description": "The hearing whose update led to that reassessment"
+     },
      "status": {
       "type": "string",
       "enum": [
@@ -56179,6 +56421,11 @@
      "overdue": {
       "type": "boolean",
       "title": "Overdue"
+     },
+     "created_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Created At"
      },
      "completed_at": {
       "anyOf": [
@@ -56201,10 +56448,14 @@
      "court",
      "case_type",
      "id",
+     "description",
      "due_date",
      "source",
+     "reassessment_number",
+     "hearing_at",
      "status",
      "overdue",
+     "created_at",
      "completed_at"
     ],
     "title": "TaskItem"
@@ -56224,6 +56475,17 @@
      "title": {
       "type": "string",
       "title": "Title"
+     },
+     "description": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Description"
      },
      "due_date": {
       "anyOf": [
@@ -56250,7 +56512,8 @@
       "enum": [
        "open",
        "done",
-       "superseded"
+       "superseded",
+       "moved_to_analysis"
       ],
       "title": "Status"
      },
@@ -56272,6 +56535,7 @@
      "id",
      "case_id",
      "title",
+     "description",
      "due_date",
      "source",
      "status",

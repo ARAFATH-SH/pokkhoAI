@@ -7,17 +7,20 @@ from uuid import UUID
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-TASK_FIELDS = "id, case_id, title, due_date, source, status, completed_at"
+from app.priorities.task_quality import split_actions, title_and_description, useful_description
+
+TASK_FIELDS = "id, case_id, title, description, due_date, source, status, completed_at"
 DEADLINE_FIELDS = "id, case_id, title, due_date, source, status"
 
 
 async def create_task(session: AsyncSession, *, case_id: UUID, organization_id: UUID, user_id: UUID,
-                      title: str, due_date: date | None) -> dict:
+                      title: str, due_date: date | None, description: str | None = None) -> dict:
     return dict((await session.execute(text(
         f"""
-        INSERT INTO public.lawyer_tasks (case_id, organization_id, title, due_date, source, created_by)
-        VALUES (:c, :o, :t, :d, 'manual', :u) RETURNING {TASK_FIELDS}
-        """), {"c": case_id, "o": organization_id, "t": title, "d": due_date, "u": user_id})).mappings().one())
+        INSERT INTO public.lawyer_tasks (case_id, organization_id, title, description, due_date, source, created_by)
+        VALUES (:c, :o, :t, :ds, :d, 'manual', :u) RETURNING {TASK_FIELDS}
+        """), {"c": case_id, "o": organization_id, "t": title, "ds": useful_description(title, description),
+               "d": due_date, "u": user_id})).mappings().one())
 
 
 async def set_task_done(session: AsyncSession, *, task_id: UUID, user_id: UUID, done: bool) -> dict | None:
@@ -91,7 +94,9 @@ async def record_reassessment_tasks(session: AsyncSession, *, case_id: UUID, org
     A task already open on the case (same text) is kept, not duplicated. Open reassessment tasks the new
     reassessment no longer lists become 'superseded'. Manual tasks are never touched.
     """
-    titles = list(dict.fromkeys(t.strip()[:500] for t in tasks if t and t.strip()))
+    actions, _ = split_actions(tasks)  # legal elements never become tasks (they are analysis notes)
+    pairs = list({t: d for t, d in (title_and_description(a) for a in actions)}.items())
+    titles = [t[:500] for t, _ in pairs]
     superseded = (await session.execute(text(
         """
         UPDATE public.lawyer_tasks SET status = 'superseded', updated_at = now()
@@ -100,14 +105,16 @@ async def record_reassessment_tasks(session: AsyncSession, *, case_id: UUID, org
         """), {"c": case_id, "t": titles})).scalars().all()
     added = (await session.execute(text(
         """
-        INSERT INTO public.lawyer_tasks (case_id, organization_id, title, source, reassessment_id, created_by)
-        SELECT :c, :o, t.title, 'reassessment', :r, :u
-        FROM unnest(CAST(:t AS text[])) WITH ORDINALITY AS t(title, n)
+        INSERT INTO public.lawyer_tasks (case_id, organization_id, title, description, source, reassessment_id,
+                                         created_by)
+        SELECT :c, :o, t.title, NULLIF(t.description, ''), 'reassessment', :r, :u
+        FROM unnest(CAST(:t AS text[]), CAST(:ds AS text[])) WITH ORDINALITY AS t(title, description, n)
         WHERE NOT EXISTS (SELECT 1 FROM public.lawyer_tasks x
                           WHERE x.case_id = :c AND x.status = 'open' AND x.title = t.title)
         ORDER BY t.n
         RETURNING id
-        """), {"c": case_id, "o": organization_id, "r": reassessment_id, "u": user_id, "t": titles})).scalars().all()
+        """), {"c": case_id, "o": organization_id, "r": reassessment_id, "u": user_id, "t": titles,
+               "ds": [(d or "")[:2000] for _, d in pairs]})).scalars().all()
     return {"added": len(added), "superseded": len(superseded)}
 
 

@@ -68,11 +68,26 @@ class DeadlineItem(CaseRef):
 class TaskItem(CaseRef):
     id: UUID
     title: str
+    description: str | None = Field(description="Only when it adds to the title; otherwise null")
     due_date: date | None
     source: Literal["reassessment", "manual"]
+    reassessment_number: int | None = Field(description="Which reassessment of the case (1, 2, ...) created it")
+    hearing_at: datetime | None = Field(description="The hearing whose update led to that reassessment")
     status: Literal["open", "done"]
     overdue: bool
+    created_at: datetime
     completed_at: datetime | None
+
+
+class TaskGroup(CaseRef):
+    clients: list[ClientRef]
+    next_hearing_at: datetime | None
+    days_to_hearing: int | None = Field(description="Dhaka days until the next confirmed hearing")
+    score: int = Field(description="The case's priority score (same as the priority list)")
+    urgent: bool
+    open_count: int
+    done_count: int
+    tasks: list[TaskItem] = Field(description="Open tasks by due date then creation; done tasks last")
 
 
 class FilterOptions(BaseModel):
@@ -89,7 +104,9 @@ class PriorityDashboard(BaseModel):
     hearings: list[UpcomingHearing] = Field(description="Confirmed hearings: next 7 days and the chosen month")
     deadlines: list[DeadlineItem] = Field(description="Confirmed deadlines and dated open tasks, soonest first")
     draft_deadlines: list[DeadlineItem] = Field(description="Dates found in order text; confirm or dismiss")
-    tasks: list[TaskItem] = Field(description="Open tasks, and tasks done in the last 7 days (for undo)")
+    tasks: list[TaskItem] = Field(description="Open tasks, and tasks done in the last 30 days (for undo)")
+    task_groups: list[TaskGroup] = Field(description=(
+        "Tasks grouped by case, groups in priority order, after the task filters"))
     filters: FilterOptions
     total_cases: int = Field(description="Active cases before filters")
 
@@ -98,6 +115,7 @@ class TaskCreate(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
     title: str = Field(min_length=1, max_length=500)
+    description: str | None = Field(default=None, max_length=2000, description="Kept only if it adds to the title")
     due_date: date | None = None
 
 
@@ -126,9 +144,10 @@ class TaskOut(BaseModel):
     id: UUID
     case_id: UUID
     title: str
+    description: str | None
     due_date: date | None
     source: Literal["reassessment", "manual"]
-    status: Literal["open", "done", "superseded"]
+    status: Literal["open", "done", "superseded", "moved_to_analysis"]
     completed_at: datetime | None
 
 

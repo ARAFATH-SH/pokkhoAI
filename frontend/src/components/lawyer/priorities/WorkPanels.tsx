@@ -1,25 +1,29 @@
 import Link from "next/link";
 import {
   addDeadlineAction,
-  addTaskAction,
   deadlineAction,
-  toggleTaskAction,
 } from "@/app/lawyer/(lawyer)/today/actions";
-import type { DeadlineItem, PriorityRow, TaskItem } from "@/lib/api/priorities";
+import type { DeadlineItem, PriorityRow } from "@/lib/api/priorities";
 import { numberFor, type Language } from "@/lib/i18n";
 import { prioritiesCopy } from "@/lib/prioritiesCopy";
 import { dayLabel, daysRemainingLabel, matterHref } from "@/lib/priorityFormat";
 
-type CaseOption = Pick<PriorityRow, "case_id" | "reference_no" | "title">;
+export type CaseOption = Pick<PriorityRow, "case_id" | "reference_no" | "title">;
 
-function CaseSelect({ cases, label }: { cases: CaseOption[]; label: string }) {
+/** "<case title> (<code>)": the title first, the code to tell similar titles apart. */
+export function caseOptionLabel(c: CaseOption): string {
+  return `${c.title} (${c.reference_no})`;
+}
+
+export function CaseSelect({ cases, label, name = "caseId", allLabel, value }: {
+  cases: CaseOption[]; label: string; name?: string; allLabel?: string; value?: string;
+}) {
   return (
     <label>
       <span>{label}</span>
-      <select name="caseId" required>
-        {cases.map((c) => (
-          <option key={c.case_id} value={c.case_id}>{`${c.reference_no} · ${c.title}`}</option>
-        ))}
+      <select name={name} required={!allLabel} defaultValue={value ?? ""}>
+        {allLabel ? <option value="">{allLabel}</option> : null}
+        {cases.map((c) => <option key={c.case_id} value={c.case_id}>{caseOptionLabel(c)}</option>)}
       </select>
     </label>
   );
@@ -35,8 +39,13 @@ function DeadlineButton({ id, action, label }: { id: string; action: string; lab
   );
 }
 
-function CaseLine({ item }: { item: { case_id: string; reference_no: string; title: string } }) {
-  return <Link href={matterHref(item.case_id)}>{`${item.reference_no} · ${item.title}`}</Link>;
+/** The case title as the link, its code as small secondary text. */
+export function CaseLine({ item }: { item: { case_id: string; reference_no: string; title: string } }) {
+  return (
+    <Link href={matterHref(item.case_id)}>
+      {item.title} <span className="case-code">{item.reference_no}</span>
+    </Link>
+  );
 }
 
 export function DeadlinesPanel({ deadlines, drafts, cases, language }: {
@@ -91,51 +100,6 @@ export function DeadlinesPanel({ deadlines, drafts, cases, language }: {
           <label><span>{copy.deadlineTitle}</span><input name="title" required maxLength={300} /></label>
           <label><span>{copy.dueDate}</span><input name="dueDate" type="date" required /></label>
           <button type="submit" className="outline-button">{copy.addDeadline}</button>
-        </form>
-      ) : null}
-    </section>
-  );
-}
-
-export function TasksPanel({ tasks, cases, language }: { tasks: TaskItem[]; cases: CaseOption[]; language: Language }) {
-  const copy = prioritiesCopy[language];
-  const open = tasks.filter((t) => t.status === "open");
-  return (
-    <section className="panel" aria-labelledby="tasks-heading">
-      <div className="panel-head">
-        <div>
-          <h2 id="tasks-heading">{copy.tasks}</h2>
-          <p>{copy.tasksSub}</p>
-        </div>
-      </div>
-      {open.length === 0 ? <p className="priority-empty">{copy.noTasks}</p> : null}
-      <ul className="work-list">
-        {tasks.map((t) => (
-          <li key={t.id} className={`${t.overdue ? "overdue" : ""} ${t.status === "done" ? "done" : ""}`}>
-            <div>
-              <b>{t.title}</b>
-              <small>
-                <CaseLine item={t} />
-                {t.due_date ? ` · ${dayLabel(t.due_date, language)}` : ""}
-                {` · ${t.source === "reassessment" ? copy.fromReassessment : copy.manual}`}
-              </small>
-            </div>
-            <form action={toggleTaskAction}>
-              <input type="hidden" name="taskId" value={t.id} />
-              <input type="hidden" name="done" value={t.status === "open" ? "true" : "false"} />
-              <button type="submit" className="ghost-button small">
-                {t.status === "open" ? copy.markDone : copy.undo}
-              </button>
-            </form>
-          </li>
-        ))}
-      </ul>
-      {cases.length ? (
-        <form action={addTaskAction} className="inline-add">
-          <CaseSelect cases={cases} label={copy.case} />
-          <label><span>{copy.taskTitle}</span><input name="title" required maxLength={500} /></label>
-          <label><span>{copy.dueDate}</span><input name="dueDate" type="date" /></label>
-          <button type="submit" className="outline-button">{copy.addTask}</button>
         </form>
       ) : null}
     </section>

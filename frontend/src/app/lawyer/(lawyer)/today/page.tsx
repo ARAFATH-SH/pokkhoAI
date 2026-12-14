@@ -4,7 +4,8 @@ import { PageHeading } from "@/components/lawyer/PageHeading";
 import { HearingsPanel } from "@/components/lawyer/priorities/HearingsPanel";
 import { PriorityFiltersBar } from "@/components/lawyer/priorities/PriorityFiltersBar";
 import { PriorityList } from "@/components/lawyer/priorities/PriorityList";
-import { DeadlinesPanel, TasksPanel } from "@/components/lawyer/priorities/WorkPanels";
+import { TasksPanel, type TaskView } from "@/components/lawyer/priorities/TasksPanel";
+import { DeadlinesPanel } from "@/components/lawyer/priorities/WorkPanels";
 import { usedDemoData } from "@/lib/api/backendClient";
 import { getPriorities, type PriorityFilters } from "@/lib/api/priorities";
 import { dictionaries } from "@/lib/i18n";
@@ -18,7 +19,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 type Search = { court?: string; caseType?: string; clientId?: string; urgent?: string; q?: string; month?: string;
-  error?: string };
+  taskCase?: string; taskStatus?: string; taskDue?: string; showDone?: string; error?: string };
 
 export default async function LawyerTodayPage({ searchParams }: { searchParams: Promise<Search> }) {
   await connection(); // per request: "today" is never a build-time value
@@ -29,7 +30,15 @@ export default async function LawyerTodayPage({ searchParams }: { searchParams: 
     court: params.court, caseType: params.caseType, clientId: params.clientId,
     urgent: Boolean(params.urgent), q: params.q, month: params.month,
   };
-  const data = await getPriorities(filters);
+  const view: TaskView = {
+    caseId: params.taskCase || undefined,
+    status: params.taskStatus === "done" ? "done" : "open",
+    due: params.taskDue === "week" || params.taskDue === "overdue" ? params.taskDue : undefined,
+    showDone: Boolean(params.showDone),
+  };
+  const data = await getPriorities({
+    ...filters, taskCaseId: view.caseId, taskStatus: view.status, taskDue: view.due, showDone: view.showDone,
+  });
   const cases = data.priorities.map(({ case_id, reference_no, title }) => ({ case_id, reference_no, title }));
   // Page filters (not the backend's names) so month links keep them.
   const query = new URLSearchParams(
@@ -38,6 +47,7 @@ export default async function LawyerTodayPage({ searchParams }: { searchParams: 
       .filter((entry): entry is [string, string] => typeof entry[1] === "string" && entry[1] !== "")
       .map(([key, value]) => [key, value.slice(0, 200)]),
   ).toString();
+  const keep = Object.fromEntries([...new URLSearchParams(query).entries(), ["month", data.month]]);
 
   return (
     <>
@@ -54,7 +64,7 @@ export default async function LawyerTodayPage({ searchParams }: { searchParams: 
       </section>
       <section className="today-grid even">
         <DeadlinesPanel deadlines={data.deadlines} drafts={data.draft_deadlines} cases={cases} language={language} />
-        <TasksPanel tasks={data.tasks} cases={cases} language={language} />
+        <TasksPanel groups={data.task_groups} cases={cases} view={view} keep={keep} language={language} />
       </section>
     </>
   );

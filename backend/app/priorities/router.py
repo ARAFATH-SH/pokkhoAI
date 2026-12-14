@@ -1,7 +1,7 @@
 """Lawyer Today / Priorities workspace: dashboard, tasks, deadlines, in-app notifications."""
 
 from datetime import UTC, datetime
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Path, Query, Request, status
@@ -15,7 +15,7 @@ from app.errors import problem_responses
 from app.priorities import tasks as repo
 from app.priorities.schemas import (DeadlineAction, DeadlineCreate, DeadlineOut, NotificationList, NotificationOut,
                                     PriorityDashboard, TaskCreate, TaskOut, TaskPatch)
-from app.priorities.service import Filters, load_dashboard
+from app.priorities.service import Filters, TaskFilters, load_dashboard
 
 router = APIRouter(prefix="/api/v1/lawyer", tags=["priorities"])
 
@@ -68,18 +68,27 @@ async def get_priorities(
     q: Annotated[str | None, Query(max_length=200, description="Search case number, court case number or title")]
     = None,
     month: Annotated[str | None, Query(pattern=r"^\d{4}-\d{2}$", description="Calendar month YYYY-MM")] = None,
+    task_case_id: Annotated[UUID | None, Query(description="Task groups: only this case")] = None,
+    task_status: Annotated[Literal["open", "done"], Query(description="Task groups: open (default) or done")]
+    = "open",
+    task_due: Annotated[Literal["week", "overdue"] | None, Query(
+        description="Task groups: due within 7 days, or overdue")] = None,
+    show_done: Annotated[bool, Query(description="Task groups: also list done tasks (last in each group)")] = False,
 ) -> PriorityDashboard:
     filters = Filters(court=court or None, case_type=case_type or None, client_id=client_id, urgent_only=urgent,
                       q=(q or "").strip() or None)
     data = await load_dashboard(session, user_id=user.id, now=datetime.now(UTC),
-                                weights=request.app.state.settings.priority_weights, filters=filters, month=month)
+                                weights=request.app.state.settings.priority_weights, filters=filters, month=month,
+                                task_filters=TaskFilters(case_id=task_case_id, status=task_status, due=task_due,
+                                                         show_done=show_done))
     return PriorityDashboard(**data)
 
 
 @router.post(
     "/cases/{case_id}/tasks",
     summary="Add a task",
-    description="A manual task on the case, optionally with a due date. Audit-logged.",
+    description=("A manual task on the case, optionally with a due date and a description (kept only when it adds "
+                 "to the title). Audit-logged."),
     response_model=TaskOut, status_code=status.HTTP_201_CREATED,
     responses=problem_responses(401, 403, 404, 409, 422),
     dependencies=[Depends(require_same_origin)],
@@ -88,7 +97,7 @@ async def add_task(request: Request, access: CaseAccessDep, user: LawyerDep, ses
                    payload: Annotated[TaskCreate, Body(description="Task text and optional due date")]) -> TaskOut:
     organization_id = await _open_case_org(session, access.case_id)
     row = await repo.create_task(session, case_id=access.case_id, organization_id=organization_id, user_id=user.id,
-                                 title=payload.title, due_date=payload.due_date)
+                                 title=payload.title, due_date=payload.due_date, description=payload.description)
     await _audit(request, session, user, "task.created", "lawyer_task", row,
                  {"due_date": row["due_date"].isoformat() if row["due_date"] else None})
     return TaskOut(**row)
